@@ -54,8 +54,8 @@ struct GRANTMONEY_API FEnvironmentSettings
 // One "what goes where" rule: which tiles may receive which asset.
 // Example: Rule "Trees" = grass tile IDs + a tree mesh,
 //          Rule "Rocks" = stone tile IDs + a rock mesh.
-// The placement settings (tiles, density, spacing, seed...) are the same
-// FEnvironmentSettings the placer already uses; they are NOT changed here.
+// Rules that list the same tile ID share it: its cells are split between them
+// according to Weight, and their objects never overlap.
 USTRUCT(BlueprintType)
 struct GRANTMONEY_API FEnvironmentAssetRule
 {
@@ -67,6 +67,13 @@ struct GRANTMONEY_API FEnvironmentAssetRule
 
     UPROPERTY(EditAnywhere, Category = "Rule")
     bool bEnabled = true;
+
+    // Share of any tile this rule has to split with other rules. Weights are
+    // relative: Grass 80 + Rocks 20 on the same tile gives about 80% / 20% of
+    // that tile's cells. A rule that is alone on a tile gets all of it
+    // regardless of its weight. 0 turns the rule off.
+    UPROPERTY(EditAnywhere, Category = "Rule", meta = (ClampMin = "0.0"))
+    float Weight = 1.0f;
 
     // Drag a Static Mesh from the Content Browser here (recommended: rendered
     // as cheap instances).

@@ -59,8 +59,8 @@ void AMapEnvironmentPopulator::Populate()
         return;
     }
 
-    // Print this level's tile table, and which rules use each tile, so
-    // Placeable Tile Ids can be chosen.
+    // Print this level's tile table, and which rules use each tile (with their
+    // weights), so Placeable Tile Ids can be chosen.
     for (int32 TileId = 1; TileId < 64; ++TileId)
     {
         const TCHAR* Path = FMapArrays::GetTileAsset(LevelToRender, TileId);
@@ -77,7 +77,8 @@ void AMapEnvironmentPopulator::Populate()
         {
             if (Rules[i].bEnabled && Rules[i].Settings.PlaceableTileIds.Contains(TileId))
             {
-                Users += (UserCount > 0 ? TEXT(", ") : TEXT("")) + Rules[i].Label;
+                Users += (UserCount > 0 ? TEXT(", ") : TEXT(""))
+                    + FString::Printf(TEXT("%s (weight %.2f)"), *Rules[i].Label, Rules[i].Weight);
                 ++UserCount;
             }
         }
@@ -88,8 +89,8 @@ void AMapEnvironmentPopulator::Populate()
         if (UserCount > 1)
         {
             UE_LOG(LogTemp, Warning,
-                TEXT("MapEnvironmentPopulator: Tile ID %d is used by several rules (%s). Their assets may overlap."),
-                TileId, *Users);
+                TEXT("MapEnvironmentPopulator: Tile ID %d is shared by several rules. Cells are split between them by Weight and objects will not overlap."),
+                TileId);
         }
     }
 
@@ -100,58 +101,105 @@ void AMapEnvironmentPopulator::Populate()
         return;
     }
 
-    int32 Total = 0;
+    // Seeds for this Play. Random unless the developer turned that off. The
+    // rule's stored Seed is never modified, only a per-Play copy is.
+    LastUsedWeightSeed = bRandomizeSeedsOnPlay
+        ? FMath::RandRange(1, MAX_int32 - 1)
+        : WeightSeed;
+
+    UE_LOG(LogTemp, Warning, TEXT("MapEnvironmentPopulator: weight seed %d (%s)."),
+        LastUsedWeightSeed, bRandomizeSeedsOnPlay ? TEXT("random") : TEXT("fixed"));
+
+    // Gather the rules that can actually place something.
+    TArray<FEnvironmentSettings> EffectiveSettings;
+    TArray<int32> RuleIndices;
 
     for (int32 i = 0; i < Rules.Num(); ++i)
     {
-        Total += PopulateRule(i, MapData);
+        const FEnvironmentAssetRule& Rule = Rules[i];
+
+        if (!Rule.bEnabled)
+        {
+            continue;
+        }
+
+        if (!Rule.ActorClass && !Rule.Mesh)
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("MapEnvironmentPopulator: rule '%s' has no Mesh or Actor Class. Skipped."), *Rule.Label);
+            continue;
+        }
+
+        if (Rule.Settings.PlaceableTileIds.Num() == 0)
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("MapEnvironmentPopulator: rule '%s' has no Placeable Tile Ids, so nothing will be placed."),
+                *Rule.Label);
+            continue;
+        }
+
+        FEnvironmentSettings Effective = Rule.Settings;
+
+        if (bRandomizeSeedsOnPlay)
+        {
+            Effective.Seed = FMath::RandRange(1, MAX_int32 - 1);
+        }
+
+        UE_LOG(LogTemp, Warning, TEXT("MapEnvironmentPopulator: rule '%s' seed %d."),
+            *Rule.Label, Effective.Seed);
+
+        EffectiveSettings.Add(Effective);
+        RuleIndices.Add(i);
+    }
+
+    // EffectiveSettings is complete, so these pointers stay valid.
+    TArray<FEnvironmentRuleInput> Inputs;
+    Inputs.Reserve(EffectiveSettings.Num());
+
+    for (int32 k = 0; k < EffectiveSettings.Num(); ++k)
+    {
+        FEnvironmentRuleInput Input;
+        Input.Settings = &EffectiveSettings[k];
+        Input.Weight = Rules[RuleIndices[k]].Weight;
+        Inputs.Add(Input);
+    }
+
+    // One joint pass: shared occupancy + weighted tile ownership.
+    TArray<TArray<FEnvironmentPlacement>> AllPlacements;
+
+    if (!FEnvironmentPlacer::PopulateRules(MapData, Inputs, LastUsedWeightSeed, AllPlacements))
+    {
+        UE_LOG(LogTemp, Error, TEXT("MapEnvironmentPopulator: map data was invalid."));
+        return;
+    }
+
+    int32 Total = 0;
+
+    for (int32 k = 0; k < RuleIndices.Num(); ++k)
+    {
+        Total += PopulateRule(RuleIndices[k], AllPlacements[k], EffectiveSettings[k].Seed);
     }
 
     UE_LOG(LogTemp, Warning, TEXT("MapEnvironmentPopulator finished. Placed %d assets across %d rules (Level %d)."),
-        Total, Rules.Num(), LevelToRender);
+        Total, Inputs.Num(), LevelToRender);
 }
 
-int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const FGrantMoneyMapData& MapData)
+int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const TArray<FEnvironmentPlacement>& Placements, int32 Seed)
 {
     const FEnvironmentAssetRule& Rule = Rules[RuleIndex];
-
-    if (!Rule.bEnabled)
-    {
-        return 0;
-    }
 
     UStaticMesh* Mesh = Rule.Mesh;
     const bool bUseActor = (Rule.ActorClass != nullptr);
 
-    if (!bUseActor && !Mesh)
+    if (!Rule.bEnabled || (!bUseActor && !Mesh))
     {
-        UE_LOG(LogTemp, Warning,
-            TEXT("MapEnvironmentPopulator: rule '%s' has no Mesh or Actor Class. Skipped."), *Rule.Label);
-        return 0;
-    }
-
-    if (Rule.Settings.PlaceableTileIds.Num() == 0)
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("MapEnvironmentPopulator: rule '%s' has no Placeable Tile Ids, so nothing will be placed."),
-            *Rule.Label);
-        return 0;
-    }
-
-    // Placement logic is unchanged: where assets may go is decided entirely
-    // by FEnvironmentPlacer using this rule's settings.
-    TArray<FEnvironmentPlacement> Placements;
-
-    if (!FEnvironmentPlacer::Populate(MapData, Rule.Settings, Placements))
-    {
-        UE_LOG(LogTemp, Error, TEXT("MapEnvironmentPopulator: rule '%s': map data was invalid."), *Rule.Label);
         return 0;
     }
 
     // Visual-only randomness (yaw, scale) uses its own stream so it can never
     // influence placement. Both values are always drawn, in a fixed order, so
     // toggling bRandomYaw does not change the scale sequence.
-    FRandomStream Visual(static_cast<int32>(static_cast<uint32>(Rule.Settings.Seed) ^ 0x9E3779B9u));
+    FRandomStream Visual(static_cast<int32>(static_cast<uint32>(Seed) ^ 0x9E3779B9u));
 
     const float ScaleLo = FMath::Min(Rule.ScaleVariation.X, Rule.ScaleVariation.Y);
     const float ScaleHi = FMath::Max(Rule.ScaleVariation.X, Rule.ScaleVariation.Y);
@@ -208,8 +256,8 @@ int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const FGrantMoneyM
     if (Transforms.Num() == 0)
     {
         UE_LOG(LogTemp, Warning,
-            TEXT("MapEnvironmentPopulator: rule '%s' placed 0 assets (Seed %d, Density %.2f). Check its Placeable Tile Ids."),
-            *Rule.Label, Rule.Settings.Seed, Rule.Settings.Density);
+            TEXT("MapEnvironmentPopulator: rule '%s' placed 0 assets (Seed %d, Density %.2f, Weight %.2f). Check its Placeable Tile Ids and Weight."),
+            *Rule.Label, Seed, Rule.Settings.Density, Rule.Weight);
         return 0;
     }
 
@@ -261,8 +309,8 @@ int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const FGrantMoneyM
         RuleComponents.Add(Component);
     }
 
-    UE_LOG(LogTemp, Warning, TEXT("MapEnvironmentPopulator: rule '%s' placed %d assets (Seed %d, Density %.2f)."),
-        *Rule.Label, Transforms.Num(), Rule.Settings.Seed, Rule.Settings.Density);
+    UE_LOG(LogTemp, Warning, TEXT("MapEnvironmentPopulator: rule '%s' placed %d assets (Seed %d, Density %.2f, Weight %.2f)."),
+        *Rule.Label, Transforms.Num(), Seed, Rule.Settings.Density, Rule.Weight);
 
     return Transforms.Num();
 }
