@@ -13,6 +13,11 @@ public class GrantMoney : ModuleRules
 		// Niagara: optional pickup effects on stat boost pickups (SCRUM-53). The plugin is enabled by default.
 		PrivateDependencyModuleNames.AddRange(new string[] { "Niagara" });
 
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry" });
+		}
+
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 		

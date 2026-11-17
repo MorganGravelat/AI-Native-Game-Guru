@@ -57,6 +57,17 @@ public:
     // Removes everything previously generated, then rebuilds from all rules.
     void Populate();
 
+#if WITH_EDITORONLY_DATA
+    // Creates and saves a standalone fixed level using the configured seeds and rules.
+    UPROPERTY(EditAnywhere, Category = "Export", meta = (DisplayName = "Export Package Path"))
+    FString ExportPackagePath = TEXT("/Game/Maps/Map_Fixed");
+#endif
+
+#if WITH_EDITOR
+    UFUNCTION(CallInEditor, Category = "Export")
+    void ExportFixedLevel();
+#endif
+
     // Removes generated instances and spawned actors.
     void ClearPopulated();
 

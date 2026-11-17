@@ -206,6 +206,15 @@ void AGrantMoneyGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 		return;
 	}
 
+	if (!IsValid(CameraPawn))
+	{
+		for (TActorIterator<AMapCameraPawn> It(GetWorld()); It; ++It)
+		{
+			CameraPawn = *It;
+			break;
+		}
+	}
+
 	if (!IsValid(CameraPawn) && CameraPawnClass)
 	{
 		// Start on the character, which may not be at the PlayerStart. Its yaw is the PlayerStart's yaw.
