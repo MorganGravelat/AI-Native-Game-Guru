@@ -1,5 +1,18 @@
 # SCRUM-36 – XP Leveling and Upgrade Choices
-## Module 3 Sprint 1 – Development and Recording Guide
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 2. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-36 | [SCRUM-15](https://sneakymorgan.atlassian.net/browse/SCRUM-15) | Create player leveling, upgrade selection and magic-orb upgrades |
+
+**Source:** SCRUM-36-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
+## Module 3 Sprint 2 – Development and Recording Guide
 
 This guide covers SCRUM-36: turning XP collection into leveling and upgrade selection. The player's
 existing `Experience` stat now drives a level, a level-up event, and a pause-everything choice of up to

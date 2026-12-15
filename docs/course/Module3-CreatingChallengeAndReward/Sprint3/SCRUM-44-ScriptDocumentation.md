@@ -1,5 +1,18 @@
 # SCRUM-44 – Player Death, Game Over Screen and Restart
-## Module 3 Sprint 1 – Development and Recording Guide
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 3. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-44 | [SCRUM-23](https://sneakymorgan.atlassian.net/browse/SCRUM-23) | Implement player death, loss state, and clean restart |
+
+**Source:** SCRUM-44-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
+## Module 3 Sprint 3 – Development and Recording Guide
 
 This guide covers SCRUM-44: the loss side of the run. The player's health reaching zero now ends the run exactly once, pauses the game (stopping the player, the weapon, every enemy's pursuit and contact damage, spawning and pickup attraction, all through the same mechanism the existing pause menu already uses), and shows a Game Over screen with survival time and total XP, with Restart and Quit buttons. Restart reloads the current level, which is the simplest reliable way to reset every run-scoped actor and subsystem. A deterministic tie-break rule is defined for a win and a loss becoming true in the same tick.
 
