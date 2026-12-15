@@ -1,5 +1,18 @@
 # SCRUM-35 – Reusable Pickups and Guaranteed XP Orb Drops
-## Module 3 Sprint 1 – Development and Recording Guide
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 2. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-35 | [SCRUM-14](https://sneakymorgan.atlassian.net/browse/SCRUM-14) | Enemies drop collectible XP on death |
+
+**Source:** SCRUM-35-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
+## Module 3 Sprint 2 – Development and Recording Guide
 
 This guide covers SCRUM-35: a reusable pickup system, with a guaranteed XP orb as its first pickup type. When a slime dies it drops a small glowing green orb. When the player gets close, the orb flies to them and adds XP on arrival. It has four parts, plus a recipe and a media list:
 

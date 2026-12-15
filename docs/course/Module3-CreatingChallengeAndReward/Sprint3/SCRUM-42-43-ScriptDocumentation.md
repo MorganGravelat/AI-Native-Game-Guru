@@ -1,5 +1,22 @@
 # SCRUM-42 / SCRUM-43 – Boss Arrival and Victory
-## Module 3 Sprint 1 – Development and Recording Guide (combined milestone)
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 3. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-42 | [SCRUM-21](https://sneakymorgan.atlassian.net/browse/SCRUM-21) | Complete the timed survivor run and boss win condition |
+| SCRUM-43 | [SCRUM-22](https://sneakymorgan.atlassian.net/browse/SCRUM-22) | Create a reusable boss enemy foundation and simple prototype boss |
+
+**Source:** SCRUM-42-43-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
+
+> **Recording scope:** creature generation/import, slime and boss visual Blueprint setup, material troubleshooting, and emergence presentation are covered in **Module 2 Sprint 3**. Reuse that configured baseline. Module 3 records spawning/combat integration, progression, boss mechanics, and audio. See [RecordingScope.md](../RecordingScope.md). Historical implementation and test notes below remain evidence of the original work.
+
+## Module 3 Sprint 3 – Development and Recording Guide (combined milestone)
 
 This guide covers the rest of **SCRUM-42** (the boss phase that the run controller already entered but
 never filled) and **SCRUM-43** (a single prototype slime boss, its win condition and a Victory screen).
@@ -437,8 +454,7 @@ spawner's own checks; Victory is the Game Over screen with a different title."
 - **SHOW:** a dash leading a running player. *(media 11)*
 
 ## Common Mistakes
-**SAY:** "Check what your materials actually expose before setting a colour on them, and don't let a
-widget's fixed heading quietly decide what your Victory screen says."
+**SAY:** "Keep terminal run transitions single-use, and do not let a widget's fixed heading quietly decide what your Victory screen says. The boss visual is already configured from Module 2."
 
 ## Verification Checkpoint
 **SAY:** "Tests prove the rules: one boss, one win, no late surprises. Whether it looks and feels right is
@@ -461,7 +477,7 @@ Store under `Media/SCRUM-42-43/` (outside the repository). Only record what actu
 | 03 | `03-lunge-state.png` | Screenshot | `BossLunge.h` phases and settings | Pure, editable lunge |
 | 04 | `04-encounter-states.png` | Screenshot | `EBossEncounterState` and retry settings | Bounded retry, terminal guards |
 | 05 | `05-tests-pass.png` | Screenshot | `run_tests.py --filter GrantMoney.Boss`, 23/23 | Tests green |
-| 06 | `06-boss-arrives.mp4` | Clip | Timer hits 0 (or `SkipToBoss`): emergence, "BOSS ARRIVED", health bar | Arrival |
+| 06 | `06-boss-arrives.mp4` | Clip | Timer hits 0 (or `SkipToBoss`): one boss is created, "BOSS ARRIVED", health bar; no entrance-animation close-up | Arrival |
 | 07 | `07-telegraph-combo.mp4` | Clip | Windup (stop, swell, red line) then the dash combo | Telegraphed lunge |
 | 08 | `08-dash-at-edge.mp4` | Clip | A dash toward the boundary stopping short | Bounds |
 | 09 | `09-victory-restart.mp4` | Clip | Boss dies → Victory screen → Restart → fresh run | Win flow (pending confirmation) |

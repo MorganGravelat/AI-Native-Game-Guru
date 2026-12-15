@@ -1,5 +1,18 @@
 # SCRUM-45 – Readable Gameplay HUD
-## Module 3 Sprint 1 – Development and Recording Guide
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 3. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-45 | [SCRUM-24](https://sneakymorgan.atlassian.net/browse/SCRUM-24) | Create the Module 3 gameplay HUD for timer, score, XP, level, and boss state |
+
+**Source:** SCRUM-45-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
+## Module 3 Sprint 3 – Development and Recording Guide
 
 This guide covers SCRUM-45: the placeholder canvas readouts are replaced by **one gameplay HUD** that shows
 health, the survival clock, score, level, XP, buffs, the upgrades taken and the boss fight, and that

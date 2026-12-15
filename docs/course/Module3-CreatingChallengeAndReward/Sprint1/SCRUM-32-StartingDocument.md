@@ -1,4 +1,17 @@
 # SCRUM-32 – Starter Weapon: Auto-Targeting Magic Orb
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 1. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-32 | [SCRUM-11](https://sneakymorgan.atlassian.net/browse/SCRUM-11) | Create the modular automatic weapon system and magic-orb weapon |
+
+**Source:** SCRUM-32-StartingDocument.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
 ## Module 3 Sprint 1 – Starting Document (for a future AI recording this task)
 
 This is the hand-off for whoever records and writes up SCRUM-32 later. It says what was built, in what order, what was **actually** verified, and exactly what to record. Same idea as `GMS-127-128-StartingDocument.md` and `SCRUM-33-ScriptDocumentation.md` in this folder, but shorter.

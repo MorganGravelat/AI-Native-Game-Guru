@@ -1,0 +1,64 @@
+# Movement feedback and boss dash polish
+
+## Module 3 Sprint 3 — Development and Recording Guide
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 3. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-42 | [SCRUM-21](https://sneakymorgan.atlassian.net/browse/SCRUM-21) | Complete the timed survivor run and boss win condition |
+| SCRUM-43 | [SCRUM-22](https://sneakymorgan.atlassian.net/browse/SCRUM-22) | Create a reusable boss enemy foundation and simple prototype boss |
+| SCRUM-46 | [SCRUM-25](https://sneakymorgan.atlassian.net/browse/SCRUM-25) | Module 3 final QA and packaged vertical slice |
+
+**Source:** SCRUM-46-42-34-41-47-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
+## Goal and dependency boundary
+
+Keep walking squish, boss windup squash/dash stretch, and first-dash aiming in final gameplay polish. The separately moved entrance animation, model imports, and body material setup are Module 2 Sprint 3 prerequisites.
+
+## Implementation and actual workflow
+
+### Step 4 – Squish
+`ASlimeEnemy` changes the mesh scale each frame while walking: height ±10% and width the opposite way, so
+the volume roughly holds, with the bottom kept on the floor. It starts at a random phase so a crowd doesn't
+pulse together, and eases in and out as the slime starts and stops. It doesn't interfere with emergence.
+
+### Boss attack squash/stretch
+The boss reuses GetSquishOverride: flatten during windup and stretch during the dash. Use the existing configured BP_BossSlime. Model fitting/material configuration is already covered by Module 2; encounter class wiring is in the Sprint 3 boss foundation guide.
+
+### Step 7 – First dash
+The developer saw the first dash miss and the rest land. Cause (AI): the aim is locked when the windup
+starts. The first windup is 1 s against 0.25 s for later dashes, so its lead predicted a full second
+ahead. Fix: `FirstDashLeadStrength` (default 0) aims the first dash straight at the player.
+
+### 6.3 A long windup makes lead aim a guess
+Leading a target one second ahead is unreliable, so make the lead strength depend on how far ahead it
+predicts.
+
+## Reproduction prompt
+
+This is an adapted prompt for this lesson, not a verbatim historical exchange.
+
+```text
+Read CLAUDE.md and inspect the existing checkout before editing. Inspect SlimeEnemy squish and boss dash aiming. Reuse existing visual transforms without fighting emergence ownership. Explain FirstDashLeadStrength separately from later dash prediction. Preserve the Module 2 creature presentation and all unrelated systems. Report actual changed files and verification; do not invent completed tests.
+```
+
+## Recording script and shot list
+
+Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
+
+| File | SAY | SHOW |
+|---|---|---|
+| `01-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | Walking feedback is independent of entrance presentation. | Crowd walking squish out of phase and settling at rest. |
+| `02-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | Attack motion telegraphs the boss state. | Windup flattening and dash stretching during the combo. |
+| `03-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | Long windup made the first lead prediction unreliable. | First dash straight at player; later dashes lead movement. |
+
+## Verification handoff
+
+Historical checks: regular squish 2/2; boss squish 10/10 in that stage; first-dash stage 11/11. Developer reported the look and later dash behavior worked; verify detailed crowd/rest/bounds behavior separately. These are different historical runs, not totals to add together.
+
+No fresh code, build, test, packaging, or on-screen verification was performed by this documentation reorganization. Record Pass / Fail / Not run and the checkout used. Historical test totals in excerpts apply only to their original milestone.

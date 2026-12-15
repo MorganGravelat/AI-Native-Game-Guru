@@ -1,4 +1,18 @@
 # GMS-127 / GMS-128 – Enemy Base and First Slime Enemy
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 1. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-27 | [SCRUM-6](https://sneakymorgan.atlassian.net/browse/SCRUM-6) | Create a modular C++ enemy base for future enemy types |
+| SCRUM-28 | [SCRUM-7](https://sneakymorgan.atlassian.net/browse/SCRUM-7) | Implement the first slime enemy with direct player pursuit |
+
+**Source:** GMS-127-128-StartingDocument.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
 ## Module 3 Sprint 1 – Starting Document
 
 This is the **starting document** for the first two Module 3 tasks. It collects everything known before and during implementation, so a later editor can write the per-issue guides (same style as `GMS-106` and `GMS-111` in Module 2) without re-doing the investigation.

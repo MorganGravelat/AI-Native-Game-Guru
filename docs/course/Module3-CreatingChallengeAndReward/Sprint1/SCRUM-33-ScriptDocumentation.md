@@ -1,4 +1,17 @@
 # SCRUM-33 – Stat-Driven Health, Damage, Death and Hit Rules
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 1. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-33 | [SCRUM-12](https://sneakymorgan.atlassian.net/browse/SCRUM-12) | Establish reusable health, damage, death, and combat-hit contracts |
+
+**Source:** SCRUM-33-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
 ## Module 3 Sprint 1 – Development and Recording Guide
 
 This guide covers SCRUM-33 (migrated from GMS-134): the combat contracts that connect the player, enemies, and the weapons coming in SCRUM-32. It has four parts:

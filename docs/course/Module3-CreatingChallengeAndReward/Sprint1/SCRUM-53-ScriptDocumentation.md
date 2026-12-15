@@ -1,4 +1,17 @@
 # SCRUM-53 – Rare Permanent Stat Boost Drops
+
+## Jira ownership and provenance
+
+**Teaching folder:** Module 3 Sprint 1. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
+
+| Original grant-money-survivor key | Current sneakymorgan key | Task |
+|---|---|---|
+| SCRUM-53 | [SCRUM-31](https://sneakymorgan.atlassian.net/browse/SCRUM-31) | Create Enemy droppable stat boosts |
+
+**Source:** SCRUM-53-ScriptDocumentation.md. The full original combined document remains in your original uploaded Module3-CreatingChallengeAndReward.zip, outside this cleaned course folder. Excerpts retain historical evidence; they are not new build or test results. Original section numbers such as §8 refer to that source.
+
+**Recording boundary:** use the creature visuals/materials and entrance presentation from Module 2 Sprint 3. Do not record their imports, Blueprint mesh fitting, material troubleshooting, or emergence close-ups here. See [Module 3 scope](../RecordingScope.md).
+
 ## Module 3 Sprint 1 – Development and Recording Guide
 
 This guide covers SCRUM-53: enemies can now drop rare **permanent stat boosts**. A boost uses the pickup system from SCRUM-35 unchanged. It flies to the player, is consumed the moment it arrives (there is no inventory), and adds one permanent modifier to one of the player's stats: **Max Health, Damage, Attack Interval (attack speed), Penetration** or **Contact Damage**. Each boost can show a 2D icon that always faces the camera, and can play a sound and a Niagara effect when it is picked up. Every number is editable in the Details panel and has a code default.
