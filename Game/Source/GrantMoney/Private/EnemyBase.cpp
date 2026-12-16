@@ -25,6 +25,18 @@ namespace
 	constexpr float DefaultEnemyContactDamage = 10.0f;
 	constexpr float DefaultEnemyAttackInterval = 1.0f; // seconds between hits
 
+	// Climbing (SCRUM-29). How far ahead of the capsule an obstacle counts as blocking the way, in cm.
+	constexpr float ClimbProbeDistance = 10.0f;
+	// The probe capsule is this much smaller than the real one (cm), so the floor under the enemy and a
+	// wall it is already pressed against are not reported as starting inside the probe.
+	constexpr float ClimbProbeShrink = 2.0f;
+	// The obstacle must face the movement at least this squarely (cosine; 0.5 = within 60 degrees).
+	constexpr float ClimbMinFacingDot = 0.5f;
+	// Normals pointing further down than this are overhangs/ceilings, which are not climbed.
+	constexpr float ClimbMinNormalZ = -0.1f;
+	// While climbing, this much of the input pushes into the obstacle to stay against it; the rest is up.
+	constexpr float ClimbPushIntoWall = 0.25f;
+
 #if !UE_BUILD_SHIPPING
 	// Dev-only way to hurt enemies before weapons exist: "GrantMoney.DamageEnemies 10" in the PIE console.
 	// Goes through UGameplayStatics::ApplyDamage, the same path weapons will use.
@@ -57,6 +69,8 @@ namespace
 #endif
 }
 
+const FName AEnemyBase::NoClimbTag(TEXT("GrantMoney.NoEnemyClimb"));
+
 AEnemyBase::AEnemyBase()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -77,9 +91,8 @@ AEnemyBase::AEnemyBase()
 	Movement->bRunPhysicsWithNoController = true;
 
 	// ACharacter's own constructor sets this to No (so players cannot casually stand on each other's
-	// heads), which would otherwise silently defeat climbing over/stacking on other enemies entirely,
-	// no matter how MaxStepHeight below is tuned (SCRUM-29). Enemies specifically want that, so it is
-	// turned back on here.
+	// heads), which would otherwise stop an enemy that has climbed onto another from standing on top of
+	// it (SCRUM-29). Enemies specifically want to pile up, so it is turned back on here.
 	GetCapsuleComponent()->CanCharacterStepUpOn = ECB_Yes;
 
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
@@ -215,6 +228,11 @@ void AEnemyBase::Tick(float DeltaTime)
 	// The player may not exist yet, or may have been replaced, so look again whenever the target is gone.
 	if (!IsValid(Target) && !AcquireTarget())
 	{
+		// Don't leave the enemy hanging on a wall with no gravity while there is nothing to chase.
+		if (bIsClimbing)
+		{
+			StopClimbing(FVector::ZeroVector);
+		}
 		return;
 	}
 
@@ -295,14 +313,132 @@ void AEnemyBase::MoveTowardTarget()
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	Movement->MaxWalkSpeed = GetDesiredMoveSpeed();
 
-	// Applied every frame too, so traversal can be tuned while playing (SCRUM-29). The movement
-	// component does the actual stepping/sliding itself; this only sets how far it is allowed to go.
+	// Applied every frame too, so traversal can be tuned while playing (SCRUM-29).
 	Movement->MaxStepHeight = MaxStepHeight;
 	Movement->SetWalkableFloorAngle(MaxWalkableFloorAngle);
 
 	const FVector Direction = GetMoveDirection();
+	UpdateClimbing(Direction);
+
+	if (bIsClimbing)
+	{
+		// Flying mode has no gravity. The input is mostly straight up with a little push into the obstacle,
+		// and the movement component's own sliding along the face turns that into a steady climb. Fly speed
+		// is scaled so the upward part of the input comes out at exactly ClimbSpeed.
+		const FVector ClimbInput = FVector::UpVector + Direction * ClimbPushIntoWall;
+		Movement->MaxFlySpeed = ClimbSpeed * ClimbInput.Size();
+		AddMovementInput(ClimbInput.GetSafeNormal(), 1.0f);
+		return;
+	}
+
 	if (!Direction.IsNearlyZero())
 	{
 		AddMovementInput(Direction, 1.0f);
 	}
+}
+
+bool AEnemyBase::IsClimbableSurface(const FVector& SurfaceNormal, const FVector& MoveDirection, float WalkableFloorZ)
+{
+	// Ground the enemy can just walk on, or an overhang it would have to hang from.
+	if (SurfaceNormal.Z >= WalkableFloorZ || SurfaceNormal.Z < ClimbMinNormalZ)
+	{
+		return false;
+	}
+
+	const FVector FlatNormal = FVector(SurfaceNormal.X, SurfaceNormal.Y, 0.0).GetSafeNormal();
+	const FVector FlatDirection = FVector(MoveDirection.X, MoveDirection.Y, 0.0).GetSafeNormal();
+	if (FlatNormal.IsNearlyZero() || FlatDirection.IsNearlyZero())
+	{
+		return false;
+	}
+
+	// The surface faces back against the movement, i.e. it is in the way rather than off to the side.
+	return FVector::DotProduct(-FlatNormal, FlatDirection) >= ClimbMinFacingDot;
+}
+
+bool AEnemyBase::FindClimbableObstacle(const FVector& Direction, FHitResult& OutHit) const
+{
+	UWorld* World = GetWorld();
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	if (!World || !Capsule || Direction.IsNearlyZero())
+	{
+		return false;
+	}
+
+	const float Radius = Capsule->GetScaledCapsuleRadius() - ClimbProbeShrink;
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight() - ClimbProbeShrink;
+	if (Radius <= 0.0f || HalfHeight <= 0.0f)
+	{
+		return false;
+	}
+
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(EnemyClimbProbe), false, this);
+	FCollisionResponseParams ResponseParams;
+	GetCharacterMovement()->InitCollisionParams(QueryParams, ResponseParams);
+
+	const FVector Start = GetActorLocation();
+	const FVector End = Start + Direction.GetSafeNormal() * (ClimbProbeDistance + ClimbProbeShrink);
+	if (!World->SweepSingleByChannel(OutHit, Start, End, FQuat::Identity, Capsule->GetCollisionObjectType(),
+		FCollisionShape::MakeCapsule(Radius, HalfHeight), QueryParams, ResponseParams))
+	{
+		return false;
+	}
+
+	if (OutHit.bStartPenetrating || !OutHit.bBlockingHit)
+	{
+		return false;
+	}
+
+	// Never climb the target itself, or anything marked as off limits (the map boundary wall).
+	const AActor* HitActor = OutHit.GetActor();
+	const UPrimitiveComponent* HitComponent = OutHit.GetComponent();
+	if (HitActor == Target || (HitActor && HitActor->ActorHasTag(NoClimbTag)) || (HitComponent && HitComponent->ComponentHasTag(NoClimbTag)))
+	{
+		return false;
+	}
+
+	return IsClimbableSurface(OutHit.ImpactNormal, Direction, GetCharacterMovement()->GetWalkableFloorZ());
+}
+
+void AEnemyBase::UpdateClimbing(const FVector& Direction)
+{
+	FHitResult Hit;
+	const bool bBlocked = ClimbSpeed > 0.0f && FindClimbableObstacle(Direction, Hit);
+
+	if (bBlocked && !bIsClimbing)
+	{
+		UCharacterMovementComponent* Movement = GetCharacterMovement();
+		bIsClimbing = true;
+		bOrientedToMovementBeforeClimb = Movement->bOrientRotationToMovement;
+		Movement->bOrientRotationToMovement = false;
+		Movement->SetMovementMode(MOVE_Flying);
+	}
+	else if (!bBlocked && bIsClimbing)
+	{
+		StopClimbing(Direction);
+	}
+
+	if (bIsClimbing)
+	{
+		// Keep facing the obstacle, upright.
+		SetActorRotation(Direction.Rotation());
+	}
+}
+
+void AEnemyBase::StopClimbing(const FVector& Direction)
+{
+	bIsClimbing = false;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->bOrientRotationToMovement = bOrientedToMovementBeforeClimb;
+	if (Movement->MovementMode != MOVE_Flying)
+	{
+		return;
+	}
+
+	// Leave the wall already moving toward the target, keeping any upward speed, so the enemy carries on
+	// over the top. Gravity takes over again from here; if it drops back against the face, it climbs again.
+	const FVector Flat = Direction.GetSafeNormal() * GetDesiredMoveSpeed();
+	Movement->Velocity = FVector(Flat.X, Flat.Y, FMath::Max(Movement->Velocity.Z, 0.0));
+	Movement->SetMovementMode(MOVE_Falling);
 }

@@ -20,14 +20,13 @@ class UStatsComponent;
  * UContactDamageComponent (damage = the ContactDamage stat). There is no pathfinding,
  * and no AI controller is needed.
  *
- * Pursuit is handled entirely by the standard ACharacter/UCharacterMovementComponent: AddMovementInput
- * toward the target each tick, with the movement component's own built-in step-up and slope-walking
- * doing the actual terrain traversal (SCRUM-29). MaxStepHeight and MaxWalkableFloorAngle below configure
- * how far that traversal reaches — tall enough to climb ordinary obstacles and stack on top of other
- * enemies crowding the direct path, but kept well short of the map boundary wall's height so an enemy can
- * never step its way out of the playable area. When an obstruction is too tall or too steep to climb, the
- * movement component slides along it instead (also built in), so a shorter path around a blockage is
- * taken automatically without any extra code here.
+ * Pursuit is handled by the standard ACharacter/UCharacterMovementComponent: AddMovementInput toward the
+ * target each tick. Enemies never path around anything (SCRUM-29, Megabonk-style). When a wall, prop or
+ * another enemy blocks the straight line to the target, the enemy slides up its face at a steady
+ * ClimbSpeed (the movement component's Flying mode, so no gravity while climbing), then carries on over
+ * the top toward the target. Anything tagged NoClimbTag, such as the map boundary wall, is never climbed,
+ * so climbing cannot take an enemy out of the playable area; against those the movement component's own
+ * sliding applies instead. MaxStepHeight and MaxWalkableFloorAngle still configure ordinary walking.
  *
  * Enemies have health (max health = the MaxHealth stat) and take damage from
  * UGameplayStatics::ApplyDamage. On death the enemy stops, reports itself to
@@ -63,16 +62,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement", meta = (ClampMin = "0.0", Units = "cm"))
 	float SlowdownDistance = 50.0f;
 
-	// Tallest single obstruction (a kerb, a low prop, or another enemy's capsule) this enemy can step up
-	// and stand on top of directly while pursuing, the same way stairs work for a player character —
-	// applied to GetCharacterMovement()->MaxStepHeight (SCRUM-29). Default clears one slime's own capsule
-	// height (60 cm, see ASlimeEnemy) with room to spare, so enemies climb over ordinary low obstacles and
-	// stack on top of each other when a crowd blocks the direct path, the same way they would climb any
-	// one of those stacked enemies in turn. Kept well below the map boundary wall's height
-	// (ATileMapRenderer::WallHeight, 300 cm by default) so this can never be climbed into an escape —
-	// keep this comfortably under that value if either is changed.
+	// Speed (cm/s) at which the enemy slides up a wall, prop or other enemy blocking its straight path to
+	// the target, before carrying on over the top (SCRUM-29). Any height is climbed, at this steady rate,
+	// except surfaces tagged NoClimbTag. 0 turns climbing off. Applied every frame, so it can be tuned
+	// while playing.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Traversal", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float ClimbSpeed = 80.0f;
+
+	// Tallest bump the enemy simply walks over (an instant step, like stairs for a player), applied to
+	// GetCharacterMovement()->MaxStepHeight. Kept small so real obstacles are climbed at ClimbSpeed
+	// instead; this only smooths over seams and tiny lips. Must stay well under the boundary wall's height.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Traversal", meta = (ClampMin = "0.0", Units = "cm"))
-	float MaxStepHeight = 90.0f;
+	float MaxStepHeight = 10.0f;
 
 	// Steepest surface this enemy can stand and walk on without sliding back down — applied to
 	// GetCharacterMovement()->WalkableFloorAngle (SCRUM-29). Raised a little above the engine's own
@@ -80,6 +81,21 @@ public:
 	// stepped onto, instead of sliding straight back off, while staying far short of a near-vertical wall.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Traversal", meta = (ClampMin = "0.0", ClampMax = "89.0", Units = "deg"))
 	float MaxWalkableFloorAngle = 58.0f;
+
+	// Actor or component tag that enemies never climb. The map boundary wall carries it, so climbing can
+	// never take an enemy out of the playable area. Add it to any actor (Actor > Tags) or component
+	// (Component Tags) in the Editor to make that obstacle unclimbable too.
+	static const FName NoClimbTag;
+
+	// True while the enemy is sliding up an obstacle.
+	UFUNCTION(BlueprintPure, Category = "Enemy|Traversal")
+	bool IsClimbing() const { return bIsClimbing; }
+
+	// The climbing rule on its own: true if a blocking surface with this normal, hit while moving along
+	// MoveDirection (flat), is a wall to climb rather than ground to walk on. It must be too steep to walk
+	// on (normal Z below WalkableFloorZ), not an overhang, and face the movement roughly head-on, so
+	// glancing contacts along a wall or another enemy's side are slid past instead.
+	static bool IsClimbableSurface(const FVector& SurfaceNormal, const FVector& MoveDirection, float WalkableFloorZ);
 
 	// The current target, or null if none has been found yet.
 	AActor* GetTarget() const { return Target; }
@@ -185,6 +201,17 @@ protected:
 
 	void MoveTowardTarget();
 
+	// Sweeps the capsule a short way along Direction. True, with OutHit filled, when something climbable
+	// blocks it: a surface that passes IsClimbableSurface, is not the target and is not tagged NoClimbTag.
+	bool FindClimbableObstacle(const FVector& Direction, FHitResult& OutHit) const;
+
+	// Starts or stops climbing depending on whether a climbable obstacle is directly ahead.
+	void UpdateClimbing(const FVector& Direction);
+
+	// Stops climbing. With a Direction, the enemy leaves the wall moving that way, so it carries on over
+	// the top instead of dropping back down in front of the obstacle.
+	void StopClimbing(const FVector& Direction);
+
 private:
 	// Bound to Health->OnDeath; forwards to HandleDeath.
 	UFUNCTION()
@@ -199,6 +226,12 @@ private:
 	void HandleEmergenceFinished(UEnemyEmergenceComponent* FinishedEmergence);
 
 	bool bIsEmerging = false;
+
+	bool bIsClimbing = false;
+
+	// bOrientRotationToMovement from before the climb. It is off while climbing, since Flying mode would
+	// otherwise pitch the enemy to face straight up the wall.
+	bool bOrientedToMovementBeforeClimb = true;
 
 	// Not saved or shown as an editable value; found again every run.
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "Enemy|Debug")

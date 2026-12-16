@@ -2,6 +2,7 @@
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "EnemyBase.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
@@ -167,6 +168,9 @@ int32 FMapBoundaryGenerator::GenerateBoundary(
 
         Walls->ComponentTags.AddUnique(GeneratedTag);
     }
+
+    // Enemies climb any obstacle in their way (SCRUM-29) except this one, so they cannot leave the map.
+    Walls->ComponentTags.AddUnique(AEnemyBase::NoClimbTag);
 
     Owner->AddInstanceComponent(Walls);
 

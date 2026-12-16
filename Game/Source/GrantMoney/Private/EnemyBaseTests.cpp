@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "CombatEventsSubsystem.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ContactDamageComponent.h"
@@ -323,6 +324,208 @@ bool FEnemyBaseTraversalLimitsTest::RunTest(const FString& Parameters)
     const UCharacterMovementComponent* Movement = Chaser->GetCharacterMovement();
     TestEqual(TEXT("MaxStepHeight reaches the movement component"), Movement->MaxStepHeight, 123.0f);
     TestEqual(TEXT("MaxWalkableFloorAngle reaches the movement component"), Movement->GetWalkableFloorAngle(), 61.0f, 0.01f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemyBaseClimbableSurfaceTest,
+    "GrantMoney.Combat.EnemyBase.ClimbableSurfaceRule",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemyBaseClimbableSurfaceTest::RunTest(const FString& Parameters)
+{
+    // SCRUM-29 (Megabonk-style): only a surface that is too steep to walk on and faces the movement roughly
+    // head-on is climbed. Moving along +X, with the enemies' 58 degree walkable limit.
+    const FVector Forward(1.0, 0.0, 0.0);
+    const float WalkableZ = FMath::Cos(FMath::DegreesToRadians(58.0f));
+    auto Normal = [](double X, double Y, double Z) { return FVector(X, Y, Z).GetSafeNormal(); };
+
+    TestTrue(TEXT("A vertical wall straight ahead is climbed"), AEnemyBase::IsClimbableSurface(Normal(-1, 0, 0), Forward, WalkableZ));
+    TestTrue(TEXT("A slope too steep to walk (70 deg) is climbed"), AEnemyBase::IsClimbableSurface(Normal(-0.94, 0, 0.34), Forward, WalkableZ));
+    TestFalse(TEXT("A walkable slope (30 deg) is walked, not climbed"), AEnemyBase::IsClimbableSurface(Normal(-0.5, 0, 0.866), Forward, WalkableZ));
+    TestFalse(TEXT("Flat ground is not climbed"), AEnemyBase::IsClimbableSurface(Normal(0, 0, 1), Forward, WalkableZ));
+    TestTrue(TEXT("A wall at 45 deg to the movement is climbed"), AEnemyBase::IsClimbableSurface(Normal(-1, -1, 0), Forward, WalkableZ));
+    TestFalse(TEXT("A wall the enemy only grazes (70 deg off) is slid past"), AEnemyBase::IsClimbableSurface(Normal(-0.34, -0.94, 0), Forward, WalkableZ));
+    TestFalse(TEXT("A wall running alongside is slid past"), AEnemyBase::IsClimbableSurface(Normal(0, -1, 0), Forward, WalkableZ));
+    TestFalse(TEXT("A surface facing away is not climbed"), AEnemyBase::IsClimbableSurface(Normal(1, 0, 0), Forward, WalkableZ));
+    TestFalse(TEXT("An overhang is not climbed"), AEnemyBase::IsClimbableSurface(Normal(-1, 0, -1), Forward, WalkableZ));
+    TestFalse(TEXT("Standing still climbs nothing"), AEnemyBase::IsClimbableSurface(Normal(-1, 0, 0), FVector::ZeroVector, WalkableZ));
+    return true;
+}
+
+namespace EnemyClimbTest
+{
+    constexpr double WallNearX = 150.0;
+    constexpr double WallFarX = 190.0;
+    constexpr double WallHeight = 200.0; // far above any step height: only climbing gets over it
+
+    AActor* AddBlockingBox(UWorld* World, const FVector& Center, const FVector& Extent)
+    {
+        AActor* Actor = World->SpawnActor<AActor>();
+        UBoxComponent* Box = NewObject<UBoxComponent>(Actor, TEXT("Box"));
+        Box->SetBoxExtent(Extent);
+        Actor->SetRootComponent(Box);
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->RegisterComponent();
+        Box->SetWorldLocation(Center);
+        return Actor;
+    }
+
+    // Flat ground at Z = 0, a 200 cm wall across the +X path from X 150 to 190, a chaser on the ground at
+    // the origin and its target on the ground well past the wall.
+    struct FScene
+    {
+        FTestWorldWrapper WorldWrapper;
+        AChaseTestEnemy* Chaser = nullptr;
+        AActor* Wall = nullptr;
+
+        bool Create(FAutomationTestBase& Test)
+        {
+            if (!WorldWrapper.CreateTestWorld(EWorldType::Game) || !WorldWrapper.BeginPlayInTestWorld())
+            {
+                WorldWrapper.ForwardErrorMessages(&Test);
+                return false;
+            }
+
+            UWorld* World = WorldWrapper.GetTestWorld();
+            AddBlockingBox(World, FVector(0.0, 0.0, -10.0), FVector(3000.0, 3000.0, 10.0));
+            Wall = AddBlockingBox(World, FVector((WallNearX + WallFarX) * 0.5, 0.0, WallHeight * 0.5),
+                FVector((WallFarX - WallNearX) * 0.5, 1000.0, WallHeight * 0.5));
+
+            FActorSpawnParameters Params;
+            Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            Chaser = World->SpawnActor<AChaseTestEnemy>(AChaseTestEnemy::StaticClass(), FTransform(FVector(0.0, 0.0, 100.0)), Params);
+            if (!Test.TestNotNull(TEXT("Chaser spawned"), Chaser))
+            {
+                return false;
+            }
+
+            AActor* Target = World->SpawnActor<AActor>();
+            USceneComponent* TargetRoot = NewObject<USceneComponent>(Target, TEXT("Root"));
+            Target->SetRootComponent(TargetRoot);
+            TargetRoot->RegisterComponent();
+            TargetRoot->SetWorldLocation(FVector(800.0, 0.0, 100.0));
+            Chaser->ChaseTarget = Target;
+            return true;
+        }
+
+        double Bottom() const
+        {
+            return Chaser->GetActorLocation().Z - Chaser->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        }
+    };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemyBaseClimbsWallTest,
+    "GrantMoney.Combat.EnemyBase.ClimbsWallAtSteadySpeed",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemyBaseClimbsWallTest::RunTest(const FString& Parameters)
+{
+    // SCRUM-29 (Megabonk-style): a wall far taller than any step is not walked around or stepped over in
+    // one go. The enemy slides up its face at a steady ClimbSpeed, then carries on over the top to the target.
+    EnemyClimbTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    AChaseTestEnemy* Chaser = Scene.Chaser;
+    const float ClimbSpeed = Chaser->ClimbSpeed;
+    if (!TestTrue(TEXT("Climbing is on by default"), ClimbSpeed > 0.0f))
+    {
+        return false;
+    }
+
+    constexpr float Step = 1.0f / 60.0f;
+    constexpr float RateWindow = 1.0f;
+    bool bClimbed = false;
+    float ClimbStartTime = -1.0f;
+    double ClimbStartBottom = 0.0;
+    double ClimbStartX = 0.0;
+    double BottomAfterWindow = -1.0;
+    double HighestBottom = Scene.Bottom();
+
+    for (float Time = 0.0f; Time < 8.0f; Time += Step)
+    {
+        Scene.WorldWrapper.TickTestWorld(Step);
+        HighestBottom = FMath::Max(HighestBottom, Scene.Bottom());
+
+        if (Chaser->IsClimbing() && !bClimbed)
+        {
+            bClimbed = true;
+            ClimbStartTime = Time;
+            ClimbStartBottom = Scene.Bottom();
+            ClimbStartX = Chaser->GetActorLocation().X;
+        }
+
+        if (bClimbed && BottomAfterWindow < 0.0 && Time >= ClimbStartTime + RateWindow)
+        {
+            BottomAfterWindow = Scene.Bottom();
+            TestTrue(TEXT("Still climbing a second in (the wall is taller than one second of climbing)"), Chaser->IsClimbing());
+        }
+    }
+
+    if (!TestTrue(TEXT("The enemy started climbing at the wall"), bClimbed))
+    {
+        return false;
+    }
+
+    // Climbing starts from the ground, with the capsule's front within the probe distance of the face.
+    const double FrontAtClimbStart = ClimbStartX + Chaser->GetCapsuleComponent()->GetScaledCapsuleRadius();
+    TestTrue(TEXT("It started climbing at the wall's face, not before reaching it"),
+        FrontAtClimbStart > EnemyClimbTest::WallNearX - 15.0 && FrontAtClimbStart <= EnemyClimbTest::WallNearX + 1.0);
+    TestTrue(TEXT("It started climbing from the ground"), ClimbStartBottom < 20.0);
+    TestEqual(TEXT("Climb rate over one second is ClimbSpeed"), static_cast<float>(BottomAfterWindow - ClimbStartBottom), ClimbSpeed * RateWindow, ClimbSpeed * 0.2f);
+    TestTrue(TEXT("It got its feet above the top of the wall"), HighestBottom >= EnemyClimbTest::WallHeight - 5.0);
+    TestTrue(TEXT("It ended past the wall, toward the target"), Chaser->GetActorLocation().X > EnemyClimbTest::WallFarX);
+    TestFalse(TEXT("It is no longer climbing"), Chaser->IsClimbing());
+    TestTrue(TEXT("Gravity is back on once over"), Chaser->GetCharacterMovement()->MovementMode != MOVE_Flying);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemyBaseNoClimbTagTest,
+    "GrantMoney.Combat.EnemyBase.NoClimbTagIsNeverClimbed",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemyBaseNoClimbTagTest::RunTest(const FString& Parameters)
+{
+    // SCRUM-29: anything tagged NoClimbTag (the map boundary wall carries it on its component) is never
+    // climbed, whether the tag is on the actor or on the component that was hit.
+    for (const bool bTagComponent : { false, true })
+    {
+        EnemyClimbTest::FScene Scene;
+        if (!Scene.Create(*this))
+        {
+            return false;
+        }
+
+        if (bTagComponent)
+        {
+            Scene.Wall->GetRootComponent()->ComponentTags.Add(AEnemyBase::NoClimbTag);
+        }
+        else
+        {
+            Scene.Wall->Tags.Add(AEnemyBase::NoClimbTag);
+        }
+
+        const TCHAR* Where = bTagComponent ? TEXT("component tag") : TEXT("actor tag");
+        bool bEverClimbed = false;
+        double HighestBottom = Scene.Bottom();
+        constexpr float Step = 1.0f / 60.0f;
+        for (float Time = 0.0f; Time < 3.0f; Time += Step)
+        {
+            Scene.WorldWrapper.TickTestWorld(Step);
+            bEverClimbed |= Scene.Chaser->IsClimbing();
+            HighestBottom = FMath::Max(HighestBottom, Scene.Bottom());
+        }
+
+        TestFalse(FString::Printf(TEXT("Never climbs (%s)"), Where), bEverClimbed);
+        TestTrue(FString::Printf(TEXT("Stays on the ground (%s)"), Where), HighestBottom < 20.0);
+        TestTrue(FString::Printf(TEXT("Stays on the near side (%s)"), Where), Scene.Chaser->GetActorLocation().X < EnemyClimbTest::WallNearX);
+    }
     return true;
 }
 

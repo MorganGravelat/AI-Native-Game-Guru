@@ -22,7 +22,8 @@ public:
     // a custom material must enable "Used with Instanced Static Meshes".
     // If GeneratedTag is set, the component is added to ComponentTags and
     // marked transient (not saved, copied, or duplicated into PIE) so the
-    // owner can find and destroy it before regenerating.
+    // owner can find and destroy it before regenerating. The component always
+    // carries AEnemyBase::NoClimbTag, so enemies never climb out of the map.
     // Returns the number of wall instances created (0 on invalid input).
     static int32 GenerateBoundary(
         AActor* Owner,

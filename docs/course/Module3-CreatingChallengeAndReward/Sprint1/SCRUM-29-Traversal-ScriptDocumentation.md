@@ -60,6 +60,32 @@ See §8. Fixed with one line in the constructor.
   once `MaxStepHeight` was large enough — not caught by a test first, since nothing was broken to catch;
   caught by checking the actual mechanism instead of only the exposed property.*
 
+### 6.2 Step height is not Megabonk climbing (correction, December 2026)
+- **Symptom:** found while setting up the recording. A 50 cm test block was stepped over in one instant
+  hop, and anything taller than `MaxStepHeight` (90 cm) was slid along and walked around. The ticket asks
+  for Megabonk-style traversal: enemies slowly slide up *any* obstacle in their path, at a steady rate,
+  and over the top.
+- **Cause:** Steps 4–5 above read "slide up terrain" as the engine's step-up. Step-up is a fixed height
+  limit with an instant step, not a climb, so it can never give the slow, any-height climb the ticket
+  describes.
+- **Fix:** a real climb on `AEnemyBase`, still built on the engine's own movement modes:
+  - Each tick, a slightly shrunk copy of the capsule is swept 10 cm toward the target. If it hits
+    something too steep to walk on that faces the movement roughly head-on (`IsClimbableSurface`), the
+    enemy switches to `MOVE_Flying` (no gravity). Its input is then mostly straight up, at the new
+    `ClimbSpeed` (80 cm/s), with a small push into the face; the movement component's own sliding turns
+    that into a steady climb.
+  - Once the sweep is clear, the enemy leaves the wall moving toward the target and goes back to falling,
+    so it carries on over the top. If it drops back against the face, it just climbs again.
+  - `MaxStepHeight` drops to 10 cm, only enough to smooth over seams, so real obstacles are climbed.
+  - Other enemies count as obstacles, so crowds pile up the same way. `CanCharacterStepUpOn = ECB_Yes`
+    (6.1) still matters: it lets a climber stand on top of the enemy it climbed.
+  - New `AEnemyBase::NoClimbTag` (`GrantMoney.NoEnemyClimb`) on an actor or component makes it
+    unclimbable. `FMapBoundaryGenerator` puts it on the boundary wall, so climbing can never leave the map.
+  - Changed files: `EnemyBase.h/.cpp`, `MapBoundaryGenerator.h/.cpp`, `EnemyBaseTests.cpp`,
+    `TileMapRendererTests.cpp`.
+- *Lesson: check the mechanic against the ticket's described feel, not only against a property that
+  sounds like it.*
+
 ## Reproduction prompt
 
 This is an adapted prompt for this lesson, not a verbatim historical exchange.
@@ -74,12 +100,18 @@ Raw media stays outside Git. Shots use this guide's own media folder, so numberi
 
 | File | SAY | SHOW |
 |---|---|---|
-| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Use CharacterMovement instead of inventing custom upward physics. | MaxStepHeight, floor angle, and movement setup. |
+| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Use CharacterMovement instead of inventing custom upward physics. | ClimbSpeed, the Flying-mode climb, MaxStepHeight and floor angle. |
 | `02-SCRUM-29-Traversal-ScriptDocumentation.mp4` | The target capsule must allow other characters to step onto it. | CanCharacterStepUpOn and the engine-default correction. |
-| `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Verify it on real geometry. | Small obstacle, enemy crowd, and map-boundary checks. |
+| `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Verify it on real geometry. | Slow climb up and over obstacles, enemy crowd piling, and the unclimbable map boundary. |
 
 ## Verification handoff
 
 Historical EnemyBase test run: 7/7 in the combined milestone; TraversalLimitsApplyToMovement covered configuration. Actual crowd stacking, floor-angle feel, and boundary behavior were pending in that source. Verify them on the real map.
+
+Climbing correction (6.2), branch `SCRUM-8-slime-wall-climb`: `GrantMoney.Combat.EnemyBase` 10/10 passed. New tests:
+`ClimbableSurfaceRule`, `ClimbsWallAtSteadySpeed` (a 200 cm wall in a test world: climbs at ClimbSpeed ±20%, ends past the
+wall) and `NoClimbTagIsNeverClimbed` (actor and component tag). `GrantMoney.Map` 2/2 passed, including the boundary wall
+tag check. `GrantMoney.Boss` 25/25 and `GrantMoney.Combat` 32/32 still pass. The climb's look on the real map is not yet
+verified in the Editor.
 
 No fresh code, build, test, packaging, or on-screen verification was performed by this documentation reorganization. Record Pass / Fail / Not run and the checkout used. Historical test totals in excerpts apply only to their original milestone.

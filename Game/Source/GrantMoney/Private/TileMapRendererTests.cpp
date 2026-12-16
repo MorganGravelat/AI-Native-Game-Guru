@@ -68,9 +68,27 @@ bool FTileMapRendererReadyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The ground blocks a downward trace"), bHit);
     TestEqual(TEXT("At the tile height"), static_cast<float>(Hit.ImpactPoint.Z), static_cast<float>(Arena.GetGroundZ()), 1.0f);
 
+    // Enemies climb any obstacle (SCRUM-29) except the boundary wall, which must carry the no-climb tag.
+    auto CountNoClimbWalls = [Renderer]()
+    {
+        int32 Count = 0;
+        TArray<UPrimitiveComponent*> Primitives;
+        Renderer->GetComponents(Primitives);
+        for (const UPrimitiveComponent* Primitive : Primitives)
+        {
+            if (Primitive->ComponentHasTag(AEnemyBase::NoClimbTag) && Primitive->IsCollisionEnabled())
+            {
+                ++Count;
+            }
+        }
+        return Count;
+    };
+    TestTrue(TEXT("The boundary wall is tagged so enemies never climb it"), CountNoClimbWalls() > 0);
+
     // Rebuilding clears and rebuilds, and ends ready again.
     Renderer->RebuildMap();
     TestTrue(TEXT("Still ready after a rebuild"), Renderer->IsMapReady());
+    TestTrue(TEXT("The rebuilt boundary wall is still tagged"), CountNoClimbWalls() > 0);
     return true;
 }
 
