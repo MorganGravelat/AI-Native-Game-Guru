@@ -121,8 +121,26 @@ developer's job. Keep the two separate:
   batch of yes/no quiz-style questions for anything needing manual/in-editor confirmation (see
   Course Documentation Workflow below), rather than writing more tests or speculative documentation
   to compensate.
-- Creating or editing Blueprint/widget assets (`.uasset`) is always the developer's step; the AI
-  cannot do it (binary assets) and should give exact, concrete Editor instructions instead.
+- Creating or editing Blueprint/widget assets (`.uasset`) is the developer's step by default; give
+  exact, concrete Editor instructions instead (unless the developer asks for an Editor action, see
+  below).
+
+## Editor Actions (on explicit request only)
+
+The rules above are the default. The one exception: when the developer explicitly asks the AI to do
+something inside the Unreal Editor (e.g. "spawn this in the level", "set this property on BP_X",
+"create the widget", "run PIE and check Y"), the AI may do exactly that through the live-editor MCP
+connection (the `unreal-mcp` skill).
+
+- Only when asked in that message, for that specific action. A request does not carry over to
+  later tasks, and the AI never switches to Editor actions on its own initiative (e.g. to verify its
+  own work or to get past a failing test).
+- Do the narrowest thing that satisfies the request, then report what was changed in the Editor
+  (assets, actors, properties) so the developer can review and save it.
+- Gameplay logic still belongs in C++; an Editor request does not lift the "no Blueprint gameplay
+  logic" rule unless the developer says so.
+- If the Editor/MCP connection isn't available, say so and fall back to written Editor instructions.
+- Afterwards, return to the default workflow above.
 
 ## Workflow
 
@@ -178,7 +196,10 @@ At the end of a task, be able to produce:
 - Do not commit generated Unreal folders.
 - Do not commit raw video recordings.
 - Unreal binary assets should use Git LFS where appropriate.
-- Never commit or push unless explicitly instructed.
+- The AI may make local commits on the task's branch (never directly on the default branch).
+- Never push. Pushing, and opening pull requests, is always the developer's step.
+- Do not add co-author attribution to commits or PRs: no `Co-Authored-By:` trailers and no
+  "Generated with Claude Code" lines.
 - Always review changes and ensure compliance with the project's contribution guidelines before pushing.
 
 ## Discord User Map To Jira Members
