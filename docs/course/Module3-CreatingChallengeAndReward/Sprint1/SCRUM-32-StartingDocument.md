@@ -187,64 +187,148 @@ Do these while recording. They are the capture list below. Write down what you a
 
 ## Media to record
 
-Folder: `Media/SCRUM32/` in the shared media folder. **Not in Git.** Clips 10–30 s. Keep failures. Nothing below has been captured yet. Paths are relative to the repo root `C:\Dev\AI-Native-Game-Guru`; line numbers are 1-based, as shown in VS Code, for the files on this branch.
+Folder: `Media/SCRUM32/` in the shared media folder, outside Git. Keep file names exactly as below so captured media still match. Keep failures. Nothing below has been captured yet. Record what you actually see; the "Viewer should see" lines are predictions until you watch them.
 
-### A. Setup and the reused design (screenshots, no Play needed)
+**Clean arena for the Play shots (use this instead of the older staging steps above; today's build has a spawner, Game Over and level-ups that the original document predates):**
+1. Press **Play** in `PlayGame1`. Press **`** (backtick) and run `GrantMoney.PlayerHealth 100000` so slimes cannot end the run.
+2. Press **F8** to eject. In the **Outliner** search box type `Spawner`, select the enemy spawner and in **Details → Difficulty** set **Max Active Enemies At Start = 0** and **Max Active Enemies At End = 0**. No more slimes will spawn.
+3. In the console run `GrantMoney.DamageEnemies 1000` to clear the slimes already out.
+4. To stage a slime: while ejected, drag **BP_SlimeEnemy** (`Content/Characters/Slime`) from the Content Browser into the viewport. In its **Details → Enemy|Movement** set **Move Speed = 0** so it stays put and cannot touch you. To place it at an exact distance, select the player and read **Transform → Location**, then type the slime's Location as an offset from it (400 = 4 m).
+5. Press **F8** to return to the player. Everything resets when you stop Play; nothing needs saving.
+6. Make the 20 cm orb easier to see: `slomo 0.3` (`slomo 1` to restore) and zoom in with the mouse wheel. Keep **Window → Output Log** open beside the viewport.
+7. Killed slimes drop XP; if a level-up screen appears, pick any upgrade and carry on, or retake. Some upgrades change the weapon, so restart Play before a shot that depends on the default numbers.
 
-| File | What to show | Where / how |
-|---|---|---|
-| `01-branch-created.png` | The branch name | Terminal in the repo root: `git branch --show-current` → `SCRUM-32-starter-weapon`. |
-| `02-existing-systems-reused.png` | The comment that tells you how to hook a projectile to the hit rules | `Game/Source/GrantMoney/Public/AttackHitComponent.h`, lines **44–51**. |
-| `03-weapon-header.png` | The class, the two overridable functions, the five editable settings | `Game/Source/GrantMoney/Public/StarterWeaponComponent.h`, lines **25–64**. |
-| `04-select-target.png` | Range, living check, ground-plane distance, nearest wins | `Game/Source/GrantMoney/Private/StarterWeaponComponent.cpp`, lines **69–101** (the distance line is 92). Optional second shot, the helper above it, lines **18–22**. |
-| `05-fire-at.png` | Aim at the collision centre, deferred spawn, set up the orb, then finish | Same file, lines **103–137** (aim at 115, spawn at 125). |
-| `06-timer-and-cleanup.png` | The timer schedule and the cleanup | Same file, lines **40–67** (`ClearTimer` is at 45). |
-| `07-orb-collision-and-flight.png` | Pawn-only overlap, no gravity or bounce | `Game/Source/GrantMoney/Private/MagicOrbProjectile.cpp`, lines **36–42** and **59–67**. Or one shot of **27–72**. |
-| `08-orb-hit-and-removal.png` | Hit goes through the hit rules, then the orb is destroyed; plus the lifetime | Same file, lines **90–107**. |
-| `09-death-transform.png` | The transform saved before the enemy stops; the kill event after it | `Game/Source/GrantMoney/Private/EnemyBase.cpp`, lines **95–122** (capture at 98, event at 110). Optional: `Public/EnemyBase.h`, lines **53–56**. |
-| `10-player-owns-weapon.png` | One added line makes the player armed | `Game/Source/GrantMoney/Private/GrantMoneyPlayerCharacter.cpp`, lines **48–49**. Optional: `Public/GrantMoneyPlayerCharacter.h`, line **53**. |
+### A. What we asked for and what was reused
 
-### B. Build and tests
+### `01-branch-created.png` — Screenshot (replaced)
+**Say:** "Here's the ticket I gave the AI, word for word."
+**Show:** The AI chat with the **Jira ticket (verbatim prompt)** from the top of this document pasted in. Zoom so the five numbered items and the "Verify in Play In Editor" paragraph are readable. Highlight "regardless of where the player or camera is facing".
+**Note:** this file name used to be a terminal screenshot of the branch name; it now holds the prompt.
 
-| File | What to show | Where / how |
-|---|---|---|
-| `11-compile-success.png` | `Result: Succeeded` | Close the Editor first. Terminal: `python scripts/run_tests.py` (builds, then tests). Or the Build.bat command used in `GMS-127-128-StartingDocument.md`. |
-| `12-all-tests-pass.png` | `40/40 tests passed (filter 'GrantMoney').` | Same command, last lines. |
-| `13-weapon-tests-pass.png` | `15/15 tests passed (filter 'GrantMoney.Weapons')` | `python scripts/run_tests.py --skip-build --filter GrantMoney.Weapons`. |
-| `14-mutation-check.png` *(optional, good course material)* | Tests catching a deliberate bug | **Commit first**, because the new files are untracked and cannot be restored otherwise. In `MagicOrbProjectile.cpp` put `//` before line **101** (`AttackHit->TryHit(OtherActor);`), run `python scripts/run_tests.py --filter GrantMoney.Weapons`, screenshot the failing list (about `5/15`), then undo with `git restore Game/Source/GrantMoney/Private/MagicOrbProjectile.cpp` and rebuild. |
+### `02-existing-systems-reused.png` — Screenshot
+**Say:** "SCRUM-33 already gave us health, damage and a death event, and a hit-rule component written with this projectile in mind."
+**Show:** In the IDE open `Game/Source/GrantMoney/Public/AttackHitComponent.h` and frame the class comment that explains how a projectile hooks up to it (create the component, call `TryHit` on overlap, destroy on `OnHitsExhausted`).
+**Viewer should see:** the instructions the earlier ticket left for exactly this weapon.
+
+### `03-weapon-header.png` — Screenshot
+**Say:** "One question and one action: who is nearest, and fire at them. Each is its own function, so another weapon can change either."
+**Show:** `Public/StarterWeaponComponent.h`. Frame the two `virtual` functions **SelectTarget** and **FireAt**, and the **Weapon** settings below them: **Damage 10**, **Fire Interval 1.0**, **Target Range 800**, **Projectile Speed 1000**, **Projectile Lifetime 2.0**.
+**Note:** today's header also has Penetration, Projectile Count, Explosion Radius and others from later tickets; mention they came later, or frame only the five above.
+
+### `04-select-target.png` — Screenshot
+**Say:** "It finds the nearest living slime in range, measured flat on the ground, so direction never matters."
+**Show:** `Private/StarterWeaponComponent.cpp`, function **SelectTarget**. Point at three things: it skips enemies that can't be targeted (dead or still rising), it measures distance on the ground plane only, and the closest one wins. Camera and player facing are never read.
+
+### `05-fire-at.png` — Screenshot
+**Say:** "It aims at the middle of the slime's collision at the moment it fires, then lets the orb fly straight."
+**Show:** Same file, function **FireAt**. Point at the aim point (the centre of the target's collision bounds) and the orb being spawned and launched toward it.
+
+### `06-timer-and-cleanup.png` — Screenshot
+**Say:** "It fires on a timer, not every frame, and the timer is cleared when the player goes away."
+**Show:** Same file: **BeginPlay** / **ScheduleNextShot** (the timer that fires every Fire Interval) and **EndPlay** (where the timer is cleared).
+
+### `07-orb-collision-and-flight.png` — Screenshot
+**Say:** "The orb is a sphere, a straight line and a lifetime."
+**Show:** `Private/MagicOrbProjectile.cpp`, the constructor. Point at the collision that overlaps **Pawns only**, and the projectile movement with **no gravity** and **no bounce**.
+
+### `08-orb-hit-and-removal.png` — Screenshot
+**Say:** "It never decides who gets hurt; the hit rules do."
+**Show:** Same file: the overlap handler that calls `AttackHit->TryHit(OtherActor)`, the handler that destroys the orb when its hits are used up, and **SetLifeSpan** so a missed orb removes itself.
+
+### `09-death-transform.png` — Screenshot
+**Say:** "We save where it died before it's gone, so drops can spawn there later."
+**Show:** `Private/EnemyBase.cpp`, function **HandleDeath**: the first line saves **DeathTransform**, and later the kill is reported to `UCombatEventsSubsystem`. Optional: `GetDeathTransform` in `Public/EnemyBase.h`.
+
+### `10-player-owns-weapon.png` — Screenshot
+**Say:** "One line gives every player the weapon."
+**Show:** `Private/GrantMoneyPlayerCharacter.cpp`, the constructor line `StarterWeapon = CreateDefaultSubobject<UStarterWeaponComponent>(TEXT("StarterWeapon"));`.
+
+### B. The AI's report and the tests
+
+### `11-compile-success.png` — Screenshot (replaced)
+**Say:** "At the end the AI reports what it changed and what it actually checked."
+**Show:** The AI's final reply in the chat: the files it changed, the default weapon settings, where drops hook in, and which checks it ran (the ticket asked for exactly that summary). Highlight that it says it was **not** played by a person yet.
+**Note:** this file name used to be a build-log screenshot; it now holds the AI's summary. If you no longer have the reply, skip this shot rather than recreating it.
+
+### `12-all-tests-pass.png` — Optional — skip
+One test shot (`13`) is enough; a whole-suite count adds nothing for the viewer.
+
+### `13-weapon-tests-pass.png` — Screenshot
+**Say:** "The AI wrote tests for every rule in the ticket, and they run green."
+**Show:** In the Editor open **Tools → Session Frontend → Automation**, type `GrantMoney.Weapons` in the filter, tick it, click **Start Tests**, and screenshot the green list with the test names visible (behind the player, nearest of two, out of range, and so on).
+
+### `14-mutation-check.png` — Video, ~40 s (optional)
+**Say:** "Tests catch deliberate bugs. We broke one on purpose to prove they can fail."
+**Show:**
+1. Ask the AI: "Temporarily break the starter weapon so it ignores Target Range, and tell me which tests should fail." Show its one-line change in **SelectTarget**.
+2. Press **Ctrl+Alt+F11** in the Editor to Live Coding compile, then run `GrantMoney.Weapons` in Session Frontend: the range tests turn red.
+3. Ask the AI to undo it, Live Coding again, rerun: all green.
+**Note:** the original check broke three behaviours (see step 6 of "What was done"); one is enough on camera. Skip the shot if Live Coding is unreliable on your machine, and always make sure the change is undone.
 
 ### C. In the Editor (Play in `PlayGame1`)
 
-Stage with the section above. Record the screen with the Output Log visible.
+### `15-details-weapon-settings.png` — Screenshot
+**Say:** "Every number is an editable default on the player's StarterWeapon component."
+**Show:** Press **Play**, then **F8**. In the Outliner select `GrantMoneyPlayerCharacter…`, click **StarterWeapon** in the component list, and frame **Details → Weapon**: Damage 10, Fire Interval 1.0, Target Range 800, Projectile Speed 1000, Projectile Lifetime 2.0.
 
-| File | What to show | Expected (a prediction until you watch it) |
-|---|---|---|
-| `15-details-weapon-settings.png` | The five settings | Play, F8, select `GrantMoneyPlayerCharacter_0`, StarterWeapon → Weapon: 10 / 1.0 / 800 / 1000 / 2.0. |
-| `16-staged-slimes.png` | The staging layout and a slime's **Move Speed = 0** | Editor viewport before Play, with a slime selected and its Details visible. |
-| `17-auto-fire-no-input.mp4` | The weapon fires with **no input** | Slime 5–7 m away, Move Speed 0. Start Play, take your hands off the keyboard and mouse, say so in the narration. Orbs fire about once a second. |
-| `18-target-behind-player.mp4` | V2 | Slime A "behind". Player faces away. Orb flies backward and hits. Slow with `slomo 0.3`. |
-| `19-nearest-of-two.mp4` | V3, V5 | "Nearest of two". Near slime is shot first. When it dies the far one is next. Show the `StarterWeapon:` log lines naming each slime. |
-| `20-out-of-range-skip.mp4` | V4 | "Out of range" pair. No orbs for several seconds, and no `fired` lines. Then walk toward one: orbs start once it is under 8 m. |
-| `21-nonlethal-then-lethal.mp4` | V6, V7 | One slime, eject and select it, read **Current Health**: 30 → 20 → 10 → gone. Show the single `died (damage causer: MagicOrbProjectile_…)` line. |
-| `22-missed-orb-expires.mp4` | V8 | Slime at 700 cm. In Details set **Projectile Lifetime = 0.3**. The orb should vanish mid-air before reaching it, slime health unchanged. Put it back to 2.0. |
-| `23-live-tuning.mp4` | The editable defaults really are editable | During Play change **Fire Interval** (try 0.3) and **Damage** (try 30). Fire rate and kill speed change immediately. Restore afterwards. |
-| `24-output-log-evidence.png` | The log story | Output Log filtered on `StarterWeapon` and then `HealthComponent`, showing `fired an orb at…` and `died (damage causer: MagicOrbProjectile_…)`. |
-| `25-full-demo.mp4` | The payoff, 20–30 s | Several live slimes chasing (leave their Move Speed alone), player running and the orbs killing them. Do this last. Slimes do hurt the player (10 per second each) and nothing handles player death yet, so keep moving. |
+### `16-staged-slimes.png` — Screenshot
+**Say:** "For the tests I stage slimes that stand still."
+**Show:** After the clean-arena steps, a staged slime selected while ejected, with **Details → Enemy|Movement → Move Speed = 0** visible and the player in view.
+
+### `17-auto-fire-no-input.mp4` — Video, ~20 s
+**Say:** "I'm not pressing anything. The weapon fires by itself."
+**Show:** Clean arena, one staged slime 5–7 m from the player. Return to the player with **F8**, take your hands off the keyboard and mouse (say so), and film orbs leaving the player about once a second and hitting the slime until it dies.
+**Viewer should see:** automatic fire, no input.
+
+### `18-target-behind-player.mp4` — Video, ~20 s
+**Say:** "It even shoots behind us. The player never turns."
+**Show:** Walk forward a step so the character faces one way, stop, then stage one slime about 4 m directly **behind** the character. Return to the player, `slomo 0.3`, and film the orb leaving backwards and hitting it.
+**Viewer should see:** the orb flies the opposite way to where the player faces.
+
+### `19-nearest-of-two.mp4` — Video, ~30 s
+**Say:** "With two in range it picks the closer one, and moves on when it dies."
+**Show:** Stage slime A 3 m to one side and slime B 6 m to the other side. Return to the player and film: A is shot until it disappears, then the orbs switch to B. Keep the Output Log filtered on `StarterWeapon` in view: the `fired an orb at SlimeEnemy_…` lines name A, then B.
+
+### `20-out-of-range-skip.mp4` — Video, ~25 s
+**Say:** "Out of range means no shot, and it checks again next time."
+**Show:** Stage one slime 10 m ahead and another 15 m to the side. Film ~5 s of no orbs and no new `fired` lines. Then walk toward the near one: orbs start as soon as it is under 8 m.
+
+### `21-nonlethal-then-lethal.mp4` — Video, ~30 s
+**Say:** "Each hit goes through the enemy's health; at zero it dies exactly once."
+**Show:** Stage one slime 5 m away. Press **F8**, select it, open its **Health** component and keep **Current Health** visible in Details. Film it drop 30 → 20 → 10, then the slime disappears. Switch the Output Log filter to `HealthComponent` and show the single line `SlimeEnemy_… died (damage causer: MagicOrbProjectile_…)`.
+
+### `22-missed-orb-expires.mp4` — Video, ~20 s
+**Say:** "Shorten the lifetime and the orb simply disappears."
+**Show:** Stage one slime 7 m away. Select the player's **StarterWeapon** and set **Projectile Lifetime = 0.3**. With `slomo 0.3`, film the orbs vanishing in mid-air after about 3 m; the slime's **Current Health** stays 30. Set it back to 2.0.
+
+### `23-live-tuning.mp4` — Video, ~25 s
+**Say:** "The defaults really are editable, even while playing."
+**Show:** Stage two or three slimes 5 m away. With the **StarterWeapon** selected, set **Fire Interval = 0.3** (orbs pour out), then **Damage = 30** (each slime dies in one hit). Stop Play to reset.
+
+### `24-output-log-evidence.png` — Screenshot
+**Say:** "The log tells the same story."
+**Show:** Output Log filtered on `StarterWeapon` (`fired an orb at SlimeEnemy_…`), then on `HealthComponent` (`died (damage causer: MagicOrbProjectile_…)`). Two screenshots side by side are fine.
+
+### `25-full-demo.mp4` — Video, 20–30 s
+**Say:** "And here it is in a real fight."
+**Show:** Stop and restart Play. Run `GrantMoney.PlayerHealth 100000` only; leave the spawner and slimes alone. Run around and let the orbs clear the slimes that chase you. Record this last.
 
 ### D. Closing
 
-| File | What to show | Where / how |
-|---|---|---|
-| `26-no-unrelated-files.png` | What the branch touches | Terminal: `git status`. The only non-source change is `PlayGame1.umap`, which should be restored first. |
-| `27-final-verification.png` | The filled-in V1–V8 table beside a clean Output Log | The table above, with your real results. |
+### `26-no-unrelated-files.png` — Optional — skip
+Source-control status is process, not part of the game; nothing to show the viewer.
+
+### `27-final-verification.png` — Screenshot (optional)
+**Say:** "Here's what I checked by hand, and what I saw."
+**Show:** The V1–V8 table above filled in with your real results, next to the game window.
 
 ### Suggested order
 
-1. `01`–`10` code screenshots first (no Play needed).
-2. `11`–`13` terminal runs. Close the Editor before building.
-3. Open the Editor. `15`, `16`, then the clips `17`–`23` in order (each depends on staging).
+1. `01`–`11` (no Play needed).
+2. `13`, then optional `14`.
+3. Open `PlayGame1`: `15`, `16`, then clips `17`–`23` (each uses the clean arena).
 4. `24`, then `25` last.
-5. Restore the map, then `26`, `27`.
+5. Optional `27`.
 
 ---
 

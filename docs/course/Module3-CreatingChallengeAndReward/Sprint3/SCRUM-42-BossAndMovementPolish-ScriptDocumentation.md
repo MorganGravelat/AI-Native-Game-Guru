@@ -49,13 +49,48 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect SlimeEn
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
+Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located. File names stay fixed so media you already captured still match. Only record what actually happens.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | Walking feedback is independent of entrance presentation. | Crowd walking squish out of phase and settling at rest. |
-| `02-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | Attack motion telegraphs the boss state. | Windup flattening and dash stretching during the combo. |
-| `03-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | Long windup made the first lead prediction unreliable. | First dash straight at player; later dashes lead movement. |
+**Setup for all three shots:** open `PlayGame1`, press **Play**, press the backtick key and type `GrantMoney.PlayerHealth 100000` (slimes otherwise kill you in about 10 seconds). Don't use `GrantMoney.GiveXp` here, because level-ups pause the game and cover the screen. Don't record the slimes' or boss's rise from the ground close up; that's Module 2.
+
+### `01-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` — Video, ~30 s
+
+**Say:** "Walking feedback is independent of entrance presentation. Each slime squishes as it walks, out of step with its neighbours, and settles when it stops."
+
+**Show:**
+1. Setup, then press **F8**, select the player in the Outliner, select its **StarterWeapon** component and set **Weapon → Damage** to `0` so the crowd survives. Press **F8** again.
+2. Walk in a slow circle for about 10 seconds so a group of slimes follows. Then press **F8** and frame the crowd from the side at ground level.
+3. Point out that each slime gets a little taller and thinner, then shorter and wider, with its bottom staying on the floor, and that neighbours are at different points in the cycle (not pulsing together).
+4. Select one slime (BP_SlimeEnemy) in the Outliner. In **Details → Slime|Squish**, show Squish Amount (0.1), Squish Frequency (1.5) and Squish Blend Speed (4). Raise **Squish Amount** to `0.3` so the effect is easy to see on camera, then set it back.
+5. Settling at rest: with that slime still selected, set **Character Movement → Max Walk Speed** to `0`. It stops and its squish eases out to its normal shape over a moment instead of snapping.
+6. Optional, 3 seconds: in the IDE, `Private/SlimeEnemy.cpp`, the squish update. Plain English: "Height goes up and down by 10%, width does the opposite, so the slime keeps roughly the same volume."
+
+**Viewer should see:** an out-of-sync crowd squish and a smooth ease to rest.
+
+### `02-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` — Video, ~25 s
+
+**Say:** "Attack motion telegraphs the boss state: it flattens while winding up and stretches while it dashes."
+
+**Show:**
+1. Setup, then `GrantMoney.SkipToBoss`. If the weapon kills the boss too fast, set Weapon Damage to 0 as in shot 01.
+2. Type `slomo 0.3`. Walk to within about 7 m of the boss.
+3. During the windup the boss flattens and swells (with the red ground line). On the dash it stretches out long. On each combo dash, it flattens briefly and stretches again.
+4. Type `slomo 1`. Press **F8**, select the boss (BP_BossSlime) in the Outliner, and show **Details → Boss|Visual → Windup Squash (0.3)** and **Lunge Stretch (0.25)**. Optionally raise both to 0.5, press **F8**, and replay one windup so the change is obvious.
+
+**Viewer should see:** a clear flatten-then-stretch on every dash, controlled by two Details values.
+
+### `03-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` — Video, ~35 s
+
+**Say:** "The first windup is long, so leading the player that far ahead was a guess and the first dash kept missing. Now the first dash aims straight at you, and the later dashes lead your movement."
+
+**Show:**
+1. Open with the reproduction prompt from this guide on screen for 3 seconds. Highlight "Explain FirstDashLeadStrength separately from later dash prediction."
+2. Setup, then `GrantMoney.SkipToBoss`. Get within range, then run sideways across the boss's view.
+3. The **first** dash goes to where you were when the long windup began. The quick **follow-up** dashes aim ahead of you and cut you off.
+4. Comparison take: press **F8**, select the boss, and set **Details → Boss|Lunge → First Dash Lead Strength** to `0.6` (the same as Lunge Lead Strength). Press **F8** and run sideways again. The first dash now predicts a whole second ahead; record whether it overshoots or misses when you change direction.
+5. Stop PIE to reset it to 0.
+
+**Viewer should see:** why the first dash and the follow-ups use different aim, shown side by side.
 
 ## Verification handoff
 

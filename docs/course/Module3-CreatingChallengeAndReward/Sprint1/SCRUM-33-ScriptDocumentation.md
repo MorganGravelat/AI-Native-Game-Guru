@@ -669,16 +669,72 @@ The point of `ApplyDamage` and the health component is that the projectile never
 
 ## Suggested Screenshots / Clips
 
-None have been captured yet. Capture them while doing the PIE checks, and store them outside Git or under `images/` next to this file, per the delivery guide.
+None have been captured yet. Store them outside Git. The IDs below match the *(S1-2)*-style references in Part D; keep them as the file names. Record what actually happens; "Viewer should see" is a prediction.
 
-| # | Content |
-|---|---|
-| S1-1 | Player Details panel: `Stats` (Base Stats → Max Health 100) and `Health` components |
-| S1-2 | Automation window: `GrantMoney.Combat` all green |
-| S2-1 | Slime Details panel: Base Stats with Contact Damage 10 and Attack Interval 1 |
-| S2-2 | Clip: slime touching the player, Current Health dropping |
-| S2-3 | Output Log: player death line |
-| S3-1 | Slime Details panel: `Health`, Max Health 30, Death Cleanup Delay |
-| S3-2 | Clip: `GrantMoney.DamageEnemies` twice, slimes disappearing, death log lines |
-| S4-1 | `AttackHitComponent.h` class comment (the hook-up contract) |
-| S4-2 | Automation window: `GrantMoney.Combat.AttackHitComponent` all green |
+**Clean arena for the Play shots.** Today's build has an auto-firing weapon, a runtime spawner and a Game Over screen that this ticket predates. Before each Play shot:
+1. Press **Play** in `PlayGame1`, then **F8** to eject.
+2. In the **Outliner** search box type `Spawner`, select the enemy spawner and in **Details → Difficulty** set **Max Active Enemies At Start = 0** and **At End = 0**, so no new slimes appear.
+3. Select the player (`GrantMoneyPlayerCharacter…`), click its **StarterWeapon** component and set **Weapon → Damage = 0**, so the orbs don't kill the slimes for you (except in S4-2).
+4. Press **`** (backtick) and run `GrantMoney.DamageEnemies 1000` to clear the slimes already out.
+5. To stage a slime: while ejected, drag **BP_SlimeEnemy** (`Content/Characters/Slime`) from the Content Browser into the viewport a few metres from the player. For a slime that should stay put, set its **Details → Enemy|Movement → Move Speed = 0**.
+6. Press **F8** to return to the player. Everything resets when you stop Play.
+
+Killed slimes drop XP orbs; if a level-up screen appears, pick any upgrade and carry on, or retake.
+
+### `S1-1` — Screenshot
+**Say:** "Health doesn't store its own maximum. It asks the stats component, so a max-health buff just works."
+**Show:** Press **Play**, then **F8**. Select the player in the Outliner. In the component list at the top of Details, frame the **Stats** and **Health** components; click **Stats** and expand **Stats → Base Stats** to show **Max Health 100**.
+**Note:** today's list also has later stats (Move Speed, Experience) and components (StarterWeapon, Pickups, LevelComponent, UpgradeComponent); say that they came in later tickets.
+
+### `S1-2` — Screenshot
+**Say:** "The AI wrote the tests alongside the code, and they run green."
+**Show:** In the Editor open **Tools → Session Frontend → Automation**. Type `GrantMoney.Combat` in the filter, tick it, click **Start Tests**, and screenshot the green list with the groups visible (StatsComponent, HealthComponent, ContactDamageComponent, EnemyBase, AttackHitComponent).
+**Note:** today's `GrantMoney.Combat` holds more tests than the 24 this ticket ended with; don't quote a number on screen.
+
+### `S2-1` — Screenshot
+**Say:** "Each enemy's contact damage and attack rate are stats too: ten damage, once a second."
+**Show:** In the Content Browser open **BP_SlimeEnemy** (`Content/Characters/Slime`). In the **Components** panel click **Stats**, and in **Details → Stats → Base Stats** frame **Max Health 30**, **Contact Damage 10** and **Attack Interval 1**. Close without saving.
+
+### `S2-2` — Video, ~20 s
+**Say:** "The slime stops 80 centimetres away, so the capsules never touch. We measure the gap between their edges instead, and the player takes ten damage a second."
+**Show:**
+1. Set up the clean arena, then stage **one** slime 5 m away and leave its Move Speed alone so it comes to you.
+2. Return to the player and stand still. Keep the player's health bar (top left of the HUD) in view.
+3. Optional: press **F8** once it is next to you, select the player, click **Health** and show **Current Health** ticking down.
+4. Optional: `show collision` to show the slime stopping with a small gap between the two capsules.
+
+**Viewer should see:** health drop by 10 about once a second while the slime sits next to the player.
+**Note:** the slime's `StopDistance` is 80 cm (set in `ASlimeEnemy`; the `EnemyBase` default is 100 cm). Either way the capsules (30 + 34 cm) never touch.
+
+### `S2-3` — Screenshot
+**Say:** "When the player's health reaches zero, the health component announces the death."
+**Show:** Continue from S2-2 (do not raise player health) until the player dies after about 10 s. Open **Window → Output Log**, filter on `HealthComponent`, and frame `HealthComponent: GrantMoneyPlayerCharacter_… died (damage causer: SlimeEnemy_…)`.
+**Note:** in today's build the Game Over screen (Sprint 3) also appears. At the time of this ticket nothing else happened; say that the screen came later.
+
+### `S3-1` — Screenshot
+**Say:** "Enemies get the same health component, with thirty health for now."
+**Show:** In **BP_SlimeEnemy**, click the root (**BP_SlimeEnemy (Self)**) in the Components panel and frame **Details → Enemy|Combat**: the **Health**, **Stats** and **Contact Damage** components and **Death Cleanup Delay 0**. Click **Stats** to show **Max Health 30** again if needed. Close without saving.
+
+### `S3-2` — Video, ~30 s
+**Say:** "When an enemy dies it stops, tells the whole game through one subsystem, and is removed."
+**Show:**
+1. Set up the clean arena and stage **three** slimes with **Move Speed = 0**, 4–6 m away.
+2. While ejected, select one slime, click its **Health** component and keep **Current Health 30** in view. Keep the Output Log open, filtered on `GrantMoney` or `HealthComponent`.
+3. In the console run `GrantMoney.DamageEnemies 10`. The log shows `applied 10.0 damage to 3 enemies`; Current Health shows **20**.
+4. Run `GrantMoney.DamageEnemies 20`. All three slimes disappear, and the log shows one `died` line for each.
+
+**Viewer should see:** health drop, then every slime removed once with one death line each.
+
+### `S4-1` — Screenshot
+**Say:** "The magic orb is another ticket. The header comment tells that developer the four lines they need."
+**Show:** In the IDE open `Game/Source/GrantMoney/Public/AttackHitComponent.h` and frame the class comment with the hook-up steps, plus the **TryHit** declaration below it. Say what it guarantees: each enemy once, one plus penetration enemies in total, never the player who fired it.
+
+### `S4-2` — Video, ~20 s (replaced)
+**Say:** "The hit rules in action: each orb hurts one slime once, then it's gone."
+**Show:**
+1. Set up the clean arena but **leave the weapon's Damage at 10**. Stage one slime 5 m away with **Move Speed = 0**.
+2. While ejected, select the slime and keep its **Health → Current Health** in view. Run `slomo 0.3`.
+3. Return to the player (F8) and film two or three orbs: each one disappears on contact and Current Health drops by exactly 10 per orb (30 → 20 → 10 → gone).
+
+**Viewer should see:** one hit per orb, never a double hit, and the orb removed when its hit is used.
+**Note:** this ID used to be a second test-runner screenshot. The orb (SCRUM-32) didn't exist when this ticket was written, but it uses this component unchanged, so today's game shows the rule working. Say so on camera.

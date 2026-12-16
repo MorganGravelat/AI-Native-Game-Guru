@@ -442,11 +442,11 @@ spawner's own checks; Victory is the Game Over screen with a different title."
 
 ### 4. Tests
 - **SAY:** "Twenty-three boss tests, run on their own, all green."
-- **SHOW:** the test output. *(media 05)*
+- **SHOW:** the boss tests running green in Session Frontend. *(media 05; see Media Capture List)*
 
 ### 5. Play it
 - **DO:** `GrantMoney.SkipToBoss`; show the arrival, health bar, telegraph and combo, a dash stopping at the
-  wall, then a win and a loss, each followed by Restart. *(media 06 to 10)*
+  wall, then a win and a loss, each followed by Restart. *(media 06 to 10; step-by-step in the Media Capture List)*
 
 ### 6. Lead aim
 - **SAY:** "Then we made it smarter: each dash aims where you're going to be, blended sixty percent of the
@@ -468,18 +468,175 @@ it look the part."
 
 # Media Capture List
 
-Store under `Media/SCRUM-42-43/` (outside the repository). Only record what actually happens.
+Store under `Media/SCRUM-42-43/` (outside the repository). File names stay fixed so media you already captured still match. Only record what actually happens; if something looks different from what is described here, record it anyway and note the difference.
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 01 | `01-branch.png` | Screenshot | `git branch --show-current` on `SCRUM-42-43-Boss-Victory` | Branch |
-| 02 | `02-run-controller.png` | Screenshot | `IsNormalSpawningAllowed` with `bAllowNormalSpawnsInBossPhase` | Spawn policy |
-| 03 | `03-lunge-state.png` | Screenshot | `BossLunge.h` phases and settings | Pure, editable lunge |
-| 04 | `04-encounter-states.png` | Screenshot | `EBossEncounterState` and retry settings | Bounded retry, terminal guards |
-| 05 | `05-tests-pass.png` | Screenshot | `run_tests.py --filter GrantMoney.Boss`, 23/23 | Tests green |
-| 06 | `06-boss-arrives.mp4` | Clip | Timer hits 0 (or `SkipToBoss`): one boss is created, "BOSS ARRIVED", health bar; no entrance-animation close-up | Arrival |
-| 07 | `07-telegraph-combo.mp4` | Clip | Windup (stop, swell, red line) then the dash combo | Telegraphed lunge |
-| 08 | `08-dash-at-edge.mp4` | Clip | A dash toward the boundary stopping short | Bounds |
-| 09 | `09-victory-restart.mp4` | Clip | Boss dies → Victory screen → Restart → fresh run | Win flow (pending confirmation) |
-| 10 | `10-death-restart.mp4` | Clip | Player dies mid-fight → Game Over → Restart | Loss flow |
-| 11 | `11-lead-aim.mp4` | Clip | Running sideways during the windup; the dash leads | Lead aim |
+**Setup for every gameplay shot (do this off-camera or trim it):**
+1. Open `PlayGame1` (Content/Maps) and press **Play**.
+2. Wait about a second for the run to start, then press the backtick key to open the console.
+3. Type `GrantMoney.PlayerHealth 100000` so the slimes (which kill you in about 10 seconds) can't end the shot early.
+4. Type `GrantMoney.SkipToBoss` to jump straight to the boss instead of waiting out the 3-minute timer.
+5. The starter weapon fires on its own. If it kills the boss before you've shown what you need: press **F8**, find the player in the Outliner, select its **StarterWeapon** component, set **Weapon → Damage** to `0`, then press **F8** again to go back to playing. Stopping PIE resets it.
+6. Level-ups pause the game and the upgrade menu covers the screen. Don't use `GrantMoney.GiveXp` before these shots. If a level-up appears anyway, pick a card and trim that part out.
+7. Don't record the boss's rise from the ground close up. That is covered in Module 2. It's fine if it shows up in a wide shot.
+
+---
+
+### `01-branch.png` — Screenshot (replaced: now "the prompt that started it")
+
+**Say:** "Until now, when the timer hit zero the run just... sat there. Today it gets an ending: a boss, a win, and a way back to the start. Here's what I asked the AI for."
+
+**Show:**
+1. Open the AI chat (or a text editor) with the prompts from **§5 AI Prompts by Stage** in this guide.
+2. Put the **Request** row on screen: "SCRUM-43 and the remainder of SCRUM-42 Boss arrival and Victory. Complete the single-level run with one prototype slime boss…". Above it, include the **Rules** row (the AI runs only targeted tests; PIE, visual and Blueprint checks belong to the developer).
+3. If you have the original chat, put the AI's first reply in the same frame. It lists what it read before building: the run controller, spawner, Game Over flow and contact damage.
+
+**Viewer should see:** the plain-English brief that produced this milestone, and that the AI read the existing code first.
+
+**Note:** this file name used to be a git-branch screenshot. The name stays the same so the media folder still matches.
+
+---
+
+### `02-run-controller.png` — Screenshot
+
+**Say:** "Before writing anything, the AI read the run controller, the spawner and the Game Over flow, so we knew the win and loss calls already existed and were single-use."
+
+**Show:**
+1. In your IDE, open `Game/Source/GrantMoney/Public/RunController.h`.
+2. Show `RequestWin()`, `RequestLoss()` and `IsNormalSpawningAllowed()` together with `bAllowNormalSpawnsInBossPhase` beneath it. Plain English: "Normal slimes keep spawning only while the run is Active. During the boss phase they stop unless this box is ticked."
+3. Optional second half of the frame: in PIE press **F8**, type `RunController` in the Outliner search, select it, and show **Details → Run → Allow Normal Spawns In Boss Phase** (unticked by default).
+
+**Viewer should see:** win, loss and the spawn rule for the boss phase already exist. The boss work builds on them instead of replacing them.
+
+---
+
+### `03-lunge-state.png` — Screenshot
+
+**Say:** "The lunge is a tiny state machine with no actor in it: windup, lunge, cooldown. That makes it testable with plain numbers, including clamping every dash to the map."
+
+**Show:**
+1. In the IDE, open `Public/BossLunge.h` and show the `EBossLungePhase` enum (`Idle`, `Windup`, `Lunging`, `Cooldown`) and the `FBossLungeSettings` struct.
+2. Next to it, open **Content/Characters/Slime/Boss/BP_BossSlime**, click **Class Defaults**, and in Details type `Lunge` in the search box. The **Boss|Lunge** category shows the same settings as values a designer can edit: Lunge Windup Seconds, Lunge Speed, Lunge Duration Seconds, Lunge Cooldown Seconds, Lunge Combo Count, Lunge Combo Windup Seconds, Lunge Trigger Range, Lunge Lead Strength, First Dash Lead Strength.
+
+**Viewer should see:** the attack rules sit in a small plain-code file, and every number is exposed on the boss Blueprint.
+
+---
+
+### `04-encounter-states.png` — Screenshot
+
+**Say:** "One actor owns the boss's life: spawn once, retry a few times if there's no safe spot and say so on screen, win once on death, and ignore anything that arrives after the run is over."
+
+**Show:**
+1. In the IDE, open `Public/BossEncounter.h` and show the `EBossEncounterState` enum (Waiting, Spawning, Fighting, Defeated, Failed, Cancelled). Give a one-line explanation of each.
+2. Next to it, open **Content/Blueprints/BP_BossEncounter → Class Defaults**. Show **Boss → Boss Class** (it should point at BP_BossSlime) and **Boss|Spawn**: Min/Max Spawn Distance, Max Spawn Attempts, Spawn Retry Interval Seconds.
+3. Optional: open **BP_GrantMoneyGameMode → Class Defaults → Run → Boss Encounter Class** to show where the encounter is wired in. Record whatever value is actually set.
+
+**Viewer should see:** a clear list of states, and that where and how the boss spawns is set on a Blueprint, not hard-coded.
+
+---
+
+### `05-tests-pass.png` — Screenshot
+
+**Say:** "The AI also wrote automated tests for the boss rules (one boss, one win, dashes stay inside the map), and they run green."
+
+**Show:**
+1. In the Editor, open **Tools → Session Frontend** (or **Tools → Test Automation**) and go to the **Automation** tab.
+2. Type `GrantMoney.Boss` in the filter, tick the group, and click **Start Tests**.
+3. Take the screenshot when the list is green.
+
+**Viewer should see:** the boss tests the AI wrote, all passing.
+
+**Note:** the original session reported 23 boss tests. Show the count you actually get today, and don't edit the number.
+
+---
+
+### `06-boss-arrives.mp4` — Video, ~20 s
+
+**Say:** "When the timer runs out, exactly one boss arrives at a safe spot, with a message and a health bar."
+
+**Show:**
+1. Do the setup (Play, `GrantMoney.PlayerHealth 100000`), and leave the console open with the **Output Log** docked at the bottom of the Editor if you can.
+2. Start recording, then type `GrantMoney.SkipToBoss`. Leave the camera wide enough to show the player and the area around them.
+3. Hold for about 5 seconds. The HUD timer reads 0 and the phase changes to the boss phase. The boss appears roughly 7–12 m from the player (not on top of them). **BOSS ARRIVED** shows for about 4 seconds, and a boss health bar appears at the bottom of the screen.
+4. Point out the Output Log line `BossEncounter: boss … spawned at … on attempt 1.`
+5. Pan around once to show there's only one boss.
+
+**Viewer should see:** one boss, placed at a safe distance, with the arrival message and the health bar.
+
+---
+
+### `07-telegraph-combo.mp4` — Video, ~20–25 s
+
+**Say:** "The boss telegraphs every attack: it stops, swells, and draws a red line where it's about to dash. Then it chains a quick combo, re-aiming after each dash."
+
+**Show:**
+1. Setup, then `GrantMoney.SkipToBoss`.
+2. Walk toward the boss until you're within about 7 m (Lunge Trigger Range 700 cm).
+3. Hold still for the first windup (about 1 s). The boss stops, flattens and swells, and a red ground line appears along its planned dash.
+4. Let it dash. It stretches while charging. Then it does up to 6 quick follow-up dashes with short (0.25 s) windups, re-aiming at you each time, followed by a 4 s cooldown when it just chases.
+5. For a second take, type `slomo 0.3` before the windup so the squash, stretch and red line are easy to read, and `slomo 1` afterwards.
+
+**Viewer should see:** a readable warning before each dash, then the combo.
+
+**Note:** the boss's glow can hide the red tint (a known limitation, see §8). The stop, the swell and the ground line carry the telegraph.
+
+---
+
+### `08-dash-at-edge.mp4` — Video, ~15 s
+
+**Say:** "Every dash is clamped to the playable area, so the boss never charges through the boundary wall."
+
+**Show:**
+1. Setup, then `GrantMoney.SkipToBoss`.
+2. Walk the player to the 300 cm boundary wall at the edge of the generated map, with the boss following.
+3. Stand with your back to the wall. When the windup starts, step sideways out of the way.
+4. The boss dashes toward the wall and stops just short of it. It doesn't clip through or get stuck in it.
+5. Optional: run it in `slomo 0.3`, or type `show collision` to make the wall's collision visible. Type it again to turn it off.
+
+**Viewer should see:** the dash ends at the edge of the map.
+
+---
+
+### `09-victory-restart.mp4` — Video, ~25 s
+
+**Say:** "Kill the boss and the run is won, once. Victory reuses the Game Over screen with a different title, and Restart gives a fresh run."
+
+**Show:**
+1. Setup, then `GrantMoney.SkipToBoss`.
+2. Type `GrantMoney.BossHealth 200` so the auto-firing weapon finishes the boss in a few seconds. Make sure Weapon Damage is not set to 0 for this shot.
+3. Stay near the boss until it dies. The game pauses and the result screen appears with the title (it should read **Victory!**), survival time, XP, and **Restart** and **Quit**.
+4. Show the Output Log line `GrantMoneyGameMode: run won at … showing the Victory screen.`
+5. Click **Restart**. The level reloads: timer back to 3:00, full health, no boss, a fresh set of slimes.
+
+**Viewer should see:** boss death leads to one Victory screen, then a clean restart.
+
+**Note:** the original session didn't confirm the Victory heading or Restart-from-Victory (§9 Pending). Record what the heading actually says. If it still reads "Game Over", the fix is in §6.3.
+
+---
+
+### `10-death-restart.mp4` — Video, ~20 s
+
+**Say:** "Die during the fight and it's a loss instead, same screen, same Restart."
+
+**Show:**
+1. Press Play. Don't set PlayerHealth this time, or set it low with `GrantMoney.PlayerHealth 100`. Then `GrantMoney.SkipToBoss`.
+2. Stand in the boss's path and let the combo hit you. If it takes too long, type `GrantMoney.DamagePlayer` to finish the player off.
+3. Everything freezes and the screen shows **Game Over** with survival time and XP.
+4. Click **Restart**. You get a fresh run from 3:00.
+
+**Viewer should see:** dying in the fight ends the run as a loss and restarts cleanly.
+
+---
+
+### `11-lead-aim.mp4` — Video, ~30 s
+
+**Say:** "Then we made it smarter: each dash aims where you're going to be, blended sixty percent of the way so you can still juke it."
+
+**Show:**
+1. If you have the chat, start with the prompt on screen for 3 seconds: "Is there a way you can make it so the dashes lead a bit when the player is moving? Like they try and intercept based off the player speed and direction?"
+2. Setup, then `GrantMoney.SkipToBoss`. Get within range, then run sideways across the boss's view during the combo. The follow-up dashes head for where you're going, not where you were.
+3. Comparison take: press **F8**, select the boss (BP_BossSlime) in the Outliner, set **Details → Boss|Lunge → Lunge Lead Strength** to `0`, press **F8** again, and run sideways again. Now the dashes aim at where you are and land behind you.
+4. Stop PIE (the value resets to 0.6).
+
+**Viewer should see:** with lead on, the dashes cut you off. With lead at 0, they trail behind.
+
+**Note:** the *first* dash of each combo aims straight at you on purpose (First Dash Lead Strength 0, covered in the Boss and Movement Polish guide), so look at the follow-up dashes.

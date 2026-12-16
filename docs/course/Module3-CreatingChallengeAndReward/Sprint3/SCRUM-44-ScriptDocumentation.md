@@ -357,7 +357,7 @@ SCRUM-44: Add player death, Game Over screen and restart
 
 ### 1. Read the engine before writing "stop everything"
 - **SAY:** "Before writing any freeze logic, I checked what the engine's own pause actually does."
-- **SHOW:** `LevelTick.cpp`'s `TimerManager.Tick` and actor-tick guards next to `UGameplayStatics::SetGamePaused`. *(media 02)*
+- **SHOW:** `SetGamePaused` in `MapCameraPlayerController::ShowRunResult` (optionally the engine's `LevelTick.cpp` the AI read). *(media 02; see Media Capture List)*
 
 ### 2. Connect death to the run
 - **SAY:** "The health component already marks itself dead and fires an event. The player just needed to listen."
@@ -373,10 +373,10 @@ SCRUM-44: Add player death, Game Over screen and restart
 
 ### 5. Tests
 - **SAY:** "Three new tests, including one that kills a real player character with a real attacking enemy and checks the damage cadence precisely, down to the exact second."
-- **SHOW:** the test run. *(media 06)*
+- **SHOW:** the loss tests running green in Session Frontend. *(media 06; see Media Capture List)*
 
 ### 6. Play it
-- **DO:** Create `WBP_GameOver` on screen; Play; die to a slime; show the frozen world, the screen, Restart, a second death, Restart again. *(media 07 to 12)*
+- **DO:** Walk through the existing `WBP_GameOver` (or a throwaway copy you don't save); Play; die to a slime; show the frozen world, the screen, Restart, a second death, Restart again. *(media 07 to 12; step-by-step in the Media Capture List)*
 
 ## Common Mistakes
 **SAY:** "One to watch: a forward-declared type isn't enough to assign into a weak pointer — the compiler needs to see the real class to know it's even a UObject."
@@ -391,19 +391,176 @@ SCRUM-44: Add player death, Game Over screen and restart
 
 # Media Capture List
 
-Store under `Media/SCRUM-44/` (outside the repository). Only record what actually happens.
+Store under `Media/SCRUM-44/` (outside the repository). File names stay fixed so media you already captured still match. Only record what actually happens; if something looks different from what is described here, record it and note it.
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 01 | `01-branch.png` | Screenshot | `git branch --show-current` | Branch (decide per §12) |
-| 02 | `02-engine-pause-source.png` | Screenshot | `LevelTick.cpp`'s `TimerManager.Tick(DeltaSeconds)` guarded by `!bIsPaused` | Why pause alone freezes everything |
-| 03 | `03-death-binding.png` | Screenshot | `GrantMoneyPlayerCharacter.cpp` `HandleHealthDepleted` | Death connects to the run |
-| 04 | `04-tiebreak.png` | Screenshot | `RunController.cpp` `RequestWin`'s `IsDead()` check | Deterministic tie-break |
-| 05 | `05-gameover-widget.png` | Screenshot | `GameOverWidget.h`/`.cpp` next to `PauseMenuWidget.h`/`.cpp` | Same conventions reused |
-| 06 | `06-tests-pass.png` | Screenshot | `run_tests.py` output, 103/103 | Tests green |
-| 07 | `07-create-wbp-gameover.mp4` | Clip | Creating `WBP_GameOver`, setting its parent class, naming the four widgets | Editor setup (§6A) |
-| 08 | `08-death-freezes-everything.mp4` | Clip | Slime kills the player (or `GrantMoney.DamagePlayer`); everything stops at once | Stop requirement |
-| 09 | `09-gameover-screen.mp4` | Clip | The screen itself: survival time, XP, Restart, Quit | The screen's content |
-| 10 | `10-no-pause-menu-over-gameover.mp4` | Clip | Press Escape while Game Over is showing | `TogglePauseMenu` no-op |
-| 11 | `11-restart-clean.mp4` | Clip | Click Restart; show full health, 0 XP, empty level, `3:00`, `Starting` | Clean restart |
-| 12 | `12-second-restart.mp4` | Clip | Die again, Restart again; Output Log shows no duplicate-binding warnings | Two consecutive restarts |
+**Setup for the gameplay shots:**
+1. Open `PlayGame1` (Content/Maps) and press **Play**. Press the backtick key for the console.
+2. Slimes kill the player in about 10 seconds by themselves, which is useful here. To control *when* death happens, type `GrantMoney.PlayerHealth 100000` first, then `GrantMoney.DamagePlayer 200000` when you're ready. Plain `GrantMoney.DamagePlayer` deals 1000, which is only enough if you haven't raised health.
+3. Level-ups pause the game and show the upgrade menu. Don't use `GrantMoney.GiveXp` in these shots. If one pops up, pick a card and trim it.
+4. **The pause key:** the pause menu opens on `IA_Pause` (mapped in Content/Input/IMC_MapCamera). Check which key that is before recording. If it's **Esc**, the Editor may treat Esc as "Stop PIE", so record shot 10 with **Play → Standalone Game**, or change the Stop shortcut in Editor Preferences.
+
+---
+
+### `01-branch.png` — Screenshot (replaced: now "the prompt that started it")
+
+**Say:** "A survivor game needs an ending. Today, dying actually ends the run: everything freezes, a Game Over screen appears, and Restart gets you a completely clean level. Here's how I asked for it."
+
+**Show:**
+1. Open the AI chat (or a text editor) with the prompts from **§7 AI Prompts by Stage**.
+2. Frame the **Death → Loss**, **Stop gameplay**, **Game Over screen** and **Restart** rows together. Highlight "transitions to Lost exactly once" and "the simplest reliable existing mechanism".
+3. If you have the original chat, show the AI's reply that it had read the pause menu and the engine's pause code before proposing anything.
+
+**Viewer should see:** the four plain-English requests that define this feature.
+
+**Note:** this file name used to be a git-branch screenshot. The name stays the same so the media folder still matches.
+
+---
+
+### `02-engine-pause-source.png` — Screenshot
+
+**Say:** "Before writing any freeze logic, I checked what the engine's own pause actually does. It already stops actor ticks and timers, so Game Over just pauses the game, exactly like the pause menu."
+
+**Show:**
+1. In the IDE, open `Game/Source/GrantMoney/Private/MapCameraPlayerController.cpp` and scroll to `ShowRunResult`.
+2. Frame the `UGameplayStatics::SetGamePaused(this, true);` line together with the comment above it ("pausing also freezes the player's movement and weapon timer, every enemy's pursuit and contact damage, spawning, and pickups…").
+3. Optional, if you want to show the AI's research: a second panel with the engine's `LevelTick.cpp`, showing the `bIsPaused` checks around the timer and actor ticks. This is the file the AI read to confirm it.
+
+**Viewer should see:** one line of existing engine behaviour replaces a whole "stop everything" system.
+
+---
+
+### `03-death-binding.png` — Screenshot
+
+**Say:** "The health component already marks itself dead and fires an event. The player just needed to listen."
+
+**Show:**
+1. In the IDE, open `Private/GrantMoneyPlayerCharacter.cpp`.
+2. Show `Health->OnDeath.AddUniqueDynamic(this, &AGrantMoneyPlayerCharacter::HandleHealthDepleted);` in `BeginPlay`, then `HandleHealthDepleted` below it, which finds the run and calls `RequestLoss()`.
+3. One-line explanation: "When health hits zero, tell the run we lost. The run ignores it if it's already over."
+
+**Viewer should see:** the whole connection from death to loss is a few lines.
+
+---
+
+### `04-tiebreak.png` — Screenshot
+
+**Say:** "If a boss dies and the player dies in the same instant, who wins? Here: death wins, and it's provable regardless of which event fires first, because the health component marks itself dead before anything hears about it."
+
+**Show:**
+1. In the IDE, open `Private/RunController.cpp` and show `RequestWin()` with its `PlayerHealth->IsDead()` check and the comment above it.
+2. One-line explanation: "A dead player can't claim a victory."
+
+**Viewer should see:** the tie-break rule as one readable check.
+
+---
+
+### `05-gameover-widget.png` — Screenshot
+
+**Say:** "Same widget pattern as the pause menu: survival time, XP, Restart, Quit."
+
+**Show:**
+1. In the IDE, put `Public/GameOverWidget.h` and `Public/PauseMenuWidget.h` side by side.
+2. Point at the `BindWidget` properties in `GameOverWidget.h`: `SurvivalTimeText`, `ExperienceText`, `RestartButton`, `QuitButton` (plus the optional `ResultTitleText` added later for Victory). Then point at the matching button pattern in the pause menu.
+3. One-line explanation: "The C++ class says which named pieces the screen must have. The Blueprint supplies the look."
+
+**Viewer should see:** the Game Over screen copies a pattern the project already uses.
+
+---
+
+### `06-tests-pass.png` — Screenshot
+
+**Say:** "The AI added tests, including one that kills a real player character with a real attacking enemy and checks the damage cadence precisely, down to the exact second."
+
+**Show:**
+1. In the Editor, open **Tools → Session Frontend** (or **Tools → Test Automation**) → **Automation** tab.
+2. Type `GrantMoney.Run` in the filter, tick it, and click **Start Tests**.
+3. Take the screenshot when it's green. Expand `GrantMoney.Run.Loss` so the loss tests are visible, including `SlimeContactKillsPlayerAtConfiguredCadence`.
+
+**Viewer should see:** the tests the AI wrote for the loss flow, passing.
+
+**Note:** the original run was the whole suite (103 at the time). Show what you actually get today, and don't edit the numbers.
+
+---
+
+### `07-create-wbp-gameover.mp4` — Video, ~45–60 s
+
+**Say:** "The screen itself is a Widget Blueprint I built by hand. The C++ parent class tells it which four pieces it needs, by name."
+
+**Show:** `WBP_GameOver` **already exists** (Content/UI/WBP_GameOver, which the controller loads). Choose one option:
+- **Option A, walk through the existing asset (recommended):**
+  1. Open **Content/UI/WBP_GameOver**.
+  2. Click **Graph → Class Settings** and show **Parent Class = GameOverWidget**.
+  3. Back in **Designer**, click through the Hierarchy: `SurvivalTimeText`, `ExperienceText`, `RestartButton` (with its "Restart" text) and `QuitButton` (with its "Quit" text). Point out that each name matches the C++ exactly.
+  4. Close without saving.
+- **Option B, rebuild it as a throwaway copy:** in **Content/UI**, right-click → **User Interface → Widget Blueprint** → name it `WBP_GameOver_Demo`. Set the parent class to `GameOverWidget`, add a Canvas Panel, two Text widgets named `SurvivalTimeText` and `ExperienceText`, and two Buttons named `RestartButton` and `QuitButton` with text children. Click **Compile**. **Do not save it.** Afterwards, delete it or close the Editor without saving. Never overwrite the real `WBP_GameOver`.
+- Either way, finish by showing where it's used: in PIE, the result screen appears automatically because the controller loads `/Game/UI/WBP_GameOver` (there is also a copy in Content/Blueprints; the controller uses the UI one).
+
+**Viewer should see:** the parent class and the four exactly-named widgets the C++ expects.
+
+---
+
+### `08-death-freezes-everything.mp4` — Video, ~20 s
+
+**Say:** "When the player dies, the run ends once and everything stops: no movement, no firing, no slimes, no spawning, no pickups flying in."
+
+**Show:**
+1. Press Play and type `GrantMoney.PlayerHealth 100000`. Walk around for about 10 seconds so slimes crowd in, orbs fly, and XP gems drop.
+2. Type `GrantMoney.DamagePlayer 200000` (or skip the PlayerHealth step and let the slimes kill you naturally in about 10 seconds).
+3. The Game Over screen appears and the world behind it freezes mid-motion: slimes stop, projectiles hang in the air, pickups stop moving.
+4. Hold for 3–4 seconds so it's obvious nothing moves.
+
+**Viewer should see:** one death leads to one Game Over, with the world frozen behind it.
+
+---
+
+### `09-gameover-screen.mp4` — Video, ~10 s
+
+**Say:** "The screen shows how long you survived and your XP, with Restart and Quit."
+
+**Show:**
+1. Continue from shot 08, or repeat it.
+2. Move the mouse over the screen. The cursor is visible and the buttons respond to hover.
+3. Hold on the survival time and XP. Compare them with what the HUD showed just before death.
+4. Show the Output Log line `GrantMoneyGameMode: run lost at … s survived, … XP; showing the Game Over screen.`
+
+**Viewer should see:** a readable, clickable result screen with real numbers.
+
+---
+
+### `10-no-pause-menu-over-gameover.mp4` — Video, ~10 s
+
+**Say:** "Once the run is over, the pause key does nothing. The pause menu can't open over Game Over and resume the game."
+
+**Show:**
+1. With the Game Over screen showing, press the pause key two or three times (see setup note 4).
+2. Nothing opens and the world stays frozen.
+3. For contrast, optionally show the same key during normal play first: the pause menu opens and closes.
+
+**Viewer should see:** the pause menu works in play and is ignored on the Game Over screen.
+
+---
+
+### `11-restart-clean.mp4` — Video, ~15 s
+
+**Say:** "Restart reloads the level, the simplest reliable way to reset every run-scoped actor and system."
+
+**Show:**
+1. From the Game Over screen, click **Restart**.
+2. The level reloads. Hold on the HUD: full health, level 1 and 0 XP, timer back at 3:00, no slimes or pickups left over from the last run. A fresh run then starts.
+3. Optional: the Output Log shows `RunController: run starting (duration 180 s …)`.
+
+**Viewer should see:** a completely fresh run.
+
+---
+
+### `12-second-restart.mp4` — Video, ~25 s
+
+**Say:** "And it keeps working: die again, restart again, and there's still exactly one of everything."
+
+**Show:**
+1. After shot 11, let the slimes kill you (or use `GrantMoney.DamagePlayer`).
+2. Game Over appears **once** (not twice), with new numbers.
+3. Click **Restart** again. You get another clean run.
+4. In the Output Log, filter for `GrantMoneyGameMode`. There's one "run lost" line per death, not duplicates.
+
+**Viewer should see:** two restarts in a row with no doubled screens or messages.

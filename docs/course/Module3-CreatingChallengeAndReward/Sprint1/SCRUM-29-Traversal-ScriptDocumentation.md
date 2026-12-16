@@ -98,11 +98,51 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect EnemyBa
 
 Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Use CharacterMovement instead of inventing custom upward physics. | ClimbSpeed, the Flying-mode climb, MaxStepHeight and floor angle. |
-| `02-SCRUM-29-Traversal-ScriptDocumentation.mp4` | The target capsule must allow other characters to step onto it. | CanCharacterStepUpOn and the engine-default correction. |
-| `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Verify it on real geometry. | Slow climb up and over obstacles, enemy crowd piling, and the unclimbable map boundary. |
+**Before any in-level shot (today's build has later features that get in the way):**
+- Press **Play** in `PlayGame1`, then press **`** (backtick) and run `GrantMoney.PlayerHealth 100000` so the slimes cannot end the run with a Game Over.
+- Press **F8** to eject. In the **Outliner** select the player (`GrantMoneyPlayerCharacter…`), click its **StarterWeapon** component and set **Weapon → Damage = 0**, so the orbs stop killing the slimes you want to film. Click back into the viewport and press **F8** again to return to the player.
+- Slimes keep arriving from the runtime spawner (9–15 m away); that is what you want here. If a level-up screen appears, pick any upgrade and carry on, or retake.
+- Everything you change during Play resets when you stop Play.
+
+### `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` — Video, ~40 s
+**Say:** "Use CharacterMovement instead of inventing custom upward physics."
+**Show:**
+1. In the IDE open `Game/Source/GrantMoney/Public/EnemyBase.h`. Scroll to the **Enemy|Traversal** properties and point at **ClimbSpeed = 80** ("how fast a slime slides up anything in its way, in cm/s"), **MaxStepHeight = 10** ("only small seams are stepped over; anything real is climbed") and **MaxWalkableFloorAngle = 58** ("how steep a surface it can still stand on").
+2. Point at **NoClimbTag** and its comment: anything with this tag, like the map boundary wall, is never climbed.
+3. Open `Private/EnemyBase.cpp` and show **UpdateClimbing**: when **FindClimbableObstacle** finds a wall straight ahead, the slime switches to the engine's own **MOVE_Flying** movement mode (no gravity) and its input is mostly straight up. Say it in one line: "we don't push the slime upward ourselves; we hand the engine's movement component a mode and a speed."
+4. Show **StopClimbing**: when the way ahead is clear again, the slime leaves the wall moving toward the player and goes back to falling, so it carries on over the top.
+5. Optional live tweak (~15 s): in Play, press **F8**, select a slime that is climbing (an obstacle from shot 03 helps), and in **Details → Enemy|Traversal** change **Climb Speed** from 80 to 300, then to 20. The climb speeds up and slows down at once. Stop Play to reset.
+
+**Viewer should see:** the three tuning values, the Flying-mode switch in code, and (if recorded) a slime's climb rate change live.
+**Note:** the climb is the December 2026 correction in 6.2. Do not show the old 90 cm step-height version as current.
+
+### `02-SCRUM-29-Traversal-ScriptDocumentation.mp4` — Video, ~25 s
+**Say:** "The target capsule must allow other characters to step onto it."
+**Show:**
+1. In the IDE open the engine's `Engine\Source\Runtime\Engine\Private\Character.cpp` (in your UE_5.8 install). Find the constructor **ACharacter::ACharacter** and highlight `CapsuleComponent->CanCharacterStepUpOn = ECB_No;`. Say: "by default the engine stops any character from standing on another one, which is right for players but wrong for a slime swarm."
+2. Switch to `Game/Source/GrantMoney/Private/EnemyBase.cpp`, the **AEnemyBase** constructor, and highlight `GetCapsuleComponent()->CanCharacterStepUpOn = ECB_Yes;`.
+3. Say what it does today: a slime that climbs another slime can now stand on top of it and keep going, instead of being pushed off.
+4. Optional (~5 s): the AI reply or your note in 6.1 where reading the engine source found this default before it caused a bug.
+
+**Viewer should see:** the engine default and the one-line fix side by side.
+
+### `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` — Video, ~60–90 s
+**Say:** "Verify it on real geometry."
+**Show:**
+1. **Before Play**, add a test wall: in the main toolbar click **+ (Quick Add) → Shapes → Cube**. In **Details → Transform → Scale** set **X 0.5, Y 10, Z 1.5** (a 50 cm thick, 10 m long, 150 cm tall wall). Press **End** to drop it to the floor.
+2. Add a second cube the same way with **Scale X 0.5, Y 2, Z 0.5** (a 50 cm block) a few metres to one side, and press **End**.
+3. Move both near where the player starts (press **Play** once first if you need to see where that is). Ordinary cubes need no tag and no settings: they block by default, so slimes climb them.
+4. Press **Play** and do the setup above (player health, weapon damage 0). Walk so a wall stands between you and the slimes, and stop **2–3 m behind it**. Take your hands off the keys.
+5. Optional: open the console and type `show collision` to show the capsules, and `slomo 0.5` for a slower climb (`slomo 1` to restore).
+6. Film for 30–60 s:
+   - a slime reaches the 150 cm wall, slides up its face **at a steady rate** (about 2 s at 80 cm/s), goes over the top and drops down toward you;
+   - a slime reaches the 50 cm block and climbs it the same way, just for a shorter time (no instant hop);
+   - as more slimes arrive they climb onto each other and pile up against the wall before tipping over.
+7. Walk to the edge of the map and run along the 300 cm **boundary wall**, keeping close to it, so slimes chasing you brush and bump into it. They slide along it, but **never climb it** and never leave the map. (It carries `NoClimbTag`; the cubes do not.)
+8. Stop Play. **Delete both cubes** (select in the Outliner, press **Delete**) and **do not save the map**.
+
+**Viewer should see:** slow, steady climbs up any height, crowds stacking, and the map boundary never climbed.
+**Tip:** record what actually happens; if a slime gets stuck or jitters, keep the clip and note it in the Verification handoff below.
 
 ## Verification handoff
 
