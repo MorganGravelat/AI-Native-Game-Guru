@@ -43,8 +43,12 @@ Raw media stays outside Git. Keep the file names below unchanged.
 
 | File | What to record |
 |---|---|
-| `01-SCRUM-39-RewardPresentation-Addendum.mp4` | The AI chat with the Reproduction prompt, then `RewardTotemSpawner.cpp` showing `Buff->bPermanent = true;` beside `Buff->bShowAura = false` and the four `AddBuff(...)` lines, and `RewardTotem.cpp` showing `SpeedBoost->bShowAura = false;`. End in Play → F8 → `RewardTotemSpawner` → **Totems\|Reward → Random Effect Pool → [0]**: **Permanent** ticked, **Show Aura** unticked. |
-| `02-SCRUM-39-RewardPresentation-Addendum.mp4` | In Play (`GrantMoney.PlayerHealth 100000`), stand in a totem's disc until the bar fills: no ring at the player's feet, a toast and a gold BUFFS row with no countdown. F8 → player → **Stats → Modifiers** shows the new entry. Then run `GrantMoney.GiveBuff 8` for contrast: a green countdown row and a glowing ring that both vanish after 8 s while the gold row stays. |
+| `01a-SCRUM-39-RewardPresentation-Addendum.png` | The AI chat with the Reproduction prompt. |
+| `01b-SCRUM-39-RewardPresentation-Addendum.png` | `RewardTotemSpawner.cpp` showing `Buff->bPermanent = true;` beside `Buff->bShowAura = false` and the four `AddBuff(...)` lines. |
+| `01c-SCRUM-39-RewardPresentation-Addendum.png` | `RewardTotem.cpp` showing `SpeedBoost->bShowAura = false;`. |
+| `01d-SCRUM-39-RewardPresentation-Addendum.png` | In Play → F8 → select `RewardTotemSpawner` → **Totems\|Reward → Random Effect Pool → [0]** expanded: **Permanent** ticked, **Show Aura** unticked. |
+| `02-SCRUM-39-RewardPresentation-Addendum.mp4` | In Play (`GrantMoney.PlayerHealth 100000`), stand in a totem's disc until the bar fills: no ring at the player's feet, a toast and a gold BUFFS row with no countdown. Then run `GrantMoney.GiveBuff 8` for contrast: a green countdown row and a glowing ring that both vanish after 8 s while the gold row stays. |
+| `02a-SCRUM-39-RewardPresentation-Addendum.png` | Right after the totem activates, F8 → select the player → **Stats → Modifiers** expanded, showing the new entry. |
 
 ## Verification handoff
 

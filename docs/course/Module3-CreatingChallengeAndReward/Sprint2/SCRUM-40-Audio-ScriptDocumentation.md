@@ -114,10 +114,17 @@ Raw media stays outside Git. Keep the file names below unchanged.
 
 | File | What to record |
 |---|---|
-| `01-SCRUM-40-Audio-ScriptDocumentation.mp4` | ElevenLabs **Sound Effects** with one prompt from the table above (e.g. the XP "one tiny glass plink") and its generated takes; then `Content/Sound` and its folders, double-clicking `Pickups/XP_Pickup` to play it; `XpOrbPickup.cpp` showing the `CollectSound = GrantMoneyAudio::DefaultSound(...)` line; and `BP_SlimeEnemy` → **Enemy\|Audio** (Hit Sound, Death Sound) and `BP_GrantMoneyGameMode` → **Audio** (Main Music, Victory Sound, Game Over Sound). |
+| `01a-SCRUM-40-Audio-ScriptDocumentation.png` | ElevenLabs **Sound Effects** with one prompt from the table above (e.g. the XP "one tiny glass plink") and its generated takes listed. |
+| `01b-SCRUM-40-Audio-ScriptDocumentation.png` | The Content Browser at `Content/Sound` with its folders, and `Pickups/XP_Pickup` visible. |
+| `01c-SCRUM-40-Audio-ScriptDocumentation.png` | `XpOrbPickup.cpp` showing the `CollectSound = GrantMoneyAudio::DefaultSound(...)` line. |
+| `01d-SCRUM-40-Audio-ScriptDocumentation.png` | `BP_SlimeEnemy` → Class Defaults, **Enemy\|Audio** expanded: Hit Sound, Death Sound. |
+| `01e-SCRUM-40-Audio-ScriptDocumentation.png` | `BP_GrantMoneyGameMode` → Class Defaults, **Audio** expanded: Main Music, Victory Sound, Game Over Sound. |
 | `02-SCRUM-40-Audio-ScriptDocumentation.mp4` | About 20 s of normal combat with the weapon on normal damage: orb fire, slime hits and deaths, XP pickups. Optionally `GrantMoney.GiveXp 25` and pick **Projectile Count** for rapid volleys, and `GrantMoney.SkipToBoss` for 10 s of hits on the boss. |
-| `03-SCRUM-40-Audio-ScriptDocumentation.mp4` | Cut between: Escape (music dips but keeps playing) and Resume; `GrantMoney.GiveXp 10` (same duck on the level-up screen); a totem charge where the sound follows the bar, stops when you step out at half and resumes, then the finish chime; and `GrantMoney.SkipToBoss` with the music fading, the arrival sting and the boss theme fading in. If the totem is silent, show `BP_RewardTotem` → **Totem\|Feedback → Charge Sound / Activation Sound**. |
-| `04-SCRUM-40-Audio-ScriptDocumentation.mp4` | Suno in **Custom** mode with **Instrumental** on, the "Regular gameplay" style prompt pasted and the generated versions; then `Content/Sound/Music/Main_Theme` with the **Looping** tick box in Details, played from ~10 s before the end through the seam back into the start at least once. |
+| `03-SCRUM-40-Audio-ScriptDocumentation.mp4` | Cut between: Escape (music dips but keeps playing) and Resume; `GrantMoney.GiveXp 10` (same duck on the level-up screen); a totem charge where the sound follows the bar, stops when you step out at half and resumes, then the finish chime; and `GrantMoney.SkipToBoss` with the music fading, the arrival sting and the boss theme fading in. |
+| `03a-SCRUM-40-Audio-ScriptDocumentation.png` | Only if the totem is silent: `BP_RewardTotem` → Class Defaults, **Totem\|Feedback** showing **Charge Sound** and **Activation Sound**. |
+| `04a-SCRUM-40-Audio-ScriptDocumentation.png` | Suno in **Custom** mode with **Instrumental** on, the "Regular gameplay" style prompt pasted and the generated versions listed. |
+| `04b-SCRUM-40-Audio-ScriptDocumentation.png` | `Content/Sound/Music/Main_Theme` opened, the **Looping** tick box ticked in Details. |
+| `04-SCRUM-40-Audio-ScriptDocumentation.mp4` | Play `Main_Theme` from ~10 s before the end through the seam back into the start at least once, with system audio recorded. |
 
 ## Verification handoff
 

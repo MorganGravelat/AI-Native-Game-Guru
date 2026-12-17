@@ -349,7 +349,7 @@ tests. The widget just shows them."
 ### 1. Ask before inventing
 - **SAY:** "The ticket asks for a score and buff timers. Neither existed, so the AI asked instead of
   guessing."
-- **SHOW:** the quiz question and `ComputeScore`. *(media 02)*
+- **SHOW:** the quiz question and `ComputeScore`. *(media 02a, 02b)*
 
 ### 2. The rules
 - **SAY:** "These few functions decide which screen may pause, unpause or take input."
@@ -394,7 +394,8 @@ Store under `Media/SCRUM-45/` (outside the repository). File names stay fixed so
 | File | What to record |
 |---|---|
 | `01-branch.png` | The prompt that started it: the **Scope** and **Request** rows from §5 AI Prompts by Stage ("Consolidate the placeholder UI into one readable gameplay HUD…") in the AI chat, with the AI's first reply listing the UI classes it read if you have it. |
-| `02-score.png` | Left: the AI's question asking where the score should come from and the developer's answer "a mix of XP and time" (or the **Score and buffs** row from §5). Right: `Public/RunHudFormat.h` with `ScorePerXp = 10` and `ScorePerSurvivalSecond = 5`, and `ComputeScore`. |
+| `02a-score.png` | The AI's question asking where the score should come from and the developer's answer "a mix of XP and time" (or the **Score and buffs** row from §5). |
+| `02b-score.png` | `Public/RunHudFormat.h` with `ScorePerXp = 10`, `ScorePerSurvivalSecond = 5` and `ComputeScore` in frame. |
 | `03-ui-policy.png` | `Public/RunUiPolicy.h` showing the five functions: `IsTerminal`, `CanOpenPauseMenu`, `CanShowLevelUp`, `CanResumeFromPauseMenu`, `ShouldReturnToGameplayAfterLevelUp`. |
 | `04-bind-refresh.png` | `Private/GameplayHudWidget.cpp`, `BindPlayer`: the `UnbindPlayer()` call, the `AddUniqueDynamic` lines, and the refresh call that fills every value at once. |
 | `06-hud-1080p.png` | PIE in a New Editor Window at 1920×1080. `GrantMoney.PlayerHealth 250`, `GrantMoney.GiveXp 10` and pick an upgrade, `GrantMoney.GiveFrenzy`, then play about 20 s and screenshot with no menu open: every HUD element filled in. |

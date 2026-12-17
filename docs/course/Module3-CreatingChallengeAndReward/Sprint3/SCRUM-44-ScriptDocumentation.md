@@ -369,7 +369,7 @@ SCRUM-44: Add player death, Game Over screen and restart
 
 ### 4. The Game Over screen
 - **SAY:** "Same widget pattern as the pause menu — survival time, XP, Restart, Quit."
-- **SHOW:** `GameOverWidget.cpp` next to `PauseMenuWidget.cpp`. *(media 05)*
+- **SHOW:** `GameOverWidget.cpp` next to `PauseMenuWidget.cpp`. *(media 05a, 05b)*
 
 ### 5. Tests
 - **SAY:** "Three new tests, including one that kills a real player character with a real attacking enemy and checks the damage cadence precisely, down to the exact second."
@@ -404,7 +404,8 @@ Store under `Media/SCRUM-44/` (outside the repository). File names stay fixed so
 | `02-engine-pause-source.png` | `Private/MapCameraPlayerController.cpp`, `ShowRunResult`: the `UGameplayStatics::SetGamePaused(this, true);` line with the comment above it listing everything the pause freezes. |
 | `03-death-binding.png` | `Private/GrantMoneyPlayerCharacter.cpp`: the `Health->OnDeath.AddUniqueDynamic(…HandleHealthDepleted)` line in `BeginPlay` and `HandleHealthDepleted` below it calling `RequestLoss()`. |
 | `04-tiebreak.png` | `Private/RunController.cpp`: `RequestWin()` with its `PlayerHealth->IsDead()` check and the comment above it (a dead player can't win). |
-| `05-gameover-widget.png` | `Public/GameOverWidget.h` beside `Public/PauseMenuWidget.h`, with the `BindWidget` properties (`SurvivalTimeText`, `ExperienceText`, `RestartButton`, `QuitButton`, optional `ResultTitleText`) visible. |
+| `05a-gameover-widget.png` | `Public/GameOverWidget.h` with the `BindWidget` properties (`SurvivalTimeText`, `ExperienceText`, `RestartButton`, `QuitButton`, optional `ResultTitleText`) visible. |
+| `05b-gameover-widget.png` | `Public/PauseMenuWidget.h` with its `BindWidget` properties visible, for comparison. |
 | `07-create-wbp-gameover.mp4` | Open **Content/UI/WBP_GameOver**, show **Class Settings → Parent Class = GameOverWidget**, then click through the Hierarchy: `SurvivalTimeText`, `ExperienceText`, `RestartButton`, `QuitButton`. Close without saving. (Alternative: build a throwaway `WBP_GameOver_Demo` with the same parent and four named widgets, Compile, and don't save it.) |
 | `08-death-freezes-everything.mp4` | Play with `GrantMoney.PlayerHealth 100000`, walk about 10 s so slimes crowd in and gems drop, then `GrantMoney.DamagePlayer 200000`. Game Over appears and the world freezes mid-motion (slimes, projectiles, pickups); hold 3–4 s. |
 | `09-gameover-screen.mp4` | On the Game Over screen, move the mouse over the buttons (cursor visible, hover highlights) and hold on the survival time and XP, plus the Output Log line `GrantMoneyGameMode: run lost at …`. |

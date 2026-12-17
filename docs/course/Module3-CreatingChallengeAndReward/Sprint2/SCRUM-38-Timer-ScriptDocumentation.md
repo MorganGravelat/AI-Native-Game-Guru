@@ -48,8 +48,12 @@ Raw media stays outside Git. Keep the file names below unchanged.
 
 | File | What to record |
 |---|---|
-| `01-SCRUM-38-Timer-ScriptDocumentation.mp4` | The AI chat with the Reproduction prompt, then `RunController.cpp`: `AdvanceRun` (start delay, adding time, switching once at zero) and the `switch` in `TryTransition`. End on `RunController.h` showing `OnStateChanged`, `OnTimeChanged`, `OnBossPhaseStarted`, **Run Duration Seconds** (180) and **Start Delay Seconds** (1). |
-| `02-SCRUM-38-Timer-ScriptDocumentation.mp4` | `GrantMoneyGameMode.cpp`, `CheckRunReady`, then press Play and record the first 3–4 s with game view and log visible: the map appears, the log shows "run starting" then "Starting -> Active", and the HUD timer starts counting down from 3:00. |
+| `01a-SCRUM-38-Timer-ScriptDocumentation.png` | The AI chat with the Reproduction prompt. |
+| `01b-SCRUM-38-Timer-ScriptDocumentation.png` | `RunController.cpp`, `AdvanceRun`: the start delay, adding time, and switching once at zero. |
+| `01c-SCRUM-38-Timer-ScriptDocumentation.png` | `RunController.cpp`, the `switch` in `TryTransition`. |
+| `01d-SCRUM-38-Timer-ScriptDocumentation.png` | `RunController.h` showing `OnStateChanged`, `OnTimeChanged`, `OnBossPhaseStarted`, **Run Duration Seconds** (180) and **Start Delay Seconds** (1). |
+| `02a-SCRUM-38-Timer-ScriptDocumentation.png` | `GrantMoneyGameMode.cpp`, `CheckRunReady` in frame. |
+| `02-SCRUM-38-Timer-ScriptDocumentation.mp4` | Press Play and record the first 3–4 s with game view and log visible: the map appears, the log shows "run starting" then "Starting -> Active", and the HUD timer starts counting down from 3:00. |
 | `03-SCRUM-38-Timer-ScriptDocumentation.mp4` | Let the timer run a few seconds, press Escape and hold 5 s on the frozen HUD timer, click **Resume** and let it continue from the same number. Optionally repeat with `GrantMoney.GiveXp 10` (the level-up screen also freezes it). |
 | `04-SCRUM-38-Timer-ScriptDocumentation.mp4` | F8 → select `RunController` → set **Run → Run Duration Seconds** to ~20 s past the current time (or run `GrantMoney.SkipToBoss`), F8, and watch the timer hit 0:00 with one log line "Active -> BossPhase". Cut as the boss arrives. |
 

@@ -58,10 +58,16 @@ Raw media stays outside Git. Shots use this guide's own media folder, so numberi
 
 | File | What to record |
 |---|---|
-| `01-SCRUM-31-Spawner-ScriptDocumentation.mp4` | The AI chat with the **Reproduction prompt** above (zoomed to be readable), then the AI's reply listing what it reused before coding: `ATileMapRenderer`/`IsMapReady`, `AEnemyBase::BeginEmergence`, the run controller. End on `Public/EnemySpawnPlacement.h` showing **FSpawnArena** and **FEnemySpawnPlacement**. (If the original reply is gone, rerun the prompt as a "list what you would reuse, no code" question.) |
-| `02-SCRUM-31-Spawner-ScriptDocumentation.mp4` | Briefly show **TryPlaceAt** in `Private/EnemySpawner.cpp` (footprint on playable cells, ground under it, clearance capsule). In Play, F8, select the spawner and show **Details → Spawning: Min Spawn Distance 900, Max Spawn Distance 1500** and **Placement → Max Placement Attempts 12**; F8 back. Run into a map corner against the boundary wall and wait ~20 s: new slimes rise only on the floor inside the map. |
+| `01a-SCRUM-31-Spawner-ScriptDocumentation.png` | The AI chat with the **Reproduction prompt** above, zoomed to be readable. |
+| `01b-SCRUM-31-Spawner-ScriptDocumentation.png` | The AI's reply listing what it reused before coding: `ATileMapRenderer`/`IsMapReady`, `AEnemyBase::BeginEmergence`, the run controller. (If the original reply is gone, rerun the prompt as a "list what you would reuse, no code" question.) |
+| `01c-SCRUM-31-Spawner-ScriptDocumentation.png` | `Public/EnemySpawnPlacement.h` with **FSpawnArena** and **FEnemySpawnPlacement** in frame. |
+| `02a-SCRUM-31-Spawner-ScriptDocumentation.png` | `Private/EnemySpawner.cpp`, function **TryPlaceAt**: the footprint-on-playable-cells check, the ground trace under it and the clearance capsule in frame. |
+| `02b-SCRUM-31-Spawner-ScriptDocumentation.png` | In Play, F8, select the spawner: **Details → Spawning** showing **Min Spawn Distance 900, Max Spawn Distance 1500** and **Placement** showing **Max Placement Attempts 12**. |
+| `02-SCRUM-31-Spawner-ScriptDocumentation.mp4` | In Play, run into a map corner against the boundary wall and wait ~20 s: new slimes rise only on the floor inside the map. |
 | `03-SCRUM-31-Spawner-ScriptDocumentation.mp4` | In Play, F8, select the spawner and set **Difficulty → Max Active Enemies At Start = 3** and **At End = 3**; set weapon damage 0; F8 back. Wait until the HUD enemy count stops at 3, run `GrantMoney.DamageEnemies 1000` so all slimes die, and keep filming ~10 s while new slimes refill the count back to 3. |
-| `04-SCRUM-31-Spawner-ScriptDocumentation.mp4` | Briefly show **CanBeTargeted** / **IsEmerging** in `Public/EnemyBase.h` and the early return in **Tick** in `Private/EnemyBase.cpp`. In Play, F8, set the spawner's **Min Spawn Distance = 300**, **Max Spawn Distance = 500**; F8 back and stand still at normal camera distance (optional `slomo 0.5`). A slime rising 3–5 m away is ignored by the orbs and does not move, then starts chasing and gets hit as soon as it has fully risen. |
+| `04a-SCRUM-31-Spawner-ScriptDocumentation.png` | `Public/EnemyBase.h` with **CanBeTargeted** and **IsEmerging** in frame. |
+| `04b-SCRUM-31-Spawner-ScriptDocumentation.png` | `Private/EnemyBase.cpp`, function **Tick**: the early return while emerging in frame. |
+| `04-SCRUM-31-Spawner-ScriptDocumentation.mp4` | In Play, F8, set the spawner's **Min Spawn Distance = 300**, **Max Spawn Distance = 500**; F8 back and stand still at normal camera distance (optional `slomo 0.5`). A slime rising 3–5 m away is ignored by the orbs and does not move, then starts chasing and gets hit as soon as it has fully risen. |
 
 ## Verification handoff
 

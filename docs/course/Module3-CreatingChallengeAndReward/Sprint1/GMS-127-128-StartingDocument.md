@@ -326,7 +326,8 @@ Media/
     ├── 04-enemybase-header.png
     ├── 05-enemybase-details-panel.png
     ├── 06-enemybase-compile-success.png
-    ├── 07-slimeenemy-code.png
+    ├── 07a-slimeenemy-code.png
+    ├── 07b-slimeenemy-code.png
     ├── 08-slime-compile-success.png
     ├── 09-slime-placed-in-level.png
     ├── 10-test-a-one-slime.mp4
@@ -663,7 +664,8 @@ Developer reported, after following these steps: *"I tested it like you said and
 ## Capture
 
 ```text
-07-slimeenemy-code.png
+07a-slimeenemy-code.png
+07b-slimeenemy-code.png
 08-slime-compile-success.png
 09-slime-placed-in-level.png
 ```
@@ -1310,7 +1312,7 @@ Whether each file below has been captured is for you to confirm. This table only
 | `04-enemybase-header.png` | _you confirm_ |
 | `05-enemybase-details-panel.png` | _you confirm_ |
 | `06-enemybase-compile-success.png` | _you confirm_ |
-| `07-slimeenemy-code.png` | _you confirm_ |
+| `07a-slimeenemy-code.png` / `07b-slimeenemy-code.png` | _you confirm_ |
 | `08-slime-compile-success.png` | _you confirm_ |
 | `09-slime-placed-in-level.png` | _you confirm_ |
 | `10-test-a-one-slime.mp4` | _you confirm_ |
@@ -1359,7 +1361,8 @@ Today's build is ahead of this sprint (weapon, health, spawner, level-ups and Me
 | `03-player-class-and-spawn.png` | IDE split view: `GrantMoneyPlayerCharacter.h` on the `AGrantMoneyPlayerCharacter : public ACharacter` line, and `GrantMoneyGameMode.cpp` at `SpawnDefaultPawnFor_Implementation`. |
 | `04-enemybase-header.png` | `EnemyBase.h` framed on the `AEnemyBase : public ACharacter` line, the Enemy\|Movement properties `MoveSpeed`, `StopDistance` and `SlowdownDistance`, and the virtual `FindTarget()` and `GetMoveDirection()`. Keep the later Traversal, Combat, Drops and Audio sections out of frame. |
 | `06-enemybase-compile-success.png` | The Step 4 prompt in the AI chat, then the AI's reply framed on why it chose `ACharacter` over `APawn`/`AActor` and its note that the code compiled but was not play-tested. |
-| `07-slimeenemy-code.png` | `SlimeEnemy.h` on the `ASlimeEnemy : public AEnemyBase` line, and the `ASlimeEnemy::ASlimeEnemy()` constructor in `SlimeEnemy.cpp` showing `MoveSpeed = 250`, `StopDistance = 80`, `InitCapsuleSize` and the engine sphere placeholder. Fold the later XP, sound and squish code. |
+| `07a-slimeenemy-code.png` | `SlimeEnemy.h` framed on the `ASlimeEnemy : public AEnemyBase` line. |
+| `07b-slimeenemy-code.png` | The `ASlimeEnemy::ASlimeEnemy()` constructor in `SlimeEnemy.cpp` showing `MoveSpeed = 250`, `StopDistance = 80`, `InitCapsuleSize` and the engine sphere placeholder. Fold the later XP, sound and squish code. |
 | `08-slime-compile-success.png` | The Step 5 prompt ("Now implement GMS-128: the first slime enemy") and the AI's reply framed on the two new files, its Editor steps for placing a slime and its verification checklist. |
 | `20-pursuit-review-findings.png` | The Step 6 prompt ("Review ONLY the pursuit behavior…") and the AI's reply framed on Defect 1 (stop-and-go stutter, with before/after numbers) and Defect 2 (placed slimes got an AI controller). |
 | `21-decoupling-check.png` | `EnemyBase.cpp` at `AEnemyBase::FindTarget()`, framed on `return UGameplayStatics::GetPlayerPawn(this, 0);`. |
@@ -1433,7 +1436,8 @@ Explain what the base class knows, and what it deliberately does not.
 Use:
 
 ```text
-07-slimeenemy-code.png
+07a-slimeenemy-code.png
+07b-slimeenemy-code.png
 08-slime-compile-success.png
 09-slime-placed-in-level.png
 10-test-a-one-slime.mp4

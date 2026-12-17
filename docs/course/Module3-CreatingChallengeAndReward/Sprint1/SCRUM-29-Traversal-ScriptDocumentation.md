@@ -106,8 +106,11 @@ Raw media stays outside Git. Shots use this guide's own media folder, so numberi
 
 | File | What to record |
 |---|---|
-| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | In the IDE, `Public/EnemyBase.h`: the **Enemy\|Traversal** properties **ClimbSpeed = 80**, **MaxStepHeight = 10**, **MaxWalkableFloorAngle = 58** and **NoClimbTag**. Then `Private/EnemyBase.cpp`: **UpdateClimbing** switching to **MOVE_Flying** when **FindClimbableObstacle** finds a wall, and **StopClimbing**. Optional: in Play, F8, select a climbing slime and change **Climb Speed** 80 → 300 → 20 to show the climb rate change live. |
-| `02-SCRUM-29-Traversal-ScriptDocumentation.mp4` | A few seconds on the **AEnemyBase** constructor in `Private/EnemyBase.cpp` with the line `GetCapsuleComponent()->CanCharacterStepUpOn = ECB_Yes;` highlighted. |
+| `01a-SCRUM-29-Traversal-ScriptDocumentation.png` | `Public/EnemyBase.h`, the **Enemy\|Traversal** properties in frame: **ClimbSpeed = 80**, **MaxStepHeight = 10**, **MaxWalkableFloorAngle = 58** and **NoClimbTag**. |
+| `01b-SCRUM-29-Traversal-ScriptDocumentation.png` | `Private/EnemyBase.cpp`, function **UpdateClimbing**: the call to **FindClimbableObstacle** and the switch to **MOVE_Flying** in frame. |
+| `01c-SCRUM-29-Traversal-ScriptDocumentation.png` | `Private/EnemyBase.cpp`, function **StopClimbing** in frame. |
+| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Optional. In Play, F8, select a climbing slime and change **Climb Speed** 80 → 300 → 20 so the climb rate changes live. |
+| `02a-SCRUM-29-Traversal-ScriptDocumentation.png` | The **AEnemyBase** constructor in `Private/EnemyBase.cpp` with the line `GetCapsuleComponent()->CanCharacterStepUpOn = ECB_Yes;` highlighted. |
 | `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Before Play, add **+ (Quick Add) → Shapes → Cube**, Scale **X 0.5, Y 10, Z 1.5** (150 cm wall), and a second cube Scale **X 0.5, Y 2, Z 0.5** (50 cm block); press **End** to drop each, near the player start. Play, do the setup, stand 2–3 m behind the wall and let go of the keys: slimes slide up the faces at a steady rate, go over and drop toward you, and pile on each other as more arrive (optional `show collision`, `slomo 0.5`). Then run along the map's boundary wall so slimes bump it: they never climb it. Stop Play and delete both cubes. |
 
 ## Verification handoff

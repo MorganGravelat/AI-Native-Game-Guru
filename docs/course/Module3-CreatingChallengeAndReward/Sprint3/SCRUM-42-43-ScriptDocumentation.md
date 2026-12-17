@@ -428,17 +428,17 @@ spawner's own checks; Victory is the Game Over screen with a different title."
 ### 1. Inspect first
 - **SAY:** "Before writing anything, the AI read the run controller, the spawner and the Game Over flow, so
   we knew the win and loss calls already existed and were single-use."
-- **SHOW:** `ARunController::RequestWin` / `IsNormalSpawningAllowed`. *(media 02)*
+- **SHOW:** `ARunController::RequestWin` / `IsNormalSpawningAllowed`. *(media 02a, 02b)*
 
 ### 2. Pure logic first
 - **SAY:** "The lunge is a tiny state machine with no actor in it: windup, lunge, cooldown. That makes it
   testable with plain numbers, including clamping every dash to the map."
-- **SHOW:** `BossLunge.h`. *(media 03)*
+- **SHOW:** `BossLunge.h`. *(media 03a, 03b)*
 
 ### 3. The encounter
 - **SAY:** "One actor owns the boss's life: spawn once, retry a few times if there's no safe spot and say
   so on screen, win once on death, and ignore anything that arrives after the run is over."
-- **SHOW:** `EBossEncounterState`. *(media 04)*
+- **SHOW:** `EBossEncounterState`. *(media 04a to 04c)*
 
 ### 4. Tests
 - **SAY:** "Twenty-three boss tests, run on their own, all green."
@@ -450,7 +450,7 @@ spawner's own checks; Victory is the Game Over screen with a different title."
 ### 6. Lead aim
 - **SAY:** "Then we made it smarter: each dash aims where you're going to be, blended sixty percent of the
   way so you can still juke it."
-- **SHOW:** a dash leading a running player. *(media 11)*
+- **SHOW:** a dash leading a running player. *(media 11a, 11)*
 
 ## Common Mistakes
 **SAY:** "Keep terminal run transitions single-use, and do not let a widget's fixed heading quietly decide what your Victory screen says. The boss visual is already configured from Module 2."
@@ -478,12 +478,17 @@ Store under `Media/SCRUM-42-43/` (outside the repository). File names stay fixed
 | File | What to record |
 |---|---|
 | `01-branch.png` | The prompt that started it: the **Rules** and **Request** rows from §5 AI Prompts by Stage ("SCRUM-43 and the remainder of SCRUM-42 Boss arrival and Victory…") in the AI chat, with the AI's first reply listing what it read (run controller, spawner, Game Over flow, contact damage) if you have it. |
-| `02-run-controller.png` | `Public/RunController.h` showing `RequestWin()`, `RequestLoss()`, `IsNormalSpawningAllowed()` and `bAllowNormalSpawnsInBossPhase`. Optionally beside it, the RunController selected in PIE (F8) with **Details → Run → Allow Normal Spawns In Boss Phase** unticked. |
-| `03-lunge-state.png` | `Public/BossLunge.h` (the `EBossLungePhase` enum and `FBossLungeSettings`) next to **BP_BossSlime → Class Defaults** with `Lunge` typed in the Details search, so the **Boss\|Lunge** values (windup, speed, duration, cooldown, combo count, trigger range, lead strengths) are visible. |
-| `04-encounter-states.png` | `Public/BossEncounter.h` showing the `EBossEncounterState` enum, next to **BP_BossEncounter → Class Defaults** showing **Boss → Boss Class** (BP_BossSlime) and the **Boss\|Spawn** distance/attempt/retry settings. Optionally **BP_GrantMoneyGameMode → Run → Boss Encounter Class**. |
+| `02a-run-controller.png` | `Public/RunController.h` showing `RequestWin()`, `RequestLoss()`, `IsNormalSpawningAllowed()` and `bAllowNormalSpawnsInBossPhase`. |
+| `02b-run-controller.png` | Optional. During Play, press F8, select the RunController in the Outliner and screenshot **Details → Run → Allow Normal Spawns In Boss Phase** unticked. |
+| `03a-lunge-state.png` | `Public/BossLunge.h`: the `EBossLungePhase` enum and `FBossLungeSettings` in frame. |
+| `03b-lunge-state.png` | **BP_BossSlime → Class Defaults** with `Lunge` typed in the Details search, so the **Boss\|Lunge** values (windup, speed, duration, cooldown, combo count, trigger range, lead strengths) are visible. |
+| `04a-encounter-states.png` | `Public/BossEncounter.h` with the `EBossEncounterState` enum in frame. |
+| `04b-encounter-states.png` | **BP_BossEncounter → Class Defaults** showing **Boss → Boss Class** (BP_BossSlime) and the **Boss\|Spawn** distance/attempt/retry settings. |
+| `04c-encounter-states.png` | Optional. **BP_GrantMoneyGameMode → Class Defaults → Run → Boss Encounter Class**. |
 | `06-boss-arrives.mp4` | Setup, Output Log docked, camera wide. Type `GrantMoney.SkipToBoss` and hold about 5 s: the timer hits 0, one boss appears roughly 7–12 m away, **BOSS ARRIVED** shows and the boss health bar appears at the bottom; the Output Log shows `BossEncounter: boss … spawned at … on attempt 1.` Pan once to show there is only one boss. |
 | `07-telegraph-combo.mp4` | Setup, `GrantMoney.SkipToBoss`, walk within about 7 m and stand still. Record the ~1 s windup (boss stops, flattens, red ground line), the dash, then the quick follow-up dashes and the cooldown. Do a second take with `slomo 0.3` (then `slomo 1`). |
 | `08-dash-at-edge.mp4` | Setup, `GrantMoney.SkipToBoss`, walk to the boundary wall at the map edge with the boss following, and step sideways when the windup starts. The dash stops just short of the wall instead of passing through it. Optionally `slomo 0.3` or `show collision`. |
 | `09-victory-restart.mp4` | Setup (weapon damage left on), `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, and stay near the boss until it dies. The game pauses on the Victory screen (title, survival time, XP, Restart, Quit); then click **Restart** and the level reloads at 3:00 with no boss. Record whatever the heading actually says (if it reads "Game Over", see §6.3). |
 | `10-death-restart.mp4` | Play without raising health, `GrantMoney.SkipToBoss`, and stand in the boss's path (or type `GrantMoney.DamagePlayer`). Everything freezes on **Game Over**; click **Restart** for a fresh run from 3:00. |
-| `11-lead-aim.mp4` | Open on the lead-aim prompt ("make it so the dashes lead a bit when the player is moving…") for about 3 s. Then Setup, `GrantMoney.SkipToBoss`, and run sideways across the boss during a combo: the follow-up dashes cut you off. Comparison take: F8, select the boss, set **Boss\|Lunge → Lunge Lead Strength** to `0`, F8, run sideways again and the dashes land behind you. (The first dash of each combo aims straight at you on purpose.) |
+| `11a-lead-aim.png` | The lead-aim prompt in the AI chat ("make it so the dashes lead a bit when the player is moving…"). |
+| `11-lead-aim.mp4` | Setup, `GrantMoney.SkipToBoss`, and run sideways across the boss during a combo: the follow-up dashes cut you off. Comparison take: F8, select the boss, set **Boss\|Lunge → Lunge Lead Strength** to `0`, F8, run sideways again and the dashes land behind you. (The first dash of each combo aims straight at you on purpose.) |

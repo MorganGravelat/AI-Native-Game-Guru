@@ -68,8 +68,11 @@ Raw media stays outside Git. Keep the file names below unchanged.
 
 | File | What to record |
 |---|---|
-| `01-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | The AI chat with the Reproduction prompt (and the AI's reply that the At Start/At End fields already exist), then `BP_EnemySpawner` → **Class Defaults → Difficulty**: Spawn Interval (3.5 → 0.75 s), Batch Size (1 → 4), Max Active Enemies (6 → 30), Difficulty Ramp Seconds (150). End on `EnemySpawner.cpp`, `GetDifficultyAlpha` and `GetCurrentSpawnInterval`. |
-| `02-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | `GetDifficultyAlpha`: the `if (DifficultyCurve)` branch and the `FMath::Pow(Linear, DifficultyCurveExponent)` line, then `BP_EnemySpawner` → **Difficulty** showing **Difficulty Curve** empty and **Difficulty Curve Exponent = 1.6**. |
+| `01a-SCRUM-37-Difficulty-ScriptDocumentation.png` | The AI chat with the Reproduction prompt and the AI's reply that the At Start/At End fields already exist. |
+| `01b-SCRUM-37-Difficulty-ScriptDocumentation.png` | `BP_EnemySpawner` → **Class Defaults**, **Difficulty** category expanded: Spawn Interval (3.5 → 0.75 s), Batch Size (1 → 4), Max Active Enemies (6 → 30), Difficulty Ramp Seconds (150). |
+| `01c-SCRUM-37-Difficulty-ScriptDocumentation.png` | `EnemySpawner.cpp` with `GetDifficultyAlpha` and `GetCurrentSpawnInterval` in frame. |
+| `02a-SCRUM-37-Difficulty-ScriptDocumentation.png` | `EnemySpawner.cpp`, `GetDifficultyAlpha`: the `if (DifficultyCurve)` branch and the `FMath::Pow(Linear, DifficultyCurveExponent)` line in frame. |
+| `02b-SCRUM-37-Difficulty-ScriptDocumentation.png` | `BP_EnemySpawner` → Class Defaults, **Difficulty** category showing **Difficulty Curve** empty and **Difficulty Curve Exponent = 1.6**. |
 | `03-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | Gameplay cut between moments: slimes arriving one at a time early (low difficulty % in the log), batches arriving late (100%), the log reading "spawned 0 of N … cap" once the cap fills (`GrantMoney.DamageEnemies 100` clears it), Escape pausing with no new log lines, and `GrantMoney.SkipToBoss` stopping normal spawning as the boss arrives. |
 
 ## Verification handoff

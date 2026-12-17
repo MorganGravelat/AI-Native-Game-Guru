@@ -802,19 +802,25 @@ Store files under `Media/SCRUM-35/`, named exactly as below so already-captured 
 | File | What to record |
 |---|---|
 | `01-branch-created.png` | The AI chat with the opening SCRUM-35 prompt (section B5 "AI Prompt") fully on screen, with the start of the AI's first reply below it. |
-| `02-existing-systems-reused.png` | `EnemyBase.cpp` scrolled to `HandleDeath` with the `SpawnPickupDrops()` call visible, split with `StatsComponent.h` showing `BaseStats`. Include the AI's inspection reply if it fits. |
+| `02a-existing-systems-reused.png` | `EnemyBase.cpp` scrolled to `HandleDeath` with the `SpawnPickupDrops()` call visible. |
+| `02b-existing-systems-reused.png` | `StatsComponent.h` showing `BaseStats`. |
+| `02c-existing-systems-reused.png` | The AI chat with the AI's inspection reply listing the existing systems it will reuse. |
 | `03-pickup-base-header.png` | `PickupBase.h`: the class comment, the four **Pickup\|Movement** properties (Base Speed 400, Acceleration 1500, Max Speed 1200, Collection Distance 40) and the `OnCollected` declaration. |
 | `04-pickup-tick-and-collect.png` | `PickupBase.cpp`: the `Tick` step and the `Distance - Step <= CollectionDistance` check, then `TryCollect` setting `bCollected` before `OnCollected` runs. |
 | `05-pickup-component.png` | `PickupComponent.cpp`, `AttractPickupsInRadius`: it finds any `APickupBase` inside `PickupRadius` and calls `BeginAttraction`, with no mention of XP. |
-| `06-xp-orb-on-collected.png` | `XpOrbPickup.cpp`, `OnCollected` adding `XpValue` to the `Experience` stat, split with `GrantMoneyStatTypes.h` showing `Experience` near the end of the enum. |
-| `07-enemy-drops-code.png` | `EnemyBase.cpp`, `SpawnPickupDrops`: the `if (bDropsXpOrb && XpOrbClass)` block and the loop over `BonusPickupDrops`, split with `EnemyPickupDrop.h` (`PickupClass`, `DropChance`). |
+| `06a-xp-orb-on-collected.png` | `XpOrbPickup.cpp`, `OnCollected` adding `XpValue` to the `Experience` stat. |
+| `06b-xp-orb-on-collected.png` | `GrantMoneyStatTypes.h` showing `Experience` near the end of the enum. |
+| `07a-enemy-drops-code.png` | `EnemyBase.cpp`, `SpawnPickupDrops`: the `if (bDropsXpOrb && XpOrbClass)` block and the loop over `BonusPickupDrops`. |
+| `07b-enemy-drops-code.png` | `EnemyPickupDrop.h` showing `PickupClass` and `DropChance`. |
 
 ### Capture — Editor settings
 
 | File | What to record |
 |---|---|
-| `09-player-pickups-component.png` | In Play, press F8 and select the player. Details of the **Pickups** component (Pickup Radius = 300) and the **Stats** component with **Base Stats → Experience** (0) visible; two side-by-side shots if they don't fit. |
-| `10-player-max-walk-speed.png` | Ejected, the player's **CharacterMovement → Max Walk Speed**, next to a dropped **XpOrbPickup** selected in the Outliner showing **Max Speed = 1200** (run `GrantMoney.DamageEnemies 100` to make an orb). |
+| `09a-player-pickups-component.png` | In Play, press F8 and select the player. Details of the **Pickups** component with Pickup Radius = 300. |
+| `09b-player-pickups-component.png` | Same selection, Details of the **Stats** component with **Base Stats → Experience** (0) visible. |
+| `10a-player-max-walk-speed.png` | Ejected, the player selected: **CharacterMovement → Max Walk Speed** in Details. |
+| `10b-player-max-walk-speed.png` | A dropped **XpOrbPickup** selected in the Outliner, Details showing **Max Speed = 1200** (run `GrantMoney.DamageEnemies 100` to make an orb). |
 | `11-slime-drop-settings.png` | `BP_SlimeEnemy` → **Class Defaults**, Details searched for `Drops`: **Drops Xp Orb** ticked, **Xp Orb Class** = XpOrbPickup, and **Bonus Pickup Drops** expanded (it now holds the four SCRUM-53 boosts). |
 | `12-orb-tuning-properties.png` | In Play, run `GrantMoney.DamageEnemies 100`, press F8, select one `XpOrb` in the Outliner. Details showing Base Speed 400, Acceleration 1500, Max Speed 1200, Collection Distance 40 and **Pickup\|XP → Xp Value = 5**. |
 
@@ -846,4 +852,5 @@ Store files under `Media/SCRUM-35/`, named exactly as below so already-captured 
 |---|---|
 | `22-bonus-drop-entry.png` | `BP_SlimeEnemy` → **Class Defaults → Enemy\|Drops → Bonus Pickup Drops** expanded, first entry open so **Pickup Class** and **Drop Chance** are visible. |
 | `23-power-up-and-xp-together.mp4` | Drag `BP_SlimeEnemy` into the PlayGame1 viewport near the Player Start, set every **Bonus Pickup Drops → Drop Chance** to 1.0 on it, Play (setup above), run `GrantMoney.DamageEnemies 100` and walk over the XP orb and four stat boosts that drop together, with the Output Log filter cleared. Don't save the map. (Blocked: the B6A power-up was never built; this uses the SCRUM-53 stat boosts as the substitute.) |
-| `25-ai-session-transcript.png` | The AI chat at the first build error (parameter named like a member, 8.1) and the AI's one-line fix; add the 8.2 "the test's estimate was wrong, not the code" exchange if it fits. |
+| `25a-ai-session-transcript.png` | The AI chat at the first build error (parameter named like a member, 8.1) and the AI's one-line fix. |
+| `25b-ai-session-transcript.png` | The AI chat at the 8.2 "the test's estimate was wrong, not the code" exchange. |

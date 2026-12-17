@@ -608,9 +608,11 @@ Store under `Media/SCRUM-36/`, named exactly as below so already-captured media 
 | `01-branch.png` | The AI chat with the SCRUM-36 brief (section B5) on screen: reuse `StatsComponent`, keep excess XP, offer up to three upgrades, pause while choosing, apply through the stats interface. Include the start of the AI's reply listing the files it inspected. |
 | `02-level-component.png` | `LevelComponent.cpp`, `HandleStatChanged`: the early return for non-`Experience` stats and the `while` loop that subtracts a threshold, adds a level and broadcasts `OnLevelUp`. |
 | `03-upgrade-queue.png` | `UpgradeComponent.cpp`: `NotifyLevelGained` adding to `PendingChoices`, then `PresentNextChoice` firing `OnChoiceReady` again or `OnChoicesResolved` when the queue is empty. |
-| `04-explosion.png` | `MagicOrbProjectile.cpp`, `TriggerExplosion` (the `bHasExploded` guard and the `TryAreaHit` loop), split with `AttackHitComponent.cpp`, `TryAreaHit` checking the already-hit set. |
+| `04a-explosion.png` | `MagicOrbProjectile.cpp`, `TriggerExplosion`: the `bHasExploded` guard and the `TryAreaHit` loop. |
+| `04b-explosion.png` | `AttackHitComponent.cpp`, `TryAreaHit` checking the already-hit set. |
 | `05-multi-projectile.png` | `StarterWeaponComponent.cpp`: the single `SelectTarget()` call in `TryFire`, then `FireStaggeredVolley` using `ProjectileStaggerSeconds` (0.08 s). |
-| `07-create-wbp-levelup.mp4` | Open `Content/UI/WBP_LevelUp`, show **Class Settings → Parent Class = LevelUpWidget**, then click `Option1Text`/`Option1Button` through `Option3Text`/`Option3Button` in the Hierarchy. Close without changes (or build a throwaway `WBP_LevelUp_Demo` with the same six names and don't save it). |
+| `07a-create-wbp-levelup.png` | `Content/UI/WBP_LevelUp` open in the Widget Blueprint Editor, **Class Settings → Parent Class = LevelUpWidget** in Details. Close without changes. |
+| `07b-create-wbp-levelup.png` | Same widget, the **Hierarchy** panel with `Option1Text`/`Option1Button` through `Option3Text`/`Option3Button` all visible. |
 
 ### Setup for the gameplay clips
 
