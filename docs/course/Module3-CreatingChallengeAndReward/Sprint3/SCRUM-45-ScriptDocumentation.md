@@ -360,14 +360,11 @@ tests. The widget just shows them."
   straight away. Restart a dozen times and there's still exactly one HUD."
 - **SHOW:** `BindPlayer`. *(media 04)*
 
-### 4. Tests
-- **SHOW:** the `GrantMoney.UI` tests running green in Session Frontend. *(media 05; see Media Capture List)*
-
-### 5. Play it
+### 4. Play it
 - **DO:** at 1080p and a small window: GiveXp, level-up, pause, boss, death, victory, restart.
   *(media 06 to 10; step-by-step in the Media Capture List)*
 
-### 6. Buffs
+### 5. Buffs
 - **SAY:** "Totem buffs are permanent now, so they sit in gold. A timed buff counts down in green, and a
   toast tells you what you just got."
 - **SHOW:** `GrantMoney.GiveTotemBuff Frenzy`, then `GrantMoney.GiveBuff 15`. *(media 11)*
@@ -386,163 +383,23 @@ the search looked for 'buff' and the existing one was called 'effect'."
 
 # Media Capture List
 
-Store under `Media/SCRUM-45/` (outside the repository). File names stay fixed so media you already captured still match. Only record what actually happens; if something looks different from what is described here, record it and note it.
+Store under `Media/SCRUM-45/` (outside the repository). File names stay fixed so media you already captured still match; gaps in the numbering are shots that were dropped. Record what actually happens.
 
-**Setup for the gameplay shots:**
-1. Open `PlayGame1` (Content/Maps) and press **Play**. Press the backtick key for the console.
-2. Type `GrantMoney.PlayerHealth 100000` so the slimes (about 10 seconds to kill you otherwise) don't end the shot. This also makes the health bar read 100000 / 100000. For the layout screenshots, `GrantMoney.PlayerHealth 250` gives a more natural number.
-3. **Level-ups pause the game and the upgrade menu covers the HUD.** For HUD screenshots, don't run `GrantMoney.GiveXp` right before capturing. Pick the card first, wait a second, then capture.
-4. Where the HUD sits: **top left** level, health bar, XP bar, buffs and upgrades taken. **Top centre** clock, run phase, enemy count and the buff toast. **Top right** score. **Bottom** boss bar during the fight.
+**Setup for the gameplay shots (off camera):**
+- Open `PlayGame1`, press **Play**, open the console (backtick) and type `GrantMoney.PlayerHealth 100000` so slimes don't kill you in about 10 s. For HUD screenshots use `GrantMoney.PlayerHealth 250` so the health bar shows a natural number.
+- The level-up menu pauses the game and covers the HUD: pick the card and wait a second before capturing.
+- HUD layout: top left level, health, XP, buffs and upgrades; top centre clock, phase, enemy count, toast; top right score; bottom boss bar.
+- Don't save the map.
 
----
-
-### `01-branch.png` — Screenshot (replaced: now "the prompt that started it")
-
-**Say:** "Our HUD was debug text on the canvas. Today it becomes one readable HUD that also plays nicely with every menu in the game. Here's what I asked for."
-
-**Show:**
-1. Open the AI chat (or a text editor) with **§5 AI Prompts by Stage**.
-2. Frame the **Request** row ("Consolidate the placeholder UI into one readable gameplay HUD…") with the **Scope** row above it.
-3. If you have the original chat, include the AI's first reply listing the existing UI classes it read (`RunHUD`, `GameOverWidget`, `PauseMenuWidget`, `LevelUpWidget`).
-
-**Viewer should see:** the one-paragraph brief behind the whole HUD.
-
-**Note:** this file name used to be a git-branch screenshot. The name stays the same so the media folder still matches.
-
----
-
-### `02-score.png` — Screenshot
-
-**Say:** "The ticket asks for a score and buff timers. Neither existed, so the AI asked instead of guessing."
-
-**Show:**
-1. Left half: the AI's question from the chat, asking where the score should come from (kills, XP, or skip it) and what to do about buff durations, plus the developer's answer, "a mix of XP and time". If the chat isn't available, use the **Score and buffs** row from §5.
-2. Right half: in the IDE, open `Public/RunHudFormat.h` and show `ScorePerXp = 10` and `ScorePerSurvivalSecond = 5`. Then show `ComputeScore` in `Private/RunHudFormat.cpp`.
-3. One-line explanation: "Score = XP × 10 + seconds survived × 5. Change these two numbers to retune it."
-
-**Viewer should see:** the AI asking about a design decision, and the answer turned into two clear constants.
-
----
-
-### `03-ui-policy.png` — Screenshot
-
-**Say:** "These few functions decide which screen may pause, unpause or take input."
-
-**Show:**
-1. In the IDE, open `Public/RunUiPolicy.h`.
-2. Show the five functions: `IsTerminal`, `CanOpenPauseMenu`, `CanShowLevelUp`, `CanResumeFromPauseMenu`, `ShouldReturnToGameplayAfterLevelUp`.
-3. Read two of them out in plain English: "The pause menu can't open over a level-up or after the run is finished." "No level-up choice once the run is over."
-
-**Viewer should see:** the rules for which screen wins, written as plain yes/no functions.
-
----
-
-### `04-bind-refresh.png` — Screenshot
-
-**Say:** "When the HUD binds to a player or run, it unsubscribes from the old one and fills every value straight away. Restart a dozen times and there's still exactly one HUD."
-
-**Show:**
-1. In the IDE, open `Private/GameplayHudWidget.cpp` and scroll to `BindPlayer`.
-2. Point at the three parts in order: `UnbindPlayer()` removes the old player's bindings, the `AddUniqueDynamic` lines listen to the new player's health, stats, level, upgrades and effects, then the refresh call fills every value at once.
-3. One-line explanation: "Forget the old player, listen to the new one, and show the current numbers at once."
-
-**Viewer should see:** a short, readable bind-then-refresh pattern.
-
----
-
-### `05-tests-pass.png` — Screenshot
-
-**Say:** "The rules and the bindings have tests the AI wrote, so I don't have to eyeball every number."
-
-**Show:**
-1. In the Editor, open **Tools → Session Frontend** (or **Tools → Test Automation**) → **Automation** tab.
-2. Type `GrantMoney.UI` in the filter, tick it, and click **Start Tests**.
-3. Take the screenshot when it's green, with `GrantMoney.UI.GameplayHud` expanded so names like `BindingShowsCurrentValuesAtOnce` are readable.
-
-**Viewer should see:** the HUD tests passing.
-
-**Note:** record the count you actually get today.
-
----
-
-### `06-hud-1080p.png` — Screenshot
-
-**Say:** "Everything you need at a glance: health, level and XP on the left, the clock in the middle, the score on the right."
-
-**Show:**
-1. In the Play dropdown, choose **New Editor Window (PIE)**. Set the window size to 1920×1080 under **Editor Preferences → Level Editor → Play → New Window Size** (or use a 1080p monitor in full screen).
-2. Press Play. Type `GrantMoney.PlayerHealth 250`, then `GrantMoney.GiveXp 10` (one level-up) and pick an upgrade so the upgrades list has an entry. Then `GrantMoney.GiveFrenzy` for a gold buff row.
-3. Wait about 20 seconds so the clock and score have moved, a few slimes are around, and you've taken a little damage.
-4. Take the screenshot with no menu open.
-
-**Viewer should see:** every HUD element filled in and readable against the ground.
-
----
-
-### `07-hud-small.png` — Screenshot
-
-**Say:** "And it still fits in a small window."
-
-**Show:**
-1. Same as shot 06, but set the New Window Size to something small, for example 1024×576.
-2. Same setup steps, same moment in the run.
-3. Screenshot. Check that no text is cut off at the edges and the top-centre column doesn't overlap the side panels.
-
-**Viewer should see:** the same HUD, scaled down, nothing cut off.
-
----
-
-### `08-levelup-pause.mp4` — Video, ~25 s
-
-**Say:** "The HUD stays out of the way of the menus. A level-up pauses the game and can't be skipped with the pause key, and the pause menu works normally afterwards."
-
-**Show:**
-1. Setup, then `GrantMoney.GiveXp 10` (exactly one level-up; larger amounts queue several choices). The level-up menu appears over the HUD and the game pauses.
-2. Press the pause key (whatever `IA_Pause` is bound to; if it's Esc, record this in **Standalone Game** so Esc doesn't stop PIE). Nothing happens and the level-up stays.
-3. Pick a card. The game resumes and the new upgrade appears in the HUD's upgrades list on the left.
-4. Press the pause key. The pause menu opens and the HUD phase shows "(paused)". Click **Resume** and play continues.
-
-**Viewer should see:** each screen takes its turn, and the HUD updates with the chosen upgrade.
-
----
-
-### `09-boss-ui.mp4` — Video, ~20 s
-
-**Say:** "When the boss arrives the HUD changes with it: phase, the arrival message, and a boss health bar."
-
-**Show:**
-1. Setup, then `GrantMoney.SkipToBoss`.
-2. Hold on the HUD. The clock hits 0, the phase text changes to the boss phase, **BOSS ARRIVED** shows for about 4 seconds, and a boss health bar appears at the bottom with the boss's name.
-3. Let the auto-firing weapon hit the boss for a few seconds (stand near it) so the bar visibly drains. `GrantMoney.BossHealth 600` makes the drain quicker to see.
-
-**Viewer should see:** the boss readouts appear on their own and the bar tracks damage.
-
----
-
-### `10-results-restart.mp4` — Video, ~40 s
-
-**Say:** "Once a run is over, nothing can reopen an upgrade choice or resume combat, and Restart gives you one fresh HUD every time."
-
-**Show:**
-1. Play. Without raising health, let the slimes kill you, or `GrantMoney.DamagePlayer`. Game Over appears over the HUD.
-2. Press the pause key. Nothing opens.
-3. Click **Restart**. The HUD is back at full health, level 1, 0 XP, 3:00, and there's only one HUD (no doubled text).
-4. Win once: `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, and stand near the boss until it dies. The Victory screen appears. Click **Restart** and you get one clean HUD again.
-
-**Viewer should see:** both endings lock the game, and each Restart gives exactly one fresh HUD.
-
----
-
-### `11-buffs-toast.mp4` — Video, ~30 s
-
-**Say:** "Totem buffs are permanent now, so they sit in gold. A timed buff counts down in green, and a toast tells you what you just got."
-
-**Show:**
-1. Setup. Find a reward totem on the map and stand next to it until the bar above it fills (it drains if you step away). Totems are placed by **BP_RewardTotemSpawner** when you press Play. They don't appear in Simulate. To find one quickly, press **F8**, type `RewardTotem` in the Outliner, double-click one to fly to it, then press **F8** again and walk there.
-2. When the bar fills, a gold toast under the clock names the buff and its stat change for about 3 seconds, and a **gold** row is added to the buff list on the left with no timer.
-3. Shortcut if you can't reach a totem: `GrantMoney.GiveTotemBuff Might` (or `Swiftness`, `Frenzy`, `Piercing`) gives the same reward.
-4. Type `GrantMoney.GiveBuff 15`. A **green** row with a countdown appears, and a toast shows. Hold until the countdown ends and the row disappears.
-
-**Viewer should see:** permanent buffs in gold, a timed buff counting down in green, and a toast naming each one.
-
-**Note:** in normal play, nothing grants a timed buff yet (§8), so the green row only comes from `GrantMoney.GiveBuff`. Say so if you narrate it. The original session didn't confirm the toast on its own (§9 Pending), so record what actually appears.
+| File | What to record |
+|---|---|
+| `01-branch.png` | The prompt that started it: the **Scope** and **Request** rows from §5 AI Prompts by Stage ("Consolidate the placeholder UI into one readable gameplay HUD…") in the AI chat, with the AI's first reply listing the UI classes it read if you have it. |
+| `02-score.png` | Left: the AI's question asking where the score should come from and the developer's answer "a mix of XP and time" (or the **Score and buffs** row from §5). Right: `Public/RunHudFormat.h` with `ScorePerXp = 10` and `ScorePerSurvivalSecond = 5`, and `ComputeScore`. |
+| `03-ui-policy.png` | `Public/RunUiPolicy.h` showing the five functions: `IsTerminal`, `CanOpenPauseMenu`, `CanShowLevelUp`, `CanResumeFromPauseMenu`, `ShouldReturnToGameplayAfterLevelUp`. |
+| `04-bind-refresh.png` | `Private/GameplayHudWidget.cpp`, `BindPlayer`: the `UnbindPlayer()` call, the `AddUniqueDynamic` lines, and the refresh call that fills every value at once. |
+| `06-hud-1080p.png` | PIE in a New Editor Window at 1920×1080. `GrantMoney.PlayerHealth 250`, `GrantMoney.GiveXp 10` and pick an upgrade, `GrantMoney.GiveFrenzy`, then play about 20 s and screenshot with no menu open: every HUD element filled in. |
+| `07-hud-small.png` | Same as 06 with the window set to 1024×576: nothing cut off at the edges and the top-centre column not overlapping the side panels. |
+| `08-levelup-pause.mp4` | `GrantMoney.GiveXp 10`: the level-up menu pauses the game. Press the pause key (nothing happens), pick a card (the upgrade appears in the HUD list), then press the pause key again: the pause menu opens with "(paused)" in the phase text; click **Resume**. Use Standalone Game if the pause key is Esc. |
+| `09-boss-ui.mp4` | `GrantMoney.SkipToBoss` and hold on the HUD: clock at 0, phase changes, **BOSS ARRIVED** for about 4 s, boss bar with the boss's name at the bottom. `GrantMoney.BossHealth 600` and stand near the boss so the bar visibly drains. |
+| `10-results-restart.mp4` | Without raised health, die (slimes or `GrantMoney.DamagePlayer`); press the pause key on Game Over (nothing opens); click **Restart** to one clean HUD. Then win (`GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, stand near the boss), Victory, **Restart**, one clean HUD again. |
+| `11-buffs-toast.mp4` | Stand at a reward totem until its bar fills (F8, search `RewardTotem` in the Outliner and double-click to find one; totems don't spawn in Simulate): a gold toast under the clock and a gold buff row with no timer. Shortcut: `GrantMoney.GiveTotemBuff Might`. Then `GrantMoney.GiveBuff 15`: a green row counts down and disappears, with a toast. |

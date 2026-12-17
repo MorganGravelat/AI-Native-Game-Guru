@@ -50,50 +50,18 @@ Read CLAUDE.md and inspect the existing checkout before editing. Scope this pass
 
 Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
 
-**Before any in-level shot:** press **Play** in `PlayGame1`, press **`** (backtick) and run `GrantMoney.PlayerHealth 100000` so the run does not end in a Game Over while you film. If the level has no placed spawner, the game mode creates one at runtime; either way, during Play you find it in the **Outliner** by typing `Spawner` in its search box. Changes made during Play reset when you stop.
+**Setup for in-level shots** (in `PlayGame1`):
+- Press **Play**, open the console (**`**) and run `GrantMoney.PlayerHealth 100000` so the run does not end.
+- For shots 03–04, press **F8**, select the player → **StarterWeapon** → **Weapon → Damage = 0** (shot 03) so the weapon does not do the killing.
+- Find the spawner during Play by typing `Spawner` in the **Outliner** search (the game mode creates one if none is placed). If a level-up screen appears, pick any upgrade or retake.
+- Changes made during Play reset on Stop. Do not save the map.
 
-### `01-SCRUM-31-Spawner-ScriptDocumentation.mp4` — Video, ~30 s
-**Say:** "I ask AI to reuse the map and enemy interfaces."
-**Show:**
-1. The AI chat with the prompt from **Reproduction prompt** above pasted in (zoom so it is readable). Point at "Reuse the run service; do not add a second timer or recreate the entrance animation."
-2. The AI's reply where it lists what it read and reused before writing code: `ATileMapRenderer` (and `IsMapReady`), `AEnemyBase::BeginEmergence`, the run controller. If you no longer have the original reply, rerun the prompt as a planning question ("list what you would reuse, no code") and show that instead; say on camera that it is a re-run.
-3. In the IDE open `Game/Source/GrantMoney/Public/EnemySpawnPlacement.h` and point at the two small classes the spawner is built from: **FSpawnArena** ("which map cells are playable") and **FEnemySpawnPlacement** ("pick a random point in a ring around the player").
-
-**Viewer should see:** the prompt, the AI naming existing classes to reuse, and the placement helpers.
-
-### `02-SCRUM-31-Spawner-ScriptDocumentation.mp4` — Video, ~45 s
-**Say:** "Validate the footprint, ground, and clearance before spawning."
-**Show:**
-1. IDE, `Private/EnemySpawner.cpp`, function **TryPlaceAt**. Walk through the three checks in plain words: the slime's whole circle must be on playable cells (**FSpawnArena::IsFootprintPlayable**), there must be ground under it, and its capsule must not overlap anything. Mention the 8.2 fix: the clearance capsule is never shorter than it is wide, so it no longer dips into the floor.
-2. In the Editor, press **Play**, then **F8**, select the spawner in the Outliner and show **Details → Spawning**: **Min Spawn Distance 900**, **Max Spawn Distance 1500**, and **Placement → Max Placement Attempts 12**. Press **F8** to return.
-3. Run to a corner of the map, right against the boundary wall, so half the spawn ring lies outside the map. Wait ~20 s while new slimes appear.
-4. Optional: open **Window → Output Log**, filter on `EnemySpawner`, and show lines like `spawned 1 of 1 (no valid position: 0, cap: 0). Active 4 / 6`.
-
-**Viewer should see:** slimes rising only on the floor inside the map, never outside the wall or inside props, even when the player stands in a corner.
-
-### `03-SCRUM-31-Spawner-ScriptDocumentation.mp4` — Video, ~45 s
-**Say:** "The spawner owns the live cap and replacement."
-**Show:**
-1. Press **Play**, then **F8**. Select the spawner and in **Details → Difficulty** set **Max Active Enemies At Start = 3** and **Max Active Enemies At End = 3**, so the cap is 3 at every point of the run. Press **F8** to return to the player.
-2. Also select the player, **StarterWeapon** component, and set **Weapon → Damage = 0** so the weapon does not do the killing for you.
-3. Wait until three slimes are out. Point at the enemy count at the top centre of the HUD: it stops at 3 and no more appear.
-4. Open the console and run `GrantMoney.DamageEnemies 1000`. All slimes die.
-5. Keep filming ~10 s: new slimes rise again, one batch every few seconds, until the count is back at 3 and stops.
-6. Optional: Output Log filtered on `EnemySpawner` shows `Active 3 / 3` and the `cap:` count of skipped spawns.
-
-**Viewer should see:** the count stop at the cap, drop to 0 on the kill, then refill to the cap.
-**Tip:** if a level-up screen appears from the XP orbs, pick any upgrade and carry on, or retake.
-
-### `04-SCRUM-31-Spawner-ScriptDocumentation.mp4` — Video, ~40 s
-**Say:** "The existing entrance completion controls when combat begins."
-**Show:**
-1. IDE, `Public/EnemyBase.h`: point at **CanBeTargeted** ("alive, not being removed, not emerging") and **IsEmerging**. In `Private/EnemyBase.cpp` show that **Tick** returns early while the slime is emerging, so it neither chases nor does contact damage.
-2. In the Editor, press **Play**, then **F8**. Select the spawner and set **Spawning → Min Spawn Distance = 300** and **Max Spawn Distance = 500**, so new slimes rise inside the weapon's 8 m range. Press **F8** to return. Stand still at normal gameplay camera distance (no close-up; the entrance animation itself belongs to Module 2). Optional: `slomo 0.5`.
-3. Film a new slime rising out of the ground 3–5 m away. Point out that the orbs ignore it while it rises (they go to other slimes, or none fire), and it does not move.
-4. The moment it has fully risen it starts chasing and the orbs start hitting it.
-5. Optional: Output Log filtered on `StarterWeapon` shows the first `fired an orb at SlimeEnemy_…` line only after that slime has finished rising.
-
-**Viewer should see:** a rising slime is left alone, then joins the fight as soon as its entrance finishes.
+| File | What to record |
+|---|---|
+| `01-SCRUM-31-Spawner-ScriptDocumentation.mp4` | The AI chat with the **Reproduction prompt** above (zoomed to be readable), then the AI's reply listing what it reused before coding: `ATileMapRenderer`/`IsMapReady`, `AEnemyBase::BeginEmergence`, the run controller. End on `Public/EnemySpawnPlacement.h` showing **FSpawnArena** and **FEnemySpawnPlacement**. (If the original reply is gone, rerun the prompt as a "list what you would reuse, no code" question.) |
+| `02-SCRUM-31-Spawner-ScriptDocumentation.mp4` | Briefly show **TryPlaceAt** in `Private/EnemySpawner.cpp` (footprint on playable cells, ground under it, clearance capsule). In Play, F8, select the spawner and show **Details → Spawning: Min Spawn Distance 900, Max Spawn Distance 1500** and **Placement → Max Placement Attempts 12**; F8 back. Run into a map corner against the boundary wall and wait ~20 s: new slimes rise only on the floor inside the map. |
+| `03-SCRUM-31-Spawner-ScriptDocumentation.mp4` | In Play, F8, select the spawner and set **Difficulty → Max Active Enemies At Start = 3** and **At End = 3**; set weapon damage 0; F8 back. Wait until the HUD enemy count stops at 3, run `GrantMoney.DamageEnemies 1000` so all slimes die, and keep filming ~10 s while new slimes refill the count back to 3. |
+| `04-SCRUM-31-Spawner-ScriptDocumentation.mp4` | Briefly show **CanBeTargeted** / **IsEmerging** in `Public/EnemyBase.h` and the early return in **Tick** in `Private/EnemyBase.cpp`. In Play, F8, set the spawner's **Min Spawn Distance = 300**, **Max Spawn Distance = 500**; F8 back and stand still at normal camera distance (optional `slomo 0.5`). A slime rising 3–5 m away is ignored by the orbs and does not move, then starts chasing and gets hit as soon as it has fully risen. |
 
 ## Verification handoff
 

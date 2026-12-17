@@ -43,45 +43,18 @@ Read CLAUDE.md and inspect the existing checkout before editing. Reuse the run s
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located. File names stay fixed so media you already captured still match. Only record what actually happens.
+Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. File names stay fixed so media you already captured still match. Record what actually happens.
 
-**Setup:** open `PlayGame1`, press **Play**, press the backtick key. Dock the **Output Log** where it's visible, and in its search box type `RunController` (or `BossEncounter`) to show only the run's own messages. Level-ups pause the game and cover the screen, so avoid `GrantMoney.GiveXp` except where a step asks for it.
+**Setup (off camera):**
+- Open `PlayGame1`, press **Play**, open the console (backtick).
+- Dock the **Output Log** where it's visible and type `RunController` (or `BossEncounter`) in its search box.
+- Avoid `GrantMoney.GiveXp` except where a shot asks for it (level-ups pause the game and cover the screen). Don't save the map.
 
-### `01-SCRUM-42-RunIntegration-ScriptDocumentation.mp4` — Video, ~25 s
-
-**Say:** "The timer exposes the event; the encounter owns the boss lifecycle."
-
-**Show:**
-1. In the IDE, `Public/RunController.h`: point at `OnBossPhaseStarted`. Plain English: "The run doesn't know about bosses. It just announces that the boss phase started."
-2. `Private/BossEncounter.cpp`: point at `OnBossPhaseStarted.AddUniqueDynamic(this, &ABossEncounter::HandleBossPhaseStarted)`. "The encounter listens and does the spawning."
-3. Switch to the Editor. Press Play, type `GrantMoney.PlayerHealth 100000`, then `GrantMoney.SkipToBoss`.
-4. In the Output Log, the two lines appear in order: `RunController: Active -> Boss Phase …` then `BossEncounter: boss phase started; spawning the boss …` and `… spawned at … on attempt 1.` The boss appears in the game view.
-
-**Viewer should see:** the run announces, the encounter responds, and one boss appears.
-
-### `02-SCRUM-42-RunIntegration-ScriptDocumentation.mp4` — Video, ~40 s
-
-**Say:** "A terminal result must happen once. One boss death causes one win; one player death causes one loss."
-
-**Show:**
-1. **Win:** Play, `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`. Stand near the boss; the auto-firing weapon kills it.
-2. The Victory screen appears once. In the Output Log there is one `BossEncounter: the boss was defeated; asking the run to win.` and one `RunController: Boss Phase -> Won`.
-3. Optional proof that a late event can't change the result: with Victory showing, type `GrantMoney.DamagePlayer 200000`. Record what happens. The expected result is no Game Over screen and no `-> Lost` line.
-4. Click **Restart**. **Loss:** let the slimes kill you (about 10 s) or type `GrantMoney.DamagePlayer`. One Game Over screen appears, with one `RunController: Active -> Lost` line.
-
-**Viewer should see:** each ending happens exactly once, and a late event doesn't flip it.
-
-### `03-SCRUM-42-RunIntegration-ScriptDocumentation.mp4` — Video, ~60 s (can be cut down)
-
-**Say:** "Restart returns all run-owned systems to a clean baseline, including pickups and modifiers."
-
-**Show:**
-1. Play, `GrantMoney.PlayerHealth 100000`. Build up some state: play 15 s so XP gems are on the ground, `GrantMoney.GiveXp 10` and pick an upgrade, `GrantMoney.GiveFrenzy` (a permanent modifier shows as a gold buff row). The HUD now shows a level, an upgrade and a buff.
-2. Win (`GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, wait) and click **Restart**. Hold on the HUD: level 1, 0 XP, no upgrades or buffs listed, timer 3:00, no gems or boss left over.
-3. Lose (`GrantMoney.DamagePlayer`) and click **Restart**. The HUD is clean again.
-4. Repeat one more win/restart or loss/restart so the viewer sees it hold up twice.
-
-**Viewer should see:** no leftover XP, upgrades, buffs, pickups or bosses after any restart.
+| File | What to record |
+|---|---|
+| `01-SCRUM-42-RunIntegration-ScriptDocumentation.mp4` | Brief code view: `OnBossPhaseStarted` in `Public/RunController.h`, then `OnBossPhaseStarted.AddUniqueDynamic(this, &ABossEncounter::HandleBossPhaseStarted)` in `Private/BossEncounter.cpp`. Then in the Editor: Play, `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`; the Output Log shows `RunController: Active -> Boss Phase …` then `BossEncounter: boss phase started; spawning the boss …` and `… spawned at … on attempt 1.`, and one boss appears. |
+| `02-SCRUM-42-RunIntegration-ScriptDocumentation.mp4` | Win: `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, stand near the boss until it dies; one Victory screen and one `RunController: Boss Phase -> Won` line. Optionally type `GrantMoney.DamagePlayer 200000` on Victory and show no Game Over follows. Click **Restart**, then lose (slimes or `GrantMoney.DamagePlayer`): one Game Over and one `-> Lost` line. |
+| `03-SCRUM-42-RunIntegration-ScriptDocumentation.mp4` | `GrantMoney.PlayerHealth 100000`, play about 15 s so gems are on the ground, `GrantMoney.GiveXp 10` and pick an upgrade, `GrantMoney.GiveFrenzy`. Win (`SkipToBoss`, `BossHealth 200`) and click **Restart**: HUD back to level 1, 0 XP, no upgrades or buffs, 3:00, no gems or boss. Lose (`GrantMoney.DamagePlayer`), **Restart**, clean again; repeat one more cycle. |
 
 ## Verification handoff
 

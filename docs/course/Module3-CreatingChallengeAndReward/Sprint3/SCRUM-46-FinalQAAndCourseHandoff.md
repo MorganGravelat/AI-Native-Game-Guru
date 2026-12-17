@@ -45,56 +45,12 @@ Read CLAUDE.md and inspect the existing checkout before editing. Review the inte
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located. File names stay fixed so media you already captured still match. Only record what actually happens; anything that fails goes on the Pass / Fail / Not run table, not cut from the video.
+Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. File names stay fixed so media you already captured still match; gaps in the numbering are shots that were dropped. Record what actually happens.
 
-### `01-SCRUM-46-FinalQAAndCourseHandoff.mp4` — Video, ~90 s (montage)
-
-**Say:** "The integrated run needs its own evidence: every system from Modules 1 to 3, together, in one ordinary run."
-
-**Show:** one normal run in `PlayGame1` with **no console commands** apart from the clearly labelled time skip. Keep a checklist of steps 2–4 of the Final integration procedure above on screen (as a text overlay or a notepad beside the game) and tick each item as it happens:
-1. Press Play. Slimes spawn around you and chase you, climbing over obstacles in their way.
-2. The weapon fires on its own, slimes take damage and die, and XP gems drop and fly to you.
-3. A level-up appears, you pick an upgrade, and it shows on the HUD.
-4. Walk to a reward totem and stand in it until the bar fills. The buff toast and gold row appear.
-5. Press the pause key, then Resume.
-6. To reach the boss without waiting 3 minutes, type `GrantMoney.SkipToBoss` and say so on screen. One boss arrives, with the message, the health bar and, if one is assigned, the boss music.
-
-**Viewer should see:** the whole slice working together in one run.
-
-### `02-SCRUM-46-FinalQAAndCourseHandoff.mp4` — Video, ~60 s
-
-**Say:** "Both outcomes must restart cleanly, more than once."
-
-**Show:**
-1. **Win:** `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`. The boss dies and Victory appears. Click **Restart**.
-2. Check the HUD after restart: 3:00, level 1, 0 XP, no buffs or upgrades, full health.
-3. **Loss:** let the slimes kill you (about 10 s) or type `GrantMoney.DamagePlayer`. Game Over appears. Click **Restart** and check the HUD again.
-4. Do one more win and one more loss so each has been restarted twice.
-
-**Viewer should see:** four clean restarts in a row.
-
-### `03-SCRUM-46-FinalQAAndCourseHandoff.mp4` — Video, ~60 s, or mark Not run
-
-**Say:** "Packaging is a separate verification step. The game has to run on its own, outside the Editor."
-
-**Show:**
-1. Open the folder with the packaged game and double-click the game's `.exe`. Don't show the packaging log; start from the launch.
-2. The game opens full-screen with no Editor around it.
-3. Play a short loop and say each check out loud as you see it: slimes spawn and chase you, the weapon fires, XP and a level-up work, the HUD is readable, music and sound effects play.
-4. Die (just stand still for about 10 seconds). Game Over appears. Click **Restart**, then click **Quit** on the next Game Over, and the game closes.
-5. If it's a Development build, the backtick console works and `GrantMoney.SkipToBoss` shows the boss fight. In a Shipping build the console and the red dash ground line (a debug draw) are not available. Say which one you're running.
-
-**Viewer should see:** the game running as a standalone program.
-
-**Note:** if no packaged build exists, don't substitute PIE footage. Mark this shot **Not run** in the verification table.
-
-### `04-SCRUM-46-FinalQAAndCourseHandoff.mp4` — Video, ~30 s — **Optional — skip**
-
-**Say:** "The course must be reproducible by another teammate: every feature you saw has a guide and the prompt that built it."
-
-**Show (if recorded):** the Sprint 3 `README.md` recording order, then scroll to one guide's **Reproduction prompt** block and its shot list.
-
-**Why optional:** this is course-handoff paperwork rather than something built in the game. The prompts are already shown in each feature's own video.
+| File | What to record |
+|---|---|
+| `01-SCRUM-46-FinalQAAndCourseHandoff.mp4` | One ordinary run in `PlayGame1` with no console commands except the time skip: slimes spawn and chase, climbing over obstacles; the weapon kills them and XP gems fly to you; a level-up and an upgrade appearing on the HUD; a reward totem bar filling with its toast and gold buff row; pause and Resume. Then `GrantMoney.SkipToBoss`: one boss arrives with the message, health bar and boss music if assigned. |
+| `03-SCRUM-46-FinalQAAndCourseHandoff.mp4` | Double-click the packaged game's `.exe` (start from the launch, no packaging log). It runs full-screen without the Editor: slimes chase, the weapon fires, a level-up works, HUD, music and sounds. Stand still to die, click **Restart**, die again and click **Quit** to close it. In a Development build, optionally `GrantMoney.SkipToBoss` from the console. (Blocked: if no packaged build exists, mark Not run; don't substitute PIE footage.) |
 
 ## Verification handoff
 

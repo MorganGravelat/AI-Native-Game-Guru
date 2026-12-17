@@ -599,127 +599,31 @@ anything — upgrades should do once the boss shows up."
 
 # Media Capture List
 
-Store under `Media/SCRUM-36/` (outside the repository), named exactly as below so already-captured media still match. Only record what actually happens.
+Store under `Media/SCRUM-36/`, named exactly as below so already-captured media still match (numbering has gaps where shots were dropped).
 
-**Recording setup for the PIE clips (08 to 12):**
-- Open **PlayGame1** and press **Play**. Open the console (backtick) and run `GrantMoney.PlayerHealth 100000`, so the slimes can't end the run while you're on the level-up screen.
-- `GrantMoney.GiveXp <n>` is the fastest way to level up. The thresholds are 10, 15, 20, 25, 30… XP (player → **LevelComponent → Leveling → Level Thresholds**).
-- Keep the HUD in frame: **Level N** and the **X / Y XP** bar top-left, and the list of picked upgrades with their stack counts.
-- When the level-up screen is open the game is paused and the mouse is free. Click the buttons directly.
+### Capture — how it was built
 
-### `01-branch.png` — Screenshot (replaced: the prompt)
-**Proves:** The whole feature came from one brief that told the AI what to reuse.
-**Show:**
-1. Open the AI chat where SCRUM-36 was done, or paste the brief from section B5 (and the stage prompts in B7) into a new chat window.
-2. Frame the lines about using the existing `StatsComponent`, preserving excess XP, offering up to three upgrades, pausing while choosing, and applying upgrades through the existing stats interface.
-3. If you have it, include the start of the AI's reply listing the files it inspected (`StatsComponent`, `StarterWeaponComponent`, `MagicOrbProjectile`, `AttackHitComponent`, pause and Game Over code).
+| File | What to record |
+|---|---|
+| `01-branch.png` | The AI chat with the SCRUM-36 brief (section B5) on screen: reuse `StatsComponent`, keep excess XP, offer up to three upgrades, pause while choosing, apply through the stats interface. Include the start of the AI's reply listing the files it inspected. |
+| `02-level-component.png` | `LevelComponent.cpp`, `HandleStatChanged`: the early return for non-`Experience` stats and the `while` loop that subtracts a threshold, adds a level and broadcasts `OnLevelUp`. |
+| `03-upgrade-queue.png` | `UpgradeComponent.cpp`: `NotifyLevelGained` adding to `PendingChoices`, then `PresentNextChoice` firing `OnChoiceReady` again or `OnChoicesResolved` when the queue is empty. |
+| `04-explosion.png` | `MagicOrbProjectile.cpp`, `TriggerExplosion` (the `bHasExploded` guard and the `TryAreaHit` loop), split with `AttackHitComponent.cpp`, `TryAreaHit` checking the already-hit set. |
+| `05-multi-projectile.png` | `StarterWeaponComponent.cpp`: the single `SelectTarget()` call in `TryFire`, then `FireStaggeredVolley` using `ProjectileStaggerSeconds` (0.08 s). |
+| `07-create-wbp-levelup.mp4` | Open `Content/UI/WBP_LevelUp`, show **Class Settings → Parent Class = LevelUpWidget**, then click `Option1Text`/`Option1Button` through `Option3Text`/`Option3Button` in the Hierarchy. Close without changes (or build a throwaway `WBP_LevelUp_Demo` with the same six names and don't save it). |
 
-**Viewer should see:** A prompt that points the AI at existing systems instead of asking for new ones.
-**Note:** This replaces the old git-branch screenshot. The file name is kept.
+### Setup for the gameplay clips
 
-### `02-level-component.png` — Screenshot
-**Proves:** Levels come from the Experience stat that already existed. Excess XP carries over, and one gain can cross several levels.
-**Show:**
-1. In the IDE open `Private/LevelComponent.cpp`, function `HandleStatChanged`.
-2. Highlight the early return for any stat that isn't `Experience`, then the `while` loop that subtracts one threshold, adds a level and broadcasts `OnLevelUp` each time round.
-3. Optional split: `Public/LevelComponent.h`, showing the `LevelThresholds` default `{10, 15, 20, …}`.
+- Open **PlayGame1**, press Play and run `GrantMoney.PlayerHealth 100000`.
+- Level up with `GrantMoney.GiveXp <n>` (thresholds 10, 15, 20, 25, 30…).
+- Keep the HUD's level, XP bar and upgrade list in frame. The level-up screen pauses the game and frees the mouse.
 
-**Viewer should see:** Caption idea: "subtract, don't reset: leftover XP counts toward the next level".
+### Capture — gameplay
 
-### `03-upgrade-queue.png` — Screenshot
-**Proves:** Several level-ups queue safely, and play resumes only after the last choice.
-**Show:**
-1. Open `Private/UpgradeComponent.cpp`. Show `NotifyLevelGained` (adds to `PendingChoices`, only presents if no choice is open).
-2. Scroll to `PresentNextChoice` and highlight the two outcomes: another pending choice fires `OnChoiceReady` again, and an empty queue fires `OnChoicesResolved` (which unpauses).
-
-**Viewer should see:** A short counter-plus-queue, no special cases.
-
-### `04-explosion.png` — Screenshot
-**Proves:** The explosion hits everyone nearby once, never double-hitting someone the orb already struck.
-**Show:**
-1. Open `Private/MagicOrbProjectile.cpp`, function `TriggerExplosion` (the guide's older text calls it `Explode`). Highlight the `bHasExploded` guard and the loop calling `TryAreaHit`.
-2. Split right: `Private/AttackHitComponent.cpp`, function `TryAreaHit`. Highlight that it checks the "already hit" set but skips the penetration-exhausted check.
-
-**Viewer should see:** One burst per orb, and the hit-once list shared with direct hits.
-**Note:** The explosion is built and tested but isn't in the offered upgrade pool right now (see the Addendum). The narration should say so.
-
-### `05-multi-projectile.png` — Screenshot
-**Proves:** Projectile Count fires extra orbs without touching the original single-target rule.
-**Show:**
-1. Open `Private/StarterWeaponComponent.cpp`, function `TryFire`. Highlight the single `SelectTarget()` call.
-2. Scroll to `FireStaggeredVolley` and highlight `ProjectileStaggerSeconds` (0.08 s between orbs).
-3. Explain in one line: "All the orbs in a volley go at the same nearest enemy, one after another, and if it dies the rest are skipped."
-
-**Viewer should see:** One target per volley, with a short stagger.
-**Note:** This is the current behaviour from Addendum 2. The original version split orbs across different enemies, and the Part D narration still describes that. Update the line you say to match this shot.
-
-### `06-tests-pass.png` — Screenshot
-**Proves:** The leveling and upgrade rules the AI wrote tests for are green.
-**Show:**
-1. In the Editor, open **Tools → Session Frontend → Automation**.
-2. Filter `GrantMoney.Progression`, tick it, click **Start Tests**.
-3. Expand `LevelComponent` and `UpgradeComponent` so names like `ExcessXpPreserved`, `MultipleThresholdsInOneGain` and `QueuedChoicesResumeAfterTheLast` are readable with green ticks.
-
-**Viewer should see:** The rules from shots 02 and 03, each with a passing test. Record the real count shown.
-
-### `07-create-wbp-levelup.mp4` — Video, ~45 s
-**Proves:** The level-up screen is a simple widget whose six named parts the C++ code fills in.
-**`WBP_LevelUp` already exists, so choose one of these and say which in the voice-over:**
-- **Option A (walk through the existing asset, recommended):**
-  1. In the Content Browser open `Content/UI/WBP_LevelUp`.
-  2. Click **Graph → Class Settings** (or **File → Class Settings**) and show **Parent Class = LevelUpWidget**.
-  3. Back in **Designer**, click each item in the **Hierarchy**: `Option1Text`, `Option1Button`, `Option2Text`, `Option2Button`, `Option3Text`, `Option3Button`. Point out that the names must match exactly.
-  4. Close it without changes.
-- **Option B (build a throwaway copy):**
-  1. In `Content/UI` right-click → **User Interface → Widget Blueprint**, pick **LevelUpWidget** as the parent, and name it `WBP_LevelUp_Demo`.
-  2. Add a Canvas Panel, then three Text and three Button widgets, named as in Option A.
-  3. Click **Compile**. Don't save. Delete the asset afterwards (right-click → **Delete**), or close the Editor and choose **Don't Save**.
-- Either way, finish on `Private/MapCameraPlayerController.cpp`, where the constructor finds `/Game/UI/WBP_LevelUp` automatically, so nothing needs assigning.
-
-**Viewer should see:** The six named widgets and the parent class. No Blueprint logic is needed.
-
-### `08-level-up-pauses.mp4` — Video, ~15 s
-**Proves:** Leveling up freezes everything and shows the choice.
-**Show:**
-1. Do the recording setup. Let a few slimes come close so movement is visible.
-2. Run `GrantMoney.GiveXp 10`.
-3. Hold for 4 to 5 seconds on the frozen scene.
-
-**Viewer should see:** The HUD goes to Level 2, the level-up screen appears with up to three upgrades, the slimes, orbs and survival timer all stop, and the music dips. The level-up sound plays.
-
-### `09-pick-upgrade.mp4` — Video, ~25 s
-**Proves:** A pick applies at once and visibly changes the weapon.
-**Show:**
-1. From the open level-up screen, pick **Projectile Count** if it's offered. If not, pick anything and run `GrantMoney.GiveXp 15` until it is.
-2. Play on and let a slime come within about 8 m so the weapon fires.
-3. Optional: `slomo 0.3` to make the volley clearer, then `slomo 1`.
-
-**Viewer should see:** The game resumes, the HUD lists "Projectile Count", and each shot is now two orbs fired at the same slime one right after the other.
-**Tip:** To show the explosion, which isn't in the pool, press **F8**, select the player → **StarterWeapon → Weapon → Explosion Radius = 200**, press **F8** again, and watch a hit burst red and fade. Say it's a manual test of a built-but-unoffered upgrade.
-
-### `10-stack-limit.mp4` — Video, ~40 s (cut between picks)
-**Proves:** An upgrade stops being offered once it's at its maximum.
-**Show:**
-1. Pick **Penetration** (max 3) every time it's offered. Use `GrantMoney.GiveXp 30` (or more) to level up repeatedly.
-2. Cut between picks. Keep the HUD's upgrade list in frame.
-3. After the third Penetration, level up two or three more times.
-
-**Viewer should see:** The HUD shows "Penetration x3 (max)", and Penetration never appears on later level-up screens.
-
-### `11-queued-choices.mp4` — Video, ~20 s
-**Proves:** One big XP gain can earn two level-ups, and they're offered one after another.
-**Show:**
-1. In a fresh PIE run at Level 1, run `GrantMoney.GiveXp 30` (10 + 15 = 25 crosses two levels, leaving 5 over).
-2. Pick an upgrade on the first screen.
-3. A second screen appears straight away. Pick again.
-
-**Viewer should see:** The HUD jumps to Level 3 with "5 / 20 XP" (excess kept). Two choice screens, back to back. The game resumes only after the second.
-
-### `12-restart-clears-progression.mp4` — Video, ~20 s
-**Proves:** Restart clears level, XP and upgrades.
-**Show:**
-1. Level up once or twice and take some upgrades so the HUD shows them.
-2. Run `GrantMoney.DamagePlayer` (default 1000 damage) to end the run. If you used `GrantMoney.PlayerHealth 100000`, run `GrantMoney.DamagePlayer 200000` instead.
-3. On the Game Over screen click **Restart**.
-
-**Viewer should see:** The new run starts at Level 1, "0 / 10 XP", with an empty upgrade list.
+| File | What to record |
+|---|---|
+| `08-level-up-pauses.mp4` | With slimes moving nearby, run `GrantMoney.GiveXp 10` and hold 4–5 s: HUD goes to Level 2, the level-up screen shows up to three upgrades, and slimes, orbs and the timer freeze. |
+| `09-pick-upgrade.mp4` | Pick **Projectile Count** (GiveXp again until offered), play on until a slime is within ~8 m: each shot is two orbs at the same slime, one right after the other. Optional `slomo 0.3`. For the explosion (built but not in the pool): F8 → player → **StarterWeapon → Weapon → Explosion Radius = 200**, F8, and watch a hit burst red. |
+| `10-stack-limit.mp4` | Pick **Penetration** every time it is offered (`GrantMoney.GiveXp 30` repeatedly, cut between picks) until the HUD shows "Penetration x3 (max)", then level up 2–3 more times: it is never offered again. |
+| `11-queued-choices.mp4` | In a fresh run at Level 1, run `GrantMoney.GiveXp 30`: HUD jumps to Level 3 with "5 / 20 XP", and two choice screens appear back to back; the game resumes after the second pick. |
+| `12-restart-clears-progression.mp4` | Take a couple of upgrades, run `GrantMoney.DamagePlayer 200000`, click **Restart** on Game Over: the new run shows Level 1, "0 / 10 XP" and an empty upgrade list. |

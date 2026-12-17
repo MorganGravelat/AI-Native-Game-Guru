@@ -104,54 +104,20 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect existin
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located. Keep the file names below unchanged.
+Raw media stays outside Git. Keep the file names below unchanged.
 
-**Recording setup:** record system audio with the screen. Turn the Editor's volume up and other apps off. For every PIE clip, run `GrantMoney.PlayerHealth 100000` first so the run doesn't end mid-shot.
+### Setup
 
-### `01-SCRUM-40-Audio-ScriptDocumentation.mp4` — Video, ~60 s
-**Say:** "Every event has a sound slot, and the AI's job was to reuse those slots, not invent new ones."
-**Show:**
-1. **Making a sound (about 10 s):** a short screenshot or clip of ElevenLabs **Sound Effects** with one prompt from the table above, for example the XP "one tiny glass plink", and the generated takes. Don't show the whole session.
-2. **Importing (about 10 s):** in the Content Browser open `Content/Sound`. Show the folders `Enemy`, `Environment`, `Music`, `Pickups`, `Player`, `UI` and `Weapon`. Drag the exported WAV into the right folder (or show the existing `Pickups/XP_Pickup` asset) and double-click it to play.
-3. **Where it's used, in code (about 15 s):** in the IDE open `Private/XpOrbPickup.cpp` and highlight the constructor line `CollectSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Pickups/XP_Pickup..."))`. Explain: "Each class points its slot at the file by path, so nothing needs assigning by hand." Briefly show the same pattern in `SlimeEnemy.cpp` (`HitSound`, `DeathSound`) and `StarterWeaponComponent.cpp` (`FireSound`).
-4. **Where it's used, in the Editor (about 15 s):** open `Content/Characters/Slime/BP_SlimeEnemy` → **Class Defaults**, search Details for `Sound`, and show **Enemy|Audio → Hit Sound = SlimeHit** and **Death Sound = SlimeDeath**. Then open `BP_GrantMoneyGameMode` → **Class Defaults** → **Audio**, and show **Main Music**, **Victory Sound** and **Game Over Sound**.
-5. Optional (about 5 s): **Tools → Session Frontend → Automation**, filter `GrantMoney.Audio`, run, and show the green ticks. One of these tests checks that every default sound path points at a real file.
+- Record system audio with the screen; Editor volume up, other apps muted.
+- In every PIE clip, open **PlayGame1** and run `GrantMoney.PlayerHealth 100000` first.
+- Don't save any asset you tick or change just for a shot.
 
-**Viewer should see:** Generated sound, then the imported file, then the slot it fills, all in one short flow.
-
-### `02-SCRUM-40-Audio-ScriptDocumentation.mp4` — Video, ~40 s
-**Say:** "Frequent effects have to work together."
-**Show:**
-1. Press **Play** and let the run go for about 30 s so several slimes are around. Leave the weapon on its normal damage.
-2. Record about 20 s of normal combat without talking: orb fire (FireBolt), slime hits and deaths, and XP pickups as you collect orbs.
-3. Optional: `GrantMoney.GiveXp 25` and pick **Projectile Count** to hear rapid volleys.
-4. Optional boss part: run `GrantMoney.SkipToBoss` and let the orbs hit the boss for 10 s.
-
-**Viewer should see and hear:** Fire, hit, death and pickup sounds that stay readable in a crowd, with the common XP plink quieter than the rarer rewards.
-**Note:** The boss-hurt cooldown in the ElevenLabs section was a **proposal**. It isn't in today's code. Don't present it as working. If the boss hits sound too busy, say so honestly as an open item.
-
-### `03-SCRUM-40-Audio-ScriptDocumentation.mp4` — Video, ~70 s (cut between parts)
-**Say:** "One shared music owner handles ducking and transitions."
-**Show:**
-1. **Pause duck (about 10 s):** in PIE press **Escape**. The pause menu opens and the music drops to about 60% but keeps playing. Click **Resume**, and the music comes back up.
-2. **Level-up duck (about 10 s):** run `GrantMoney.GiveXp 10`. The level-up screen opens and the music ducks the same way. Pick an upgrade, and it returns.
-3. **Totem charge (about 20 s):** walk into a totem's ground disc. The charge sound plays along with the bar, and the music ducks. Step out at half full: the sound stops and the bar drains silently. Step back in and the sound picks up from where the bar is, then the finish chime plays when it's full.
-4. **Boss transition (about 20 s):** run `GrantMoney.SkipToBoss`. The level music fades out, the boss arrival sting plays, and the boss theme fades in after it. Stop there, as the boss fight is Sprint 3.
-5. Optional code shot (about 10 s): `Private/GrantMoneyAudioSubsystem.cpp`, `AcquireMusicDuck` / `ReleaseMusicDuck`. "Anything can hold a duck. The music only comes back when all of them let go."
-
-**Viewer should see and hear:** Music that dips under menus and the totem, but never stops, and a clean hand-off to the boss theme.
-**Tip:** If Escape ends PIE on your setup, use only the level-up part for the duck. If the totem is silent, the sounds aren't set in C++: check `Content/Blueprints/BP_RewardTotem` → **Class Defaults** → **Totem|Feedback → Charge Sound / Activation Sound** (the files are `Sound/Environment/TotemCharge` and `TotemFinish`), and show that panel in the clip.
-
-### `04-SCRUM-40-Audio-ScriptDocumentation.mp4` — Video, ~50 s
-**Say:** "A looping asset still needs a seam check by ear."
-**Show:**
-1. **Making the track (about 10 s):** a short screenshot of Suno in **Custom** mode with **Instrumental** on and the "Regular gameplay" style prompt from above pasted in, plus the list of generated versions.
-2. **The loop setting (about 10 s):** open `Content/Sound/Music/Main_Theme` (double-click to open the Sound Wave). In Details search `Looping` and show the tick box. Record whether it's ticked.
-3. **The seam (about 25 s):** with **Looping** ticked, scrub or wait until about 10 s before the end of the track in the Sound Wave preview, and let it play through the end and back into the start at least once. Listen for a click, gap or beat jump.
-4. Optional code note (about 5 s): `GrantMoneyAudioSubsystem.cpp` restarts the track itself if the asset's **Looping** flag isn't set. Ticking **Looping** is still the gapless option.
-
-**Viewer should see and hear:** The loop setting on the asset and a seam played at least twice. Say whether the seam was clean, and if it wasn't, that it should be fixed in an audio editor before import.
-**Tip:** If you tick **Looping** just for this shot, decide whether to keep it, and don't save the asset by accident.
+| File | What to record |
+|---|---|
+| `01-SCRUM-40-Audio-ScriptDocumentation.mp4` | ElevenLabs **Sound Effects** with one prompt from the table above (e.g. the XP "one tiny glass plink") and its generated takes; then `Content/Sound` and its folders, double-clicking `Pickups/XP_Pickup` to play it; `XpOrbPickup.cpp` showing the `CollectSound = GrantMoneyAudio::DefaultSound(...)` line; and `BP_SlimeEnemy` → **Enemy\|Audio** (Hit Sound, Death Sound) and `BP_GrantMoneyGameMode` → **Audio** (Main Music, Victory Sound, Game Over Sound). |
+| `02-SCRUM-40-Audio-ScriptDocumentation.mp4` | About 20 s of normal combat with the weapon on normal damage: orb fire, slime hits and deaths, XP pickups. Optionally `GrantMoney.GiveXp 25` and pick **Projectile Count** for rapid volleys, and `GrantMoney.SkipToBoss` for 10 s of hits on the boss. |
+| `03-SCRUM-40-Audio-ScriptDocumentation.mp4` | Cut between: Escape (music dips but keeps playing) and Resume; `GrantMoney.GiveXp 10` (same duck on the level-up screen); a totem charge where the sound follows the bar, stops when you step out at half and resumes, then the finish chime; and `GrantMoney.SkipToBoss` with the music fading, the arrival sting and the boss theme fading in. If the totem is silent, show `BP_RewardTotem` → **Totem\|Feedback → Charge Sound / Activation Sound**. |
+| `04-SCRUM-40-Audio-ScriptDocumentation.mp4` | Suno in **Custom** mode with **Instrumental** on, the "Regular gameplay" style prompt pasted and the generated versions; then `Content/Sound/Music/Main_Theme` with the **Looping** tick box in Details, played from ~10 s before the end through the seam back into the start at least once. |
 
 ## Verification handoff
 

@@ -39,29 +39,12 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect the imp
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located. Keep the file names below unchanged.
+Raw media stays outside Git. Keep the file names below unchanged.
 
-### `01-SCRUM-39-RewardPresentation-Addendum.mp4` — Video, ~40 s
-**Say:** "How long a visual lasts should match how long the reward lasts."
-**Show:**
-1. Start on the problem, in one sentence over gameplay or the AI chat: totem buffs became permanent, and the aura lasts as long as its effect, so the player glowed for the whole run. Show the **Reproduction prompt** above and highlight "correcting unwanted persistent glow".
-2. In the IDE open `Private/RewardTotemSpawner.cpp`. In the helper that builds each pool buff, highlight `Buff->bPermanent = true;` next to `Buff->bShowAura = false`. Then scroll to the four `AddBuff(...)` lines: Swiftness, Might, Frenzy and Piercing.
-3. Open `Private/RewardTotem.cpp` and highlight `SpeedBoost->bShowAura = false;` on the totem's own default reward.
-4. In the Editor, press **Play**, then **F8**. In the Outliner search `RewardTotemSpawner`, select it, and in Details expand **Totems|Reward → Random Effect Pool → [0]**. Show **Effect → Permanent** ticked and **Effect|Visual → Show Aura** unticked.
-
-**Viewer should see:** A one-setting fix, applied to every permanent reward. The aura feature itself is untouched.
-
-### `02-SCRUM-39-RewardPresentation-Addendum.mp4` — Video, ~45 s
-**Say:** "Turning off the aura must keep the stat reward."
-**Show:**
-1. In PIE, run `GrantMoney.PlayerHealth 100000`. Walk to the nearest totem (a glowing pillar with a disc on the ground) and stand inside the disc until the red bar fills (about 3 s).
-2. Hold on the player for 3 seconds: there is **no** glowing ring or light at their feet.
-3. Point at the HUD: a toast names the buff, and a **gold** row appears in the BUFFS panel with no countdown.
-4. Proof the stat changed: press **F8**, select the player → **Stats**, and show the new entry in **Modifiers**. If the totem was Swiftness, the **CharacterMovement → Max Walk Speed** is about 10% higher. Press **F8** to return.
-5. For contrast, run `GrantMoney.GiveBuff 8`. A timed speed buff appears with a green countdown row **and** a glowing ring at the player's feet. Wait 8 seconds.
-
-**Viewer should see:** The permanent buff works with no glow. The timed buff glows, and its ring and row disappear together after 8 s, while the gold permanent row stays.
-**Note:** The final no-glow check was still pending in the source. Record what actually happens and say whether it passed.
+| File | What to record |
+|---|---|
+| `01-SCRUM-39-RewardPresentation-Addendum.mp4` | The AI chat with the Reproduction prompt, then `RewardTotemSpawner.cpp` showing `Buff->bPermanent = true;` beside `Buff->bShowAura = false` and the four `AddBuff(...)` lines, and `RewardTotem.cpp` showing `SpeedBoost->bShowAura = false;`. End in Play → F8 → `RewardTotemSpawner` → **Totems\|Reward → Random Effect Pool → [0]**: **Permanent** ticked, **Show Aura** unticked. |
+| `02-SCRUM-39-RewardPresentation-Addendum.mp4` | In Play (`GrantMoney.PlayerHealth 100000`), stand in a totem's disc until the bar fills: no ring at the player's feet, a toast and a gold BUFFS row with no countdown. F8 → player → **Stats → Modifiers** shows the new entry. Then run `GrantMoney.GiveBuff 8` for contrast: a green countdown row and a glowing ring that both vanish after 8 s while the gold row stays. |
 
 ## Verification handoff
 
