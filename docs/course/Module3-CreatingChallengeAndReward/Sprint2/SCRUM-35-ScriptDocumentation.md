@@ -836,21 +836,15 @@ Store files under `Media/SCRUM-35/`, named exactly as below so already-captured 
 
 | File | What to record |
 |---|---|
-| `13-one-orb-per-slime.mp4` | With 4+ slimes in view, run `GrantMoney.DamageEnemies 100` and hold the camera still for 3 s: one small green glowing orb appears at each death spot. |
-| `14-orb-glow-closeup.png` | Right after clip 13, press F8 and fly the camera close to one orb so it fills about a third of the frame. |
-| `15-orb-waits-outside-radius.mp4` | Kill slimes while they are still far away, stand still ~5 s with an orb in frame (it doesn't move), then walk slowly toward it until it launches at the player. |
-| `16-orb-collected-xp-log.mp4` | Walk toward one orb until it flies in and disappears; hold on the Output Log line `XpOrbPickup: … gained 5.0 XP (total 5.0).` and the HUD XP readout. |
+| `1314-one-orb-per-slime.mp4` | With 4+ slimes in view, run `GrantMoney.DamageEnemies 100` and hold the camera still for 3 s: one small green glowing orb appears at each death spot. Then press F8 and fly the camera close to one orb until it fills about a third of the frame, holding a moment on its glow. |
+| `15-orb-waits-outside-radius.mp4` | Kill slimes while they are still far away, stand still ~5 s with an orb in frame (it doesn't move), then walk slowly toward it until it launches at the player, flies in and disappears. Hold on the Output Log line `XpOrbPickup: … gained 5.0 XP (total 5.0).` and the HUD XP readout. |
 | `17-several-orbs-add-up.mp4` | Kill 4 slimes with `GrantMoney.DamageEnemies 100` and walk through the orbs one after another, with the Output Log showing totals 5, 10, 15, 20. |
-| `18-orb-keeps-pursuing.mp4` | Walk toward an orb until it starts flying, then turn and run straight away for 3–4 s; keep it in frame until it catches up and is collected. |
-| `19-sprint-catch-up.mp4` | Run `GrantMoney.GiveBuff 20` (+50% move speed), attract an orb and run in a straight line; it lags, speeds up and catches the player. Optional `slomo 0.3` (then `slomo 1`). |
-| `20-orb-follows-turns.mp4` | Attract an orb from a few metres away and change direction sharply 3–4 times; the orb curves after the player each time. |
-| `21-live-radius-edit.mp4` | Stand 4–5 m from a still orb, press F8, set the player's **Pickups → Pickup Radius** from 300 to 600, press F8 again without moving: the orb starts flying in. |
+| `18-orb-keeps-pursuing.mp4` | Walk toward an orb until it starts flying, then turn and run straight away for 3–4 s; keep it in frame until it catches up and is collected. Next, run `GrantMoney.GiveBuff 20` (+50% move speed), attract another orb and run in a straight line: it lags, speeds up and catches the player (optional `slomo 0.3`, then `slomo 1`). Finally attract a third orb from a few metres away and change direction sharply 3–4 times: it curves after the player each time. |
 
 ### Capture — adding a rare drop
 
 | File | What to record |
 |---|---|
 | `22-bonus-drop-entry.png` | `BP_SlimeEnemy` → **Class Defaults → Enemy\|Drops → Bonus Pickup Drops** expanded, first entry open so **Pickup Class** and **Drop Chance** are visible. |
-| `23-power-up-and-xp-together.mp4` | Drag `BP_SlimeEnemy` into the PlayGame1 viewport near the Player Start, set every **Bonus Pickup Drops → Drop Chance** to 1.0 on it, Play (setup above), run `GrantMoney.DamageEnemies 100` and walk over the XP orb and four stat boosts that drop together, with the Output Log filter cleared. Don't save the map. (Blocked: the B6A power-up was never built; this uses the SCRUM-53 stat boosts as the substitute.) |
 | `25a-ai-session-transcript.png` | The AI chat at the first build error (parameter named like a member, 8.1) and the AI's one-line fix. |
 | `25b-ai-session-transcript.png` | The AI chat at the 8.2 "the test's estimate was wrong, not the code" exchange. |
