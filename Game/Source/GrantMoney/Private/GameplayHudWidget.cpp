@@ -19,6 +19,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "DashComponent.h"
 #include "EnemyBase.h"
 #include "EnemySpawner.h"
 #include "EngineUtils.h"
@@ -42,6 +43,7 @@ namespace
 	const FLinearColor Gold(1.0f, 0.82f, 0.25f, 1.0f);
 	const FLinearColor HealthRed(0.80f, 0.14f, 0.14f, 1.0f);
 	const FLinearColor XpBlue(0.20f, 0.60f, 1.0f, 1.0f);
+	const FLinearColor DashCyan(0.25f, 0.90f, 0.85f, 1.0f);
 	const FLinearColor BuffGreen(0.55f, 1.0f, 0.60f, 1.0f);
 	const FLinearColor BossPurple(0.80f, 0.30f, 1.0f, 1.0f);
 	const FLinearColor ToastGold(1.0f, 0.86f, 0.35f, 1.0f);
@@ -170,6 +172,7 @@ void UGameplayHudWidget::EnsureLayout()
 	AddTo(PlayerBox, LevelText, HAlign_Left, 0.0f);
 	AddTo(PlayerBox, MakeBar(340.0f, 30.0f, HealthRed, HealthBar, HealthLabel, 18), HAlign_Left, 6.0f);
 	AddTo(PlayerBox, MakeBar(340.0f, 22.0f, XpBlue, XpBar, XpLabel, 14), HAlign_Left, 6.0f);
+	AddTo(PlayerBox, MakeBar(200.0f, 18.0f, DashCyan, DashBar, DashLabel, 11), HAlign_Left, 6.0f);
 	AddTo(LeftColumn, MakePanel(PlayerBox), HAlign_Left, 0.0f);
 
 	UVerticalBox* BuffInner = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -310,6 +313,7 @@ void UGameplayHudWidget::BindPlayer(AGrantMoneyPlayerCharacter* InPlayer)
 
 	RefreshHealth();
 	RefreshXp();
+	RefreshDash();
 	RefreshScore();
 	RefreshBuffs();
 	RefreshUpgrades();
@@ -441,6 +445,7 @@ void UGameplayHudWidget::RefreshAll()
 {
 	RefreshHealth();
 	RefreshXp();
+	RefreshDash();
 	RefreshScore();
 	RefreshClock();
 	RefreshPhase();
@@ -472,6 +477,18 @@ void UGameplayHudWidget::RefreshXp()
 	if (XpBar)
 	{
 		XpBar->SetPercent(Level ? Level->GetProgressFraction() : 0.0f);
+	}
+}
+
+void UGameplayHudWidget::RefreshDash()
+{
+	const AGrantMoneyPlayerCharacter* Bound = Player.Get();
+	const UDashComponent* Dash = Bound ? Bound->GetDash() : nullptr;
+
+	SetTextIfChanged(DashLabel, Dash ? FRunHudFormat::FormatDash(Dash->GetCharges(), Dash->GetMaxCharges(), Dash->GetCooldownRemaining()) : FString(TEXT("DASH  --")));
+	if (DashBar)
+	{
+		DashBar->SetPercent(Dash ? Dash->GetReadyFraction() : 0.0f);
 	}
 }
 
@@ -666,6 +683,7 @@ void UGameplayHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 		RefreshBuffs();
 	}
 
+	RefreshDash();
 	RefreshToast(InDeltaTime);
 	RefreshBoss();
 	RefreshEnemyCount();
@@ -691,6 +709,8 @@ FString UGameplayHudWidget::GetPhaseText() const { return TextOf(PhaseText); }
 FString UGameplayHudWidget::GetScoreText() const { return TextOf(ScoreText); }
 float UGameplayHudWidget::GetHealthPercent() const { return HealthBar ? HealthBar->GetPercent() : 0.0f; }
 float UGameplayHudWidget::GetXpPercent() const { return XpBar ? XpBar->GetPercent() : 0.0f; }
+FString UGameplayHudWidget::GetDashText() const { return TextOf(DashLabel); }
+float UGameplayHudWidget::GetDashPercent() const { return DashBar ? DashBar->GetPercent() : 0.0f; }
 FString UGameplayHudWidget::GetBuffRowText(int32 Index) const { return BuffRows.IsValidIndex(Index) ? TextOf(BuffRows[Index]) : FString(); }
 FString UGameplayHudWidget::GetUpgradeRowText(int32 Index) const { return UpgradeRows.IsValidIndex(Index) ? TextOf(UpgradeRows[Index]) : FString(); }
 FString UGameplayHudWidget::GetToastText() const { return TextOf(ToastText); }

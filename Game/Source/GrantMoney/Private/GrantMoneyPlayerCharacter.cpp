@@ -8,7 +8,10 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DashComponent.h"
+#include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
@@ -19,12 +22,14 @@
 #include "HealthComponent.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
+#include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
 #include "LevelComponent.h"
 #include "MapCameraPlayerController.h"
 #include "Math/RotationMatrix.h"
 #include "PickupComponent.h"
 #include "RunController.h"
+#include "RunUiPolicy.h"
 #include "StarterWeaponComponent.h"
 #include "StatsComponent.h"
 #include "UpgradeComponent.h"
@@ -75,13 +80,45 @@ namespace
 				ApplyPlayerDamage();
 			}
 		}));
+
+	// Dev-only jump tuning from the PIE console: "GrantMoney.JumpHeight 220 2.0" = a 220 cm jump at gravity
+	// scale 2.0. With no arguments it just logs the current numbers.
+	FAutoConsoleCommandWithWorldAndArgs GJumpHeightCommand(
+		TEXT("GrantMoney.JumpHeight"),
+		TEXT("Dev only. Sets the player's jump height (cm) and optionally the gravity scale. Usage: GrantMoney.JumpHeight <Cm> [GravityScale]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
+		{
+			AGrantMoneyPlayerCharacter* Player = World ? Cast<AGrantMoneyPlayerCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)) : nullptr;
+			if (!Player)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.JumpHeight: no player character."));
+				return;
+			}
+
+			if (Args.Num() > 0)
+			{
+				Player->JumpHeight = FMath::Max(0.0f, FCString::Atof(*Args[0]));
+			}
+
+			if (Args.Num() > 1)
+			{
+				Player->JumpGravityScale = FMath::Max(0.1f, FCString::Atof(*Args[1]));
+			}
+
+			Player->ApplyJumpSettings();
+			UE_LOG(LogTemp, Log, TEXT("GrantMoney.JumpHeight: %.0f cm at gravity scale %.2f (launch %.0f cm/s, %.2f s in the air, %.0f cm forward at top speed)."),
+				Player->JumpHeight, Player->JumpGravityScale, Player->GetCharacterMovement()->JumpZVelocity, Player->GetJumpAirTime(), Player->GetJumpDistance());
+		}));
 #endif
 }
 
 AGrantMoneyPlayerCharacter::AGrantMoneyPlayerCharacter()
 {
-	// Ticks only to choose between the idle and jog animations.
+	// Ticks for coyote time / jump buffering and to choose the built-in locomotion animation.
 	PrimaryActorTick.bCanEverTick = true;
+
+	JumpKeys = { EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom };
+	DashKeys = { EKeys::LeftShift, EKeys::Gamepad_FaceButton_Right };
 
 	HurtSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/PlayerHit.PlayerHit"));
 	LevelUpSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/LevelUp.LevelUp"));
@@ -117,6 +154,9 @@ AGrantMoneyPlayerCharacter::AGrantMoneyPlayerCharacter()
 	// Turns Experience into a level, and that level into upgrade choices (SCRUM-36).
 	LevelComponent = CreateDefaultSubobject<ULevelComponent>(TEXT("LevelComponent"));
 	UpgradeComponent = CreateDefaultSubobject<UUpgradeComponent>(TEXT("UpgradeComponent"));
+
+	// Dash (SCRUM-X1). Its cooldown picks up DashCooldown stat modifiers from Stats.
+	Dash = CreateDefaultSubobject<UDashComponent>(TEXT("Dash"));
 
 	static ConstructorHelpers::FObjectFinder<UInputAction> MoveActionFinder(TEXT("/Game/Input/IA_CameraMove.IA_CameraMove"));
 
@@ -191,15 +231,231 @@ void AGrantMoneyPlayerCharacter::BeginPlay()
 	// constructor read from the movement component.
 	GetCharacterMovement()->MaxWalkSpeed = Stats->GetStat(EGrantMoneyStat::MoveSpeed);
 
+	ApplyJumpSettings();
 	ApplyVisualData();
 
 	if (bUseBuiltInLocomotion)
 	{
 		PlayLocomotionAnimation(IdleAnimation);
 	}
+}
 
-	// Only the built-in idle/jog logic needs the tick.
-	SetActorTickEnabled(bUseBuiltInLocomotion);
+void AGrantMoneyPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	RemoveAbilityMappingContext();
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Jump and dash (SCRUM-X1)
+// ---------------------------------------------------------------------------------------------------------------
+
+bool AGrantMoneyPlayerCharacter::IsMovementAbilityBlocked() const
+{
+	const UWorld* World = GetWorld();
+	if (!World || World->IsPaused() || (Health && Health->IsDead()))
+	{
+		return true;
+	}
+
+	const ARunController* Run = ARunController::Find(World);
+	return Run && FRunUiPolicy::IsTerminal(Run->GetState());
+}
+
+float AGrantMoneyPlayerCharacter::GetJumpGravity() const
+{
+	return FMath::Abs(GetCharacterMovement()->GetGravityZ());
+}
+
+float AGrantMoneyPlayerCharacter::GetJumpAirTime() const
+{
+	return FJumpMath::AirTime(GetCharacterMovement()->JumpZVelocity, GetJumpGravity());
+}
+
+float AGrantMoneyPlayerCharacter::GetJumpDistance() const
+{
+	return FJumpMath::HorizontalDistance(GetCharacterMovement()->MaxWalkSpeed, GetCharacterMovement()->JumpZVelocity, GetJumpGravity());
+}
+
+void AGrantMoneyPlayerCharacter::ApplyJumpSettings()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->GravityScale = JumpGravityScale;
+	Movement->AirControl = JumpAirControl;
+
+	// After GravityScale: GetJumpGravity reads it.
+	Movement->JumpZVelocity = FJumpMath::ZVelocityForHeight(JumpHeight, GetJumpGravity());
+}
+
+FJumpAssistSettings AGrantMoneyPlayerCharacter::MakeJumpAssistSettings() const
+{
+	FJumpAssistSettings Settings;
+	Settings.CoyoteSeconds = CoyoteTimeSeconds;
+	Settings.BufferSeconds = JumpBufferSeconds;
+	return Settings;
+}
+
+bool AGrantMoneyPlayerCharacter::RequestJump()
+{
+	if (IsMovementAbilityBlocked())
+	{
+		return false;
+	}
+
+	const bool bGrounded = GetCharacterMovement()->IsMovingOnGround();
+	if (!JumpAssist.Press(MakeJumpAssistSettings(), bGrounded, !Dash->IsDashing()))
+	{
+		return false;
+	}
+
+	// The engine refuses a first jump while falling unless CanJumpWhileFalling says otherwise.
+	bCoyoteJumpPending = !bGrounded;
+	Jump();
+	return true;
+}
+
+bool AGrantMoneyPlayerCharacter::RequestDash()
+{
+	if (IsMovementAbilityBlocked())
+	{
+		return false;
+	}
+
+	// This frame's input if it has already been added, otherwise the last one the movement component used.
+	FVector Input = GetPendingMovementInputVector();
+	if (Input.IsNearlyZero())
+	{
+		Input = GetLastMovementInputVector();
+	}
+
+	return Dash->RequestDash(Input);
+}
+
+bool AGrantMoneyPlayerCharacter::ApplyKnockback(FVector LaunchVelocity, bool bIgnoreDashInvulnerability)
+{
+	if (IsMovementAbilityBlocked() || LaunchVelocity.IsNearlyZero())
+	{
+		return false;
+	}
+
+	if (Dash->IsDashInvulnerable() && !bIgnoreDashInvulnerability)
+	{
+		return false;
+	}
+
+	// A dash overrides velocity for its whole length, so it has to end before a launch can take effect.
+	Dash->CancelDash();
+	JumpAssist.ClearBuffer();
+	LaunchCharacter(LaunchVelocity, true, true);
+	return true;
+}
+
+bool AGrantMoneyPlayerCharacter::CanJumpWhileFalling() const
+{
+	return bCoyoteJumpPending;
+}
+
+void AGrantMoneyPlayerCharacter::OnJumped_Implementation()
+{
+	Super::OnJumped_Implementation();
+
+	bCoyoteJumpPending = false;
+	JumpAssist.NotifyJumped();
+	GrantMoneyAudio::Play2D(this, JumpSound);
+}
+
+void AGrantMoneyPlayerCharacter::Landed(const FHitResult& Hit)
+{
+	// Read before Super: landing may zero the vertical speed.
+	const float FallSpeed = -GetCharacterMovement()->Velocity.Z;
+
+	Super::Landed(Hit);
+
+	bCoyoteJumpPending = false;
+	if (FallSpeed >= LandSoundMinFallSpeed)
+	{
+		GrantMoneyAudio::Play2D(this, LandSound);
+	}
+}
+
+UInputMappingContext* AGrantMoneyPlayerCharacter::BuildAbilityMappingContext(UObject* Outer, UInputAction* InJumpAction, const TArray<FKey>& InJumpKeys, UInputAction* InDashAction, const TArray<FKey>& InDashKeys)
+{
+	UInputMappingContext* Context = NewObject<UInputMappingContext>(Outer ? Outer : GetTransientPackage(), NAME_None, RF_Transient);
+
+	auto MapKeys = [Context](UInputAction* Action, const TArray<FKey>& Keys)
+	{
+		if (!Action)
+		{
+			return;
+		}
+
+		for (const FKey& Key : Keys)
+		{
+			if (Key.IsValid())
+			{
+				Context->MapKey(Action, Key);
+			}
+		}
+	};
+
+	MapKeys(InJumpAction, InJumpKeys);
+	MapKeys(InDashAction, InDashKeys);
+	return Context;
+}
+
+void AGrantMoneyPlayerCharacter::AddAbilityMappingContext()
+{
+	// Plain press actions (bool, no triggers): Started fires once when a mapped key goes down. A runtime
+	// action does not trigger while the game is paused, which is exactly what jump and dash want.
+	if (!JumpAction)
+	{
+		JumpAction = NewObject<UInputAction>(this, TEXT("IA_Jump_Runtime"), RF_Transient);
+	}
+
+	if (!DashAction)
+	{
+		DashAction = NewObject<UInputAction>(this, TEXT("IA_Dash_Runtime"), RF_Transient);
+	}
+
+	if (!AbilityMappingContext)
+	{
+		AbilityMappingContext = BuildAbilityMappingContext(this, JumpAction, JumpKeys, DashAction, DashKeys);
+	}
+
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+	{
+		if (!Subsystem->HasMappingContext(AbilityMappingContext))
+		{
+			Subsystem->AddMappingContext(AbilityMappingContext, AbilityMappingPriority);
+		}
+	}
+}
+
+void AGrantMoneyPlayerCharacter::RemoveAbilityMappingContext()
+{
+	if (!AbilityMappingContext)
+	{
+		return;
+	}
+
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+	{
+		Subsystem->RemoveMappingContext(AbilityMappingContext);
+	}
+}
+
+void AGrantMoneyPlayerCharacter::HandleJumpPressed(const FInputActionValue& Value)
+{
+	RequestJump();
+}
+
+void AGrantMoneyPlayerCharacter::HandleDashPressed(const FInputActionValue& Value)
+{
+	RequestDash();
 }
 
 float AGrantMoneyPlayerCharacter::GetExperience() const
@@ -260,16 +516,37 @@ void AGrantMoneyPlayerCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const bool bGrounded = Movement->IsMovingOnGround();
+	const bool bDashing = Dash->IsDashing();
+
+	// The engine dropped a coyote jump it could not perform: do not leave the permission lying around.
+	if (bCoyoteJumpPending && !bPressedJump)
+	{
+		bCoyoteJumpPending = false;
+	}
+
+	// A jump pressed just before landing (or during a dash) happens as soon as it can.
+	if (JumpAssist.Advance(MakeJumpAssistSettings(), DeltaSeconds, bGrounded, !bDashing && !IsMovementAbilityBlocked()))
+	{
+		Jump();
+	}
+
 	if (!bUseBuiltInLocomotion)
 	{
 		return;
 	}
 
-	const float GroundSpeed = GetVelocity().Size2D();
-	PlayLocomotionAnimation(GroundSpeed > JogSpeedThreshold ? JogAnimation : IdleAnimation);
+	switch (FPlayerLocomotion::SelectPose(bDashing, Movement->IsFalling(), GetVelocity().Size2D(), JogSpeedThreshold, DashAnimation != nullptr, JumpAnimation != nullptr))
+	{
+	case EPlayerLocomotionPose::Dash: PlayLocomotionAnimation(DashAnimation, false); break;
+	case EPlayerLocomotionPose::Jump: PlayLocomotionAnimation(JumpAnimation, false); break;
+	case EPlayerLocomotionPose::Jog:  PlayLocomotionAnimation(JogAnimation); break;
+	case EPlayerLocomotionPose::Idle: PlayLocomotionAnimation(IdleAnimation); break;
+	}
 }
 
-void AGrantMoneyPlayerCharacter::PlayLocomotionAnimation(UAnimationAsset* Animation)
+void AGrantMoneyPlayerCharacter::PlayLocomotionAnimation(UAnimationAsset* Animation, bool bLooping)
 {
 	// Restart only when the desired animation actually changes.
 	if (!Animation || Animation == CurrentAnimation)
@@ -279,7 +556,7 @@ void AGrantMoneyPlayerCharacter::PlayLocomotionAnimation(UAnimationAsset* Animat
 
 	CurrentAnimation = Animation;
 	GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-	GetMesh()->PlayAnimation(Animation, true);
+	GetMesh()->PlayAnimation(Animation, bLooping);
 }
 
 void AGrantMoneyPlayerCharacter::ApplyVisualData()
@@ -342,6 +619,11 @@ void AGrantMoneyPlayerCharacter::SetupPlayerInputComponent(UInputComponent* Play
 		UE_LOG(LogTemp, Error, TEXT("GrantMoneyPlayerCharacter: Input component is not an EnhancedInputComponent."));
 		return;
 	}
+
+	// Jump and dash need no assets: the actions and their context are made here.
+	AddAbilityMappingContext();
+	EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &AGrantMoneyPlayerCharacter::HandleJumpPressed);
+	EnhancedInput->BindAction(DashAction, ETriggerEvent::Started, this, &AGrantMoneyPlayerCharacter::HandleDashPressed);
 
 	if (!MoveAction)
 	{

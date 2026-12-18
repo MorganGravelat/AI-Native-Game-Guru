@@ -38,6 +38,10 @@ enum class EGrantMoneyStat : uint8
 
 	// The character's top movement speed (UCharacterMovementComponent::MaxWalkSpeed), in cm/s.
 	MoveSpeed UMETA(DisplayName = "Move Speed"),
+
+	// Seconds to get a dash charge back (lower is faster). UDashComponent owns the base number and reads
+	// this stat's modifiers through GetStatFromBase, so e.g. a -0.15 multiplicative modifier recharges 15% sooner.
+	DashCooldown UMETA(DisplayName = "Dash Cooldown"),
 };
 
 /**

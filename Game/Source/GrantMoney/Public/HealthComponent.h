@@ -37,7 +37,7 @@ public:
 	UHealthComponent();
 
 	// Lowers health by Amount, at most down to zero. Returns the health actually removed.
-	// Ignored (returns 0) when dead or when Amount is not positive.
+	// Ignored (returns 0) when dead, when invulnerable (see AddInvulnerability) or when Amount is not positive.
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	float ApplyDamage(float Amount, AActor* DamageCauser = nullptr);
 
@@ -58,6 +58,19 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Health")
 	bool IsDead() const { return bIsDead; }
+
+	// While at least one source is registered, ApplyDamage (and so all engine damage) is ignored and
+	// returns 0. Each source is a name, so two systems (for example the dash and a level transition) can
+	// each add and remove their own without cancelling the other. Healing still works.
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	void AddInvulnerability(FName Source);
+
+	// Removes one source. Damage is taken again once none are left. Unknown names are ignored.
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	void RemoveInvulnerability(FName Source);
+
+	UFUNCTION(BlueprintPure, Category = "Health")
+	bool IsInvulnerable() const { return InvulnerabilitySources.Num() > 0; }
 
 	// Fires after every change to current health, including max-health changes that move it.
 	UPROPERTY(BlueprintAssignable, Category = "Health")
@@ -99,4 +112,8 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Health")
 	bool bIsDead = false;
+
+	// Who is currently keeping this actor immune to damage. Empty = takes damage normally.
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Health")
+	TSet<FName> InvulnerabilitySources;
 };

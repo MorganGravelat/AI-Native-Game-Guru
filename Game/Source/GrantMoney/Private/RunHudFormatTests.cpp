@@ -75,4 +75,28 @@ bool FRunHudFormatBuffAndUpgradeTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunHudFormatDashTest,
+    "GrantMoney.UI.RunHudFormat.DashReadout",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunHudFormatDashTest::RunTest(const FString& Parameters)
+{
+    // One stored dash: ready, or the time left.
+    TestEqual(TEXT("Ready"), FRunHudFormat::FormatDash(1, 1, 0.0f), FString(TEXT("DASH  READY")));
+    TestEqual(TEXT("Recharging"), FRunHudFormat::FormatDash(0, 1, 0.84f), FString(TEXT("DASH  0.8s")));
+    TestEqual(TEXT("Negative time reads 0"), FRunHudFormat::FormatDash(0, 1, -2.0f), FString(TEXT("DASH  0.0s")));
+
+    // Several: the count, plus the time to the next one while any is missing.
+    TestEqual(TEXT("Full"), FRunHudFormat::FormatDash(3, 3, 0.0f), FString(TEXT("DASH  x3")));
+    TestEqual(TEXT("One missing"), FRunHudFormat::FormatDash(2, 3, 1.3f), FString(TEXT("DASH  x2  1.3s")));
+    TestEqual(TEXT("Empty"), FRunHudFormat::FormatDash(0, 2, 0.5f), FString(TEXT("DASH  x0  0.5s")));
+    TestEqual(TEXT("More charges than the maximum is clamped"), FRunHudFormat::FormatDash(9, 2, 0.0f), FString(TEXT("DASH  x2")));
+
+    // The upgrade toast names the stat as the player knows it.
+    TestEqual(TEXT("Dash cooldown stat name"), FRunHudFormat::FormatStatName(EGrantMoneyStat::DashCooldown), FString(TEXT("Dash Cooldown")));
+    TestEqual(TEXT("A shorter cooldown reads as a reduction"), FRunHudFormat::FormatStatMagnitude(EGrantMoneyStat::DashCooldown, EGrantMoneyStatModifierOp::Multiplicative, -0.15f), FString(TEXT("-15%")));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

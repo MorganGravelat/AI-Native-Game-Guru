@@ -87,6 +87,21 @@ FString FRunHudFormat::FormatPhase(EGrantMoneyRunState State, bool bPaused)
 	return Label;
 }
 
+FString FRunHudFormat::FormatDash(int32 Charges, int32 MaxCharges, float CooldownRemainingSeconds)
+{
+	const FString Remaining = FString::Printf(TEXT("%.1fs"), FMath::Max(0.0f, CooldownRemainingSeconds));
+
+	if (MaxCharges <= 1)
+	{
+		return Charges > 0 ? FString(TEXT("DASH  READY")) : FString::Printf(TEXT("DASH  %s"), *Remaining);
+	}
+
+	const int32 Shown = FMath::Clamp(Charges, 0, MaxCharges);
+	return Shown >= MaxCharges
+		? FString::Printf(TEXT("DASH  x%d"), Shown)
+		: FString::Printf(TEXT("DASH  x%d  %s"), Shown, *Remaining);
+}
+
 float FRunHudFormat::SafeFraction(float Value, float Max)
 {
 	return Max > 0.0f ? FMath::Clamp(Value / Max, 0.0f, 1.0f) : 0.0f;
@@ -107,6 +122,8 @@ FString FRunHudFormat::FormatStatName(EGrantMoneyStat Stat)
 	case EGrantMoneyStat::ProjectileCount:return TEXT("Projectile Count");
 	case EGrantMoneyStat::ExplosionRadius:return TEXT("Explosion Radius");
 	case EGrantMoneyStat::MoveSpeed:      return TEXT("Move Speed");
+	// Lower is better here too, but "Dash Cooldown -15%" already reads as a buff, so the sign is left alone.
+	case EGrantMoneyStat::DashCooldown:   return TEXT("Dash Cooldown");
 	}
 
 	return TEXT("Stat");

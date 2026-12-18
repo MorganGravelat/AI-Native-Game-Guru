@@ -26,7 +26,8 @@ class UHealthComponent;
  * It is built entirely in C++ from basic panels, bars and text, so it needs no Blueprint asset.
  *
  * Shows, from the existing gameplay classes:
- *  - top left: level, player health bar (current / max), XP progress bar, then the active totem/reward
+ *  - top left: level, player health bar (current / max), XP progress bar, the dash bar (full = ready,
+ *    filling while it recharges; SCRUM-X1), then the active totem/reward
  *    buffs (UTemporaryEffectComponent) — with a remaining time for a timed one, or just its name in gold
  *    for a permanent one — and the upgrades taken so far with their
  *    stacks;
@@ -77,6 +78,8 @@ public:
 	FString GetScoreText() const;
 	float GetHealthPercent() const;
 	float GetXpPercent() const;
+	FString GetDashText() const;
+	float GetDashPercent() const;
 	int32 GetVisibleBuffRowCount() const { return VisibleBuffRows; }
 	int32 GetVisibleUpgradeRowCount() const { return VisibleUpgradeRows; }
 	FString GetBuffRowText(int32 Index) const;
@@ -113,6 +116,8 @@ private:
 
 	void RefreshHealth();
 	void RefreshXp();
+	// The dash has no event for its cooldown counting down, so this runs every tick.
+	void RefreshDash();
 	void RefreshScore();
 	void RefreshClock();
 	void RefreshPhase();
@@ -186,6 +191,10 @@ private:
 	TObjectPtr<UProgressBar> XpBar;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> XpLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> DashBar;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DashLabel;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TimerText;

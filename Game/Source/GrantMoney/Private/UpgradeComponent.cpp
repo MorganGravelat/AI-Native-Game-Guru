@@ -85,6 +85,21 @@ namespace
 		Def.MaxStacks = 5;
 		return Def;
 	}
+
+	// SCRUM-X1. The dash's base cooldown lives on UDashComponent; this only adds a DashCooldown modifier,
+	// which that component reads through UStatsComponent::GetStatFromBase.
+	FGrantMoneyUpgradeDefinition MakeQuickStepUpgrade()
+	{
+		FGrantMoneyUpgradeDefinition Def;
+		Def.Id = TEXT("QuickStep");
+		Def.DisplayName = NSLOCTEXT("GrantMoneyUpgrades", "QuickStep", "Quick Step");
+		Def.Description = NSLOCTEXT("GrantMoneyUpgrades", "QuickStepDesc", "Dash recharges 15% sooner.");
+		Def.Stat = EGrantMoneyStat::DashCooldown;
+		Def.Op = EGrantMoneyStatModifierOp::Multiplicative;
+		Def.Magnitude = -0.15f;
+		Def.MaxStacks = 4;
+		return Def;
+	}
 }
 
 UUpgradeComponent::UUpgradeComponent()
@@ -100,6 +115,7 @@ UUpgradeComponent::UUpgradeComponent()
 		MakePenetrationUpgrade(),
 		MakeProjectileCountUpgrade(),
 		MakeMoveSpeedUpgrade(),
+		MakeQuickStepUpgrade(),
 	};
 }
 

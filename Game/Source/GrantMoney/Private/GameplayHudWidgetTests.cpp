@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "DashComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayHudWidget.h"
@@ -129,6 +130,49 @@ bool FGameplayHudInitialValuesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Score"), Scene.Hud->GetScoreText(), FString(TEXT("0")));
     TestEqual(TEXT("No buffs listed"), Scene.Hud->GetVisibleBuffRowCount(), 0);
     TestEqual(TEXT("No upgrades listed"), Scene.Hud->GetVisibleUpgradeRowCount(), 0);
+    TestEqual(TEXT("Dash reads ready"), Scene.Hud->GetDashText(), FString(TEXT("DASH  READY")));
+    TestEqual(TEXT("Dash bar is full"), Scene.Hud->GetDashPercent(), 1.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FGameplayHudDashTest,
+    "GrantMoney.UI.GameplayHud.DashBarFollowsTheCooldown",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameplayHudDashTest::RunTest(const FString& Parameters)
+{
+    GameplayHudTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    // The scene's player is frozen (movement disabled), so the dash is stepped by hand: only the readout is
+    // under test here. The dash itself is covered by GrantMoney.Movement.
+    UDashComponent* Dash = Scene.Player->GetDash();
+    Scene.Player->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+    Dash->CooldownSeconds = 2.0f;
+    if (!TestTrue(TEXT("Dash started"), Dash->RequestDash(FVector(1.0, 0.0, 0.0))))
+    {
+        return false;
+    }
+
+    Dash->AdvanceDash(Dash->DashDurationSeconds);
+    Dash->AdvanceDash(0.5f);
+    Scene.Hud->RefreshAll();
+    TestEqual(TEXT("Dash bar shows the cooldown's progress"), Scene.Hud->GetDashPercent(), 0.25f, 0.001f);
+    TestEqual(TEXT("Dash label counts down"), Scene.Hud->GetDashText(), FRunHudFormat::FormatDash(0, 1, 1.5f));
+
+    Dash->AdvanceDash(1.5f);
+    Scene.Hud->RefreshAll();
+    TestEqual(TEXT("Dash bar is full again"), Scene.Hud->GetDashPercent(), 1.0f);
+    TestEqual(TEXT("Dash reads ready again"), Scene.Hud->GetDashText(), FString(TEXT("DASH  READY")));
+
+    // No player: a neutral readout.
+    Scene.Hud->BindPlayer(nullptr);
+    TestEqual(TEXT("No player: placeholder"), Scene.Hud->GetDashText(), FString(TEXT("DASH  --")));
+    TestEqual(TEXT("No player: empty bar"), Scene.Hud->GetDashPercent(), 0.0f);
     return true;
 }
 

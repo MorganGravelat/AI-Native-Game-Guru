@@ -5,10 +5,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "GrantMoneyStatTypes.h"
+#include "InputCoreTypes.h"
+#include "PlayerMovementLogic.h"
 #include "GrantMoneyPlayerCharacter.generated.h"
 
 class UAnimationAsset;
+class UDashComponent;
 class UInputAction;
+class UInputMappingContext;
 class UGrantMoneyCharacterVisualData;
 class UHealthComponent;
 class ULevelComponent;
@@ -35,6 +39,14 @@ struct FInputActionValue;
  * HandleHealthDepleted, which asks the level's ARunController to transition to Lost. The MoveSpeed stat
  * drives GetCharacterMovement()->MaxWalkSpeed directly (see HandleStatChanged), since the movement
  * component reads its own property every tick rather than asking Stats for it.
+ *
+ * Jump and dash (SCRUM-X1): Space jumps and Left Shift dashes by default. Both input actions and their
+ * mapping context are created in C++ at runtime (BuildAbilityMappingContext) and added next to the map
+ * camera context, so no input asset is needed; the keys are the editable JumpKeys / DashKeys lists.
+ * The jump is tuned as a height in cm (JumpHeight) and converted to the engine's launch speed, with coyote
+ * time and jump buffering from FJumpAssistState. The dash lives on UDashComponent. Neither works while the
+ * game is paused, after the run has ended or once the player is dead (IsMovementAbilityBlocked).
+ * ApplyKnockback is the one way other gameplay code should shove the player around.
  */
 UCLASS()
 class GRANTMONEY_API AGrantMoneyPlayerCharacter : public ACharacter
@@ -53,6 +65,77 @@ public:
 	UPickupComponent* GetPickups() const { return Pickups; }
 	ULevelComponent* GetLevelComponent() const { return LevelComponent; }
 	UUpgradeComponent* GetUpgradeComponent() const { return UpgradeComponent; }
+	UDashComponent* GetDash() const { return Dash; }
+
+	// What the jump key does: jumps now if standing (or just walked off a ledge, within CoyoteTimeSeconds),
+	// otherwise remembers the press for JumpBufferSeconds so landing in time still jumps. Returns true if a
+	// jump was started by this call. Does nothing while IsMovementAbilityBlocked.
+	UFUNCTION(BlueprintCallable, Category = "Movement|Jump")
+	bool RequestJump();
+
+	// What the dash key does: dashes along the current movement input, or the facing direction with no input.
+	UFUNCTION(BlueprintCallable, Category = "Movement|Dash")
+	bool RequestDash();
+
+	// Throws the player with LaunchVelocity (cm/s, world space; replaces the current velocity). The safe way
+	// for an enemy attack or a level hazard to push the player: it ends a dash in progress first, and is
+	// ignored (returns false) while the player is dead, the game is paused or the run is over. A dash that is
+	// currently granting immunity dodges the knockback too, unless bIgnoreDashInvulnerability is set.
+	UFUNCTION(BlueprintCallable, Category = "Movement")
+	bool ApplyKnockback(FVector LaunchVelocity, bool bIgnoreDashInvulnerability = false);
+
+	// True while jump and dash must not start: the game is paused, the run is Won or Lost, or the player is dead.
+	UFUNCTION(BlueprintPure, Category = "Movement")
+	bool IsMovementAbilityBlocked() const;
+
+	// Pushes JumpHeight, JumpGravityScale and JumpAirControl into the movement component. Called at
+	// BeginPlay; call it again after changing those values at runtime.
+	UFUNCTION(BlueprintCallable, Category = "Movement|Jump")
+	void ApplyJumpSettings();
+
+	// Gravity acting on the player in cm/s^2, as a positive number (world gravity times JumpGravityScale).
+	UFUNCTION(BlueprintPure, Category = "Movement|Jump")
+	float GetJumpGravity() const;
+
+	// Seconds a full jump spends in the air when it lands at the height it left from.
+	UFUNCTION(BlueprintPure, Category = "Movement|Jump")
+	float GetJumpAirTime() const;
+
+	// Ground distance (cm) a full jump covers at the current top move speed, landing at the same height.
+	UFUNCTION(BlueprintPure, Category = "Movement|Jump")
+	float GetJumpDistance() const;
+
+	const TArray<FKey>& GetJumpKeys() const { return JumpKeys; }
+	const TArray<FKey>& GetDashKeys() const { return DashKeys; }
+
+	// Builds the runtime mapping context for the two actions: every key in JumpKeys to JumpAction, every key
+	// in DashKeys to DashAction. Invalid keys are skipped. Static and world-free so it can be tested.
+	static UInputMappingContext* BuildAbilityMappingContext(UObject* Outer, UInputAction* InJumpAction, const TArray<FKey>& InJumpKeys, UInputAction* InDashAction, const TArray<FKey>& InDashKeys);
+
+	virtual bool CanJumpWhileFalling() const override;
+	virtual void OnJumped_Implementation() override;
+	virtual void Landed(const FHitResult& Hit) override;
+
+	// How high a full jump lifts the player's feet, in cm. Must comfortably exceed one terrain step
+	// (about 100 cm) and stay well under the boundary wall (300 cm by default).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Jump", meta = (ClampMin = "0.0", Units = "cm"))
+	float JumpHeight = 160.0f;
+
+	// Gravity multiplier for the player. Higher = a snappier, shorter jump for the same JumpHeight.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Jump", meta = (ClampMin = "0.1"))
+	float JumpGravityScale = 2.5f;
+
+	// How much steering the player has in the air: 0 = none, 1 = the same as on the ground.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Jump", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float JumpAirControl = 0.7f;
+
+	// A jump is still allowed this long after walking off a ledge. 0 turns it off.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Jump", meta = (ClampMin = "0.0", Units = "s"))
+	float CoyoteTimeSeconds = 0.12f;
+
+	// A jump pressed this long before landing still happens on touchdown. 0 turns it off.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Jump", meta = (ClampMin = "0.0", Units = "s"))
+	float JumpBufferSeconds = 0.12f;
 	// Running XP total (the Experience stat). Orbs add to it when they arrive.
 	float GetExperience() const;
 protected:
@@ -80,7 +163,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Progression")
 	TObjectPtr<UUpgradeComponent> UpgradeComponent;
 
+	// Dash rules and movement (SCRUM-X1). Tune distance, duration, cooldown, charges and immunity on it.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement")
+	TObjectPtr<UDashComponent> Dash;
+
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PossessedBy(AController* NewController) override;
 
 	void HandleMove(const FInputActionValue& Value);
@@ -99,6 +187,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Animation")
 	TObjectPtr<UAnimationAsset> JogAnimation;
 
+	// Played once while in the air (and held on its last frame). Empty keeps idle/jog in the air.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> JumpAnimation;
+
+	// Played while dashing. Empty keeps idle/jog during a dash.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> DashAnimation;
+
 	// Ground speed (cm/s) above which the jog animation plays.
 	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0"))
 	float JogSpeedThreshold = 5.0f;
@@ -107,6 +203,30 @@ protected:
 	// mapped in the mapping context the PlayerController adds.
 	UPROPERTY(EditAnywhere, Category = "Input")
 	TObjectPtr<UInputAction> MoveAction;
+
+	// Keys that jump. Mapped at runtime, so no input asset is involved.
+	UPROPERTY(EditAnywhere, Category = "Input")
+	TArray<FKey> JumpKeys;
+
+	// Keys that dash.
+	UPROPERTY(EditAnywhere, Category = "Input")
+	TArray<FKey> DashKeys;
+
+	// Priority of the runtime jump/dash mapping context. Above the map camera context (0) so these keys win.
+	UPROPERTY(EditAnywhere, Category = "Input")
+	int32 AbilityMappingPriority = 1;
+
+	// Played (not positioned) when a jump leaves the ground. Empty for silence.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Audio")
+	TSoftObjectPtr<USoundBase> JumpSound;
+
+	// Played (not positioned) on landing from a fall faster than LandSoundMinFallSpeed. Empty for silence.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Audio")
+	TSoftObjectPtr<USoundBase> LandSound;
+
+	// Downward speed (cm/s) a landing needs before LandSound plays, so stepping off a kerb is silent.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Audio", meta = (ClampMin = "0.0"))
+	float LandSoundMinFallSpeed = 300.0f;
 
 	// Played (not positioned) when the player is hurt but not killed. Empty for silence.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Audio")
@@ -122,7 +242,16 @@ private:
 	void HandleHealthChanged(UHealthComponent* ChangedHealth, float NewHealth, float Delta);
 
 	void ApplyVisualData();
-	void PlayLocomotionAnimation(UAnimationAsset* Animation);
+	void PlayLocomotionAnimation(UAnimationAsset* Animation, bool bLooping = true);
+
+	void HandleJumpPressed(const FInputActionValue& Value);
+	void HandleDashPressed(const FInputActionValue& Value);
+
+	FJumpAssistSettings MakeJumpAssistSettings() const;
+
+	// Creates the jump/dash actions and their mapping context (once) and adds the context for a local player.
+	void AddAbilityMappingContext();
+	void RemoveAbilityMappingContext();
 
 	// Bound to Health->OnDeath. Ends the run as a loss; does nothing if no ARunController is found
 	// (for example a test world with no run set up) or the run cannot be lost from its current state.
@@ -154,4 +283,22 @@ private:
 
 	// False when a data asset supplies its own animation setup.
 	bool bUseBuiltInLocomotion = true;
+
+	// Coyote time and jump buffering.
+	FJumpAssistState JumpAssist;
+
+	// Set when a jump was requested in the air inside the coyote window; lets the engine's jump check
+	// (CanJumpWhileFalling) accept that one jump. Cleared when the jump happens, on landing, or when the
+	// engine dropped the request.
+	bool bCoyoteJumpPending = false;
+
+	// Runtime input for jump and dash; no assets.
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DashAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> AbilityMappingContext;
 };

@@ -64,8 +64,8 @@ bool FUpgradeComponentDefaultsTest::RunTest(const FString& Parameters)
 {
     const UUpgradeComponent* Defaults = GetDefault<UUpgradeComponent>();
 
-    // The five SCRUM-36 starter orb upgrades, each with a unique Id and a sensible stack limit.
-    TestEqual(TEXT("Five starter upgrades"), Defaults->AvailableUpgrades.Num(), 5);
+    // The five SCRUM-36 starter upgrades plus Quick Step (SCRUM-X1), each with a unique Id and a sensible stack limit.
+    TestEqual(TEXT("Six upgrades in the pool"), Defaults->AvailableUpgrades.Num(), 6);
     TestEqual(TEXT("Offers up to three per choice"), Defaults->OptionsPerChoice, 3);
 
     TSet<FName> Ids;
@@ -83,6 +83,17 @@ bool FUpgradeComponentDefaultsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Includes ProjectileCount"), Ids.Contains(TEXT("ProjectileCount")));
     TestTrue(TEXT("Includes MoveSpeed"), Ids.Contains(TEXT("MoveSpeed")));
     TestFalse(TEXT("ExplosionRadius is implemented but deliberately not offered yet"), Ids.Contains(TEXT("ExplosionRadius")));
+
+    // Quick Step shortens the dash cooldown: a negative multiplicative DashCooldown modifier whose full
+    // stack still leaves some cooldown.
+    const FGrantMoneyUpgradeDefinition* QuickStep = Defaults->AvailableUpgrades.FindByPredicate([](const FGrantMoneyUpgradeDefinition& Def) { return Def.Id == TEXT("QuickStep"); });
+    if (TestNotNull(TEXT("Includes QuickStep"), QuickStep))
+    {
+        TestTrue(TEXT("QuickStep changes DashCooldown"), QuickStep->Stat == EGrantMoneyStat::DashCooldown);
+        TestTrue(TEXT("QuickStep is multiplicative"), QuickStep->Op == EGrantMoneyStatModifierOp::Multiplicative);
+        TestTrue(TEXT("QuickStep shortens the cooldown"), QuickStep->Magnitude < 0.0f);
+        TestTrue(TEXT("A full stack leaves some cooldown"), 1.0f + QuickStep->Magnitude * QuickStep->MaxStacks > 0.0f);
+    }
     return true;
 }
 

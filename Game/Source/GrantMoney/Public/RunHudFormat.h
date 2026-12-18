@@ -45,6 +45,10 @@ struct GRANTMONEY_API FRunHudFormat
 	// The headline for the phase line: the state label, plus "(paused)" while the game is paused.
 	static FString FormatPhase(EGrantMoneyRunState State, bool bPaused);
 
+	// The dash readout. One stored dash: "DASH  READY", or "DASH  0.8s" while it recharges. Several:
+	// "DASH  x2" with the time to the next charge appended while one is missing ("DASH  x1  0.8s").
+	static FString FormatDash(int32 Charges, int32 MaxCharges, float CooldownRemainingSeconds);
+
 	// Percent as 0..1, safe against a zero or negative maximum.
 	static float SafeFraction(float Value, float Max);
 
