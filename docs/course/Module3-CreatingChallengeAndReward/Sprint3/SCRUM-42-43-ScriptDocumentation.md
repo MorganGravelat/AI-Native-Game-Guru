@@ -445,12 +445,13 @@ spawner's own checks; Victory is the Game Over screen with a different title."
 
 ### 5. Play it
 - **DO:** `GrantMoney.SkipToBoss`; show the arrival, health bar, telegraph and combo, a dash stopping at the
-  wall, then a win and a loss, each followed by Restart. *(media 06 to 10; step-by-step in the Media Capture List)*
+  wall, then a win and a loss, each followed by Restart. *(media 06 to 08; the win/loss and Restart footage is
+  `02-` and `03-SCRUM-42-RunIntegration-ScriptDocumentation.mp4`)*
 
 ### 6. Lead aim
 - **SAY:** "Then we made it smarter: each dash aims where you're going to be, blended sixty percent of the
   way so you can still juke it."
-- **SHOW:** a dash leading a running player. *(media 11a, 11)*
+- **SHOW:** a dash leading a running player. *(media 11a; the gameplay is `03-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4`)*
 
 ## Common Mistakes
 **SAY:** "Keep terminal run transitions single-use, and do not let a widget's fixed heading quietly decide what your Victory screen says. The boss visual is already configured from Module 2."
@@ -488,7 +489,4 @@ Store under `Media/SCRUM-42-43/` (outside the repository). File names stay fixed
 | `06-boss-arrives.mp4` | Setup, Output Log docked, camera wide. Type `GrantMoney.SkipToBoss` and hold about 5 s: the timer hits 0, one boss appears roughly 7–12 m away, **BOSS ARRIVED** shows and the boss health bar appears at the bottom; the Output Log shows `BossEncounter: boss … spawned at … on attempt 1.` Pan once to show there is only one boss. |
 | `07-telegraph-combo.mp4` | Setup, `GrantMoney.SkipToBoss`, walk within about 7 m and stand still. Record the ~1 s windup (boss stops, flattens, red ground line), the dash, then the quick follow-up dashes and the cooldown. Do a second take with `slomo 0.3` (then `slomo 1`). |
 | `08-dash-at-edge.mp4` | Setup, `GrantMoney.SkipToBoss`, walk to the boundary wall at the map edge with the boss following, and step sideways when the windup starts. The dash stops just short of the wall instead of passing through it. Optionally `slomo 0.3` or `show collision`. |
-| `09-victory-restart.mp4` | Setup (weapon damage left on), `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, and stay near the boss until it dies. The game pauses on the Victory screen (title, survival time, XP, Restart, Quit); then click **Restart** and the level reloads at 3:00 with no boss. Record whatever the heading actually says (if it reads "Game Over", see §6.3). |
-| `10-death-restart.mp4` | Play without raising health, `GrantMoney.SkipToBoss`, and stand in the boss's path (or type `GrantMoney.DamagePlayer`). Everything freezes on **Game Over**; click **Restart** for a fresh run from 3:00. |
 | `11a-lead-aim.png` | The lead-aim prompt in the AI chat ("make it so the dashes lead a bit when the player is moving…"). |
-| `11-lead-aim.mp4` | Setup, `GrantMoney.SkipToBoss`, and run sideways across the boss during a combo: the follow-up dashes cut you off. Comparison take: F8, select the boss, set **Boss\|Lunge → Lunge Lead Strength** to `0`, F8, run sideways again and the dashes land behind you. (The first dash of each combo aims straight at you on purpose.) |
