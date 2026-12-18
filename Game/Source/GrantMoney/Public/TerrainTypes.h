@@ -139,6 +139,11 @@ struct GRANTMONEY_API FFootprintSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint")
 	EFootprintShape Shape = EFootprintShape::Island;
 
+	// Width and height of the map's grid, in cells (one cell is 100 cm). 64 is the size of a TileGen map;
+	// 192 is the largest a map can be (FGrantMoneyMapData::MaxMapSize).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "16", ClampMax = "192"))
+	int32 GridSize = 64;
+
 	// How much of the grid's half-width the shape reaches (0.3..1).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "0.3", ClampMax = "1.0"))
 	float Fill = 0.92f;
@@ -165,7 +170,7 @@ struct GRANTMONEY_API FFootprintSettings
 
 	bool operator==(const FFootprintSettings& Other) const
 	{
-		return Shape == Other.Shape && Fill == Other.Fill && Irregularity == Other.Irregularity && Pinch == Other.Pinch
+		return Shape == Other.Shape && GridSize == Other.GridSize && Fill == Other.Fill && Irregularity == Other.Irregularity && Pinch == Other.Pinch
 			&& LobeCount == Other.LobeCount && LobeRadiusCells == Other.LobeRadiusCells && NeckWidthCells == Other.NeckWidthCells;
 	}
 

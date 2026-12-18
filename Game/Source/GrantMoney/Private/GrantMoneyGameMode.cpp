@@ -461,6 +461,14 @@ void AGrantMoneyGameMode::ApplyLevelDefinition(const FGrantMoneyLevelDefinition&
 		Run->RunDurationSeconds = Definition.RunDurationSeconds;
 	}
 
+	if (Definition.RewardTotemCount > 0)
+	{
+		for (TActorIterator<ARewardTotemSpawner> It(World); It; ++It)
+		{
+			It->TotemCount = Definition.RewardTotemCount;
+		}
+	}
+
 	for (TActorIterator<AEnemySpawner> It(World); It; ++It)
 	{
 		AEnemySpawner* Spawner = *It;

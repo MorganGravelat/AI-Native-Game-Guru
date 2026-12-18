@@ -28,8 +28,8 @@ namespace RosterTest
 	struct FScene
 	{
 		FTestWorldWrapper WorldWrapper;
-		uint16 Ground[N][N];
-		uint8 Valid[N][N];
+		uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+		uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
 		FSpawnArena Arena;
 
 		bool Create(FAutomationTestBase& Test, const FIntPoint& MinCell = FIntPoint(0, 0), const FIntPoint& MaxCell = FIntPoint(29, 29))

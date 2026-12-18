@@ -30,8 +30,8 @@ namespace DashTest
     struct FSquareMap
     {
         static constexpr int32 Size = 20;
-        uint16 Ground[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MapSize] = {};
-        uint8 Valid[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MapSize] = {};
+        uint16 Ground[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MaxMapSize] = {};
+        uint8 Valid[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MaxMapSize] = {};
         FSpawnArena Arena;
 
         FSquareMap()

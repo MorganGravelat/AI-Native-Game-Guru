@@ -24,8 +24,8 @@ namespace TotemSpawnTest
     struct FSpawnScene
     {
         FTestWorldWrapper WorldWrapper;
-        uint16 Ground[N][N];
-        uint8 Valid[N][N];
+        uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+        uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
         FSpawnArena Arena;
         ACharacter* Player = nullptr;
         ARewardTotemSpawner* Spawner = nullptr;
@@ -136,8 +136,8 @@ bool FRewardTotemSpawnerCandidatesTest::RunTest(const FString& Parameters)
 {
     using namespace TotemSpawnTest;
 
-    static uint16 Ground[N][N];
-    static uint8 Valid[N][N];
+    static uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+    static uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
     FMemory::Memzero(Ground, sizeof(Ground));
     FMemory::Memzero(Valid, sizeof(Valid));
     for (int32 X = 0; X < 10; ++X)

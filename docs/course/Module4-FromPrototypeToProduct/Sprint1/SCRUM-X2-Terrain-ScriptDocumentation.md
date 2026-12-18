@@ -223,8 +223,8 @@ Nothing is required: `GrantMoney.Highlands` works on the existing `PlayGame1` ma
 |---|---|---|---|
 | `Seed` | 1337 | 1337 | Same seed, same hills (and, on Highlands, the same island). |
 | `StepHeight` | 100 cm | 100 | Height of one step. |
-| `MaxHeightSteps` | 4 | 5 | Tallest ground. 0 = flat. |
-| `FeatureScaleCells` | 14 | 12 | Width of a hill in cells. |
+| `MaxHeightSteps` | 4 | 8 | Tallest ground. 0 = flat. |
+| `FeatureScaleCells` | 14 | 24 | Width of a hill in cells. |
 | `Roughness` | 0.35 | 0.4 | Fine detail on the hills' outlines. |
 | `PlateauBias` | 0.6 | 0.7 | 0 = terraces only; towards 1, more cliff-edged plateaus. |
 | `CliffHeightSteps` | 2 | 2 | Height of a plateau's cliff. |
@@ -251,7 +251,7 @@ Nothing is required: `GrantMoney.Highlands` works on the existing `PlayGame1` ma
 
 The choice lasts for the play session; stopping Play returns to the Editor's setup.
 
-**Instance counts** (Highlands, seed 21, from the test run): 1,879 playable cells, 44 of them ramp cells, 1,923 collision instances. Visible instances are one top per cell plus a side only for cells that stand above a neighbour, in at most 14 components (1 collision, 1 sides, 2 shades per height). All are 12-triangle cubes.
+**Instance counts** were measured on the first, 64 x 64 version of Highlands and have not been re-measured for the 192 x 192 map (expect roughly nine times as many; see §13). The small map, seed 21, from the test run: 1,879 playable cells, 44 of them ramp cells, 1,923 collision instances. Visible instances are one top per cell plus a side only for cells that stand above a neighbour, in at most 14 components (1 collision, 1 sides, 2 shades per height). All are 12-triangle cubes.
 
 ## 8. AI Prompts by Stage
 
@@ -371,6 +371,41 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 | 5 | Wrote 21 tests. First build compiled; 15 of 17 Terrain tests passed. | None needed. |
 | 6 | Fixed the ramp bug the tests found (§9.1); 17 of 17. | None needed. |
 | 7 | Ran the whole suite once; fixed one wrong test expectation (§9.2). | Play checks left to the developer (§10 Pending). |
+| 8 | After the developer played Highlands and asked for a much larger level: let generated maps be up to 192 x 192 cells and enlarged Highlands (§13). | Developer asked for the larger map. |
+
+---
+
+## 13. Update: a much larger Highlands (December 2026)
+
+After playing the first version, the developer asked for the experimental level to be much larger. Highlands is now **192 x 192 cells (192 m across)** instead of 64 x 64, about nine times the area.
+
+**Prompt:** "Everything is looking decent so far, for the multi leveled experimental level can you change things so the level is much larger?"
+
+**What limited the size.** Every map was read through `FGrantMoneyMapData`, whose arrays had rows of exactly 64 cells (the size of a TileGen export). The size was part of the pointer type, so no map could be bigger.
+
+**What changed.**
+
+| File | Change |
+|---|---|
+| `Public/MapArrays.h` | `MapSize` (64) stays the size of a TileGen export. New `MaxMapSize` (192) is the largest map and the row length of every map view. New `FMapArrays::HighlandsGridSize` (192). |
+| `Private/MapArrays.cpp` | Each TileGen export is copied once, on first use, into rows of `MaxMapSize`, so both kinds of map are read the same way. A generated map's storage is `MaxMapSize` square and it builds at its own size. A rebuild clears the storage first, so a smaller map leaves nothing behind. |
+| `Public/TerrainTypes.h` | `FFootprintSettings::GridSize` (16 to 192, default 64): the size a generated map is built at. Desert and Hell keep 64. |
+| `Public/GrantMoneyLevelDefinition.h`, `Private/GrantMoneyGameMode.cpp` | `RewardTotemCount` on a level definition (0 = the spawner's own 3). |
+| `Private/GrantMoneyLevelSelection.cpp` | Highlands: `GridSize` 192, `MaxHeightSteps` 5 → 8, `FeatureScaleCells` 12 → 24, `SafeZoneRadiusCells` 4 → 5, `RewardTotemCount` 12. |
+| Test helpers and `GeneratedFootprintTests.cpp` | Test maps declare rows of `MaxMapSize`. New test `Map.GeneratedFootprint.HighlandsIsALargeMap`. |
+
+**Rule for new code:** loop over a map with its `Width` and `Height`, never with a constant.
+
+**Tunable.** To try another size, change `FMapArrays::HighlandsGridSize` (up to 192). Going beyond 192 means raising `FGrantMoneyMapData::MaxMapSize` as well.
+
+**Verification.** Whole `GrantMoney` suite: 402 of 402, including the level-definition test that generates the 192 x 192 terrain and checks every cell can be reached on foot from the start. Not verified in the Editor: how long the larger map takes to build when it loads, the frame rate with about nine times as many blocks, and whether twelve totems and the three-minute run suit a map this size.
+
+**Yes/no checks for the developer**
+1. Does `GrantMoney.Highlands` load without a long freeze?
+2. Is the island clearly much larger, with ground on several levels?
+3. Does the game still run smoothly while looking across the map?
+4. Can you find reward totems without a long search?
+5. Do enemies still reach you everywhere, including on the highest ground?
 
 ---
 

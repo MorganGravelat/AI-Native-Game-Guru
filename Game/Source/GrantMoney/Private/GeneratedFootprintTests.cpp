@@ -371,4 +371,93 @@ bool FGeneratedFootprintSeparateMapsTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FGeneratedFootprintLargeMapTest,
+    "GrantMoney.Map.GeneratedFootprint.HighlandsIsALargeMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGeneratedFootprintLargeMapTest::RunTest(const FString& Parameters)
+{
+    auto CountPlayable = [](const FGrantMoneyMapData& Map, int32 FromX, int32 FromY)
+    {
+        int32 Count = 0;
+        for (int32 X = FromX; X < FGrantMoneyMapData::MaxMapSize; ++X)
+        {
+            for (int32 Y = FromY; Y < FGrantMoneyMapData::MaxMapSize; ++Y)
+            {
+                Count += (Map.Valid[X][Y] != 0 && Map.Ground[X][Y] != 0) ? 1 : 0;
+            }
+        }
+        return Count;
+    };
+
+    // A TileGen map keeps its 64 x 64 size, whatever the largest map is.
+    FGrantMoneyMapData TileGen;
+    if (!TestTrue(TEXT("Level 1 resolves"), FMapArrays::GetMap(1, TileGen)))
+    {
+        return false;
+    }
+    TestEqual(TEXT("TileGen width"), TileGen.Width, FGrantMoneyMapData::MapSize);
+    TestEqual(TEXT("TileGen height"), TileGen.Height, FGrantMoneyMapData::MapSize);
+    TestTrue(TEXT("TileGen data is valid"), TileGen.IsValid());
+
+    int32 TileGenCells = 0;
+    for (int32 X = 0; X < TileGen.Width; ++X)
+    {
+        for (int32 Y = 0; Y < TileGen.Height; ++Y)
+        {
+            TileGenCells += (TileGen.Valid[X][Y] != 0 && TileGen.Ground[X][Y] != 0) ? 1 : 0;
+        }
+    }
+    TestTrue(TEXT("Level 1 has its playable cells"), TileGenCells > 1000);
+
+    // Highlands uses the whole 192 x 192 grid.
+    FFootprintSettings Before;
+    TestTrue(TEXT("Highlands has a footprint"), FMapArrays::GetGeneratedMapFootprint(FMapArrays::HighlandsLevel, Before));
+    TestEqual(TEXT("Highlands asks for the large grid"), Before.GridSize, FMapArrays::HighlandsGridSize);
+
+    FGrantMoneyMapData Highlands;
+    if (!TestTrue(TEXT("Highlands resolves"), FMapArrays::GetMap(FMapArrays::HighlandsLevel, Highlands)))
+    {
+        return false;
+    }
+    TestTrue(TEXT("Its data is valid"), Highlands.IsValid());
+    TestEqual(TEXT("Highlands width"), Highlands.Width, FMapArrays::HighlandsGridSize);
+    TestEqual(TEXT("Highlands height"), Highlands.Height, FMapArrays::HighlandsGridSize);
+
+    const int32 LargeCells = CountPlayable(Highlands, 0, 0);
+    TestTrue(TEXT("Several times the play area of a TileGen map"), LargeCells > TileGenCells * 5);
+    TestTrue(TEXT("The island reaches past the old 64-cell limit"), CountPlayable(Highlands, FGrantMoneyMapData::MapSize, FGrantMoneyMapData::MapSize) > 0);
+    TestFalse(TEXT("It has safe start cells"), FPlayerSpawnResolver::FindSafeStartCells(Highlands).IsEmpty());
+
+    TArray<uint8> Mask;
+    Mask.Init(0, Highlands.Width * Highlands.Height);
+    for (int32 X = 0; X < Highlands.Width; ++X)
+    {
+        for (int32 Y = 0; Y < Highlands.Height; ++Y)
+        {
+            Mask[X * Highlands.Width + Y] = (Highlands.Valid[X][Y] != 0 && Highlands.Ground[X][Y] != 0) ? 1 : 0;
+        }
+    }
+    TestTrue(TEXT("One piece"), FGeneratedFootprint::IsConnected(Mask, Highlands.Width));
+
+    // Shrinking a generated map leaves nothing of the larger one behind.
+    FFootprintSettings Small = Before;
+    Small.GridSize = FGrantMoneyMapData::MapSize;
+    TestTrue(TEXT("Footprint can be changed"), FMapArrays::SetGeneratedMapFootprint(FMapArrays::HighlandsLevel, Small));
+    FGrantMoneyMapData Shrunk;
+    TestTrue(TEXT("Shrunk map resolves"), FMapArrays::GetMap(FMapArrays::HighlandsLevel, Shrunk));
+    TestEqual(TEXT("Shrunk width"), Shrunk.Width, FGrantMoneyMapData::MapSize);
+    TestEqual(TEXT("No cells left beyond the smaller grid (X)"), CountPlayable(Shrunk, FGrantMoneyMapData::MapSize, 0), 0);
+    TestEqual(TEXT("No cells left beyond the smaller grid (Y)"), CountPlayable(Shrunk, 0, FGrantMoneyMapData::MapSize), 0);
+    TestTrue(TEXT("The small map still has cells"), CountPlayable(Shrunk, 0, 0) > 600);
+
+    TestTrue(TEXT("Restored"), FMapArrays::SetGeneratedMapFootprint(FMapArrays::HighlandsLevel, Before));
+    FGrantMoneyMapData Restored;
+    TestTrue(TEXT("Restored map resolves"), FMapArrays::GetMap(FMapArrays::HighlandsLevel, Restored));
+    TestEqual(TEXT("Back to the large grid"), Restored.Width, FMapArrays::HighlandsGridSize);
+    TestEqual(TEXT("Same island as before"), CountPlayable(Restored, 0, 0), LargeCells);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

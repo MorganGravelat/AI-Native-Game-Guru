@@ -35,8 +35,8 @@ namespace SpawnerTest
     struct FScene
     {
         FTestWorldWrapper WorldWrapper;
-        uint16 Ground[N][N];
-        uint8 Valid[N][N];
+        uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+        uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
         FSpawnArena Arena;
         ACharacter* Player = nullptr;
         AEnemySpawner* Spawner = nullptr;

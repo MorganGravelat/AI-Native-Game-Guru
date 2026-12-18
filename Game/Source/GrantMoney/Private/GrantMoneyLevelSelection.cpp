@@ -146,14 +146,20 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Highlands.DisplayName = FText::FromString(TEXT("Highlands"));
 	Highlands.MapLevel = FMapArrays::HighlandsLevel;
 	Highlands.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Island);
+	// A big map: 192 x 192 cells (192 m across), nine times the area of a TileGen map.
+	Highlands.Footprint.GridSize = FMapArrays::HighlandsGridSize;
 	Highlands.bGenerateTerrain = true;
 	Highlands.Terrain.Seed = FMapArrays::DefaultGeneratedSeed;
-	Highlands.Terrain.MaxHeightSteps = 5;
-	Highlands.Terrain.FeatureScaleCells = 12.0f;
+	// Taller and broader hills than the small version had, so the extra room reads as several levels
+	// of ground rather than the same bumps repeated.
+	Highlands.Terrain.MaxHeightSteps = 8;
+	Highlands.Terrain.FeatureScaleCells = 24.0f;
 	Highlands.Terrain.Roughness = 0.4f;
 	Highlands.Terrain.PlateauBias = 0.7f;
 	Highlands.Terrain.CliffHeightSteps = 2;
-	Highlands.Terrain.SafeZoneRadiusCells = 4;
+	Highlands.Terrain.SafeZoneRadiusCells = 5;
+	// Three totems would be lost on a map this size.
+	Highlands.RewardTotemCount = 12;
 	Result.Add(Highlands);
 
 	return Result;

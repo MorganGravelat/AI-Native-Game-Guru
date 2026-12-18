@@ -134,6 +134,11 @@ struct GRANTMONEY_API FGrantMoneyLevelDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Run", meta = (ClampMin = "0.0", Units = "s"))
 	float RunDurationSeconds = 0.0f;
 
+	// How many reward totems the level scatters. 0 = whatever the level's ARewardTotemSpawner has (3).
+	// A large map needs more, or they are too far apart to find.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Run", meta = (ClampMin = "0"))
+	int32 RewardTotemCount = 0;
+
 	// The enemy mix. Empty = the spawner's own roster (the Module 3/SCRUM-X3 default).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Enemies")
 	TArray<FEnemyRosterEntry> Roster;

@@ -14,8 +14,8 @@ namespace SpawnPlacementTest
     // a hole at (6, 5) where Ground is 0.
     struct FTestArena
     {
-        uint16 Ground[N][N];
-        uint8 Valid[N][N];
+        uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+        uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
         FSpawnArena Arena;
 
         explicit FTestArena(const FTransform& MapToWorld = FTransform::Identity)

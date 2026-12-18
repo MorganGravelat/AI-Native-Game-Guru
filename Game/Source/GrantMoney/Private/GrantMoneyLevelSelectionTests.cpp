@@ -286,7 +286,7 @@ bool FLevelDefinitionsValidTest::RunTest(const FString& Parameters)
         }
 
         // One connected footprint with somewhere safe to start.
-        constexpr int32 Size = FGrantMoneyMapData::MapSize;
+        const int32 Size = Map.Width;
         TArray<uint8> Mask;
         Mask.Init(0, Size * Size);
         for (int32 X = 0; X < Size; ++X)

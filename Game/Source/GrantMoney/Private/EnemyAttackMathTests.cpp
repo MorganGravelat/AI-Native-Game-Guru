@@ -15,8 +15,8 @@ namespace EnemyMathTest
     // (X * 100, Y * 100). The arrays must outlive the arena.
     struct FTestMap
     {
-        uint16 Ground[N][N];
-        uint8 Valid[N][N];
+        uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+        uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
         FSpawnArena Arena;
 
         explicit FTestMap(int32 MaxCell)
