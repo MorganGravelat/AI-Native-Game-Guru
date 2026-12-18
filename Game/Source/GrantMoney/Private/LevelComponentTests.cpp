@@ -208,4 +208,44 @@ bool FLevelComponentIgnoresOtherStatsTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelComponentRestoreTest,
+    "GrantMoney.Progression.LevelComponent.RestoreProgressIsSilent",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelComponentRestoreTest::RunTest(const FString& Parameters)
+{
+    LevelTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    // Level 3 with 12 XP into it and 42 XP earned in total: what a player might arrive on the next level with.
+    Scene.Level->RestoreProgress(3, 12.0f, 42.0f);
+    TestEqual(TEXT("Level restored"), Scene.Level->GetLevel(), 3);
+    TestEqual(TEXT("XP into the level restored"), Scene.Level->GetXpIntoLevel(), 12.0f);
+    TestEqual(TEXT("The running total is restored"), Scene.Stats->GetBaseStat(EGrantMoneyStat::Experience), 42.0f);
+    TestEqual(TEXT("No level-up fired, so no upgrade is offered again"), Scene.Listener->LevelUps.Num(), 0);
+    TestEqual(TEXT("The next level still needs level 3's threshold"), Scene.Level->GetXpToNextLevel(), 30.0f);
+
+    // Levelling carries on from there as normal.
+    Scene.GainXp(18.0f);
+    TestEqual(TEXT("12 + 18 reaches level 4"), Scene.Level->GetLevel(), 4);
+    TestEqual(TEXT("with nothing left over"), Scene.Level->GetXpIntoLevel(), 0.0f);
+    if (TestEqual(TEXT("One level-up, the real one"), Scene.Listener->LevelUps.Num(), 1))
+    {
+        TestEqual(TEXT("To level 4"), Scene.Listener->LevelUps[0].Key, 4);
+        TestEqual(TEXT("From level 3"), Scene.Listener->LevelUps[0].Value, 3);
+    }
+    TestEqual(TEXT("The total kept counting"), Scene.Stats->GetBaseStat(EGrantMoneyStat::Experience), 60.0f);
+
+    // Bad input is made safe: a level below 1, and more XP than the level holds.
+    Scene.Level->RestoreProgress(0, 500.0f, 5.0f);
+    TestEqual(TEXT("A level below 1 is level 1"), Scene.Level->GetLevel(), 1);
+    TestTrue(TEXT("XP into the level stays below its threshold"), Scene.Level->GetXpIntoLevel() < Scene.Level->GetXpToNextLevel());
+    TestEqual(TEXT("Still no extra level-ups"), Scene.Listener->LevelUps.Num(), 1);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

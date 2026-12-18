@@ -95,6 +95,10 @@ public:
 	// The same screen and flow for a win (Restart / Quit, game paused, cursor shown) with a "Victory!" title.
 	void ShowVictory(float SurvivalSeconds, float Experience);
 
+	// Either result screen with its two lines already written (SCRUM-X5: a run of several levels shows
+	// its totals in them). bWon picks the Victory screen and title.
+	void ShowRunResultLines(bool bWon, const FString& TimeLine, const FString& XpLine);
+
 	// Closes the pause menu if it is open, then shows (creating it the first time) the level-up choice
 	// screen for InUpgrades, refreshing it with InUpgrades->GetCurrentOptions(), and pauses the game —
 	// the same mechanism as ShowGameOver, which is how "suspend combat, the run timer and
@@ -111,8 +115,8 @@ private:
 	void OpenPauseMenu();
 	void ClosePauseMenu();
 
-	// Shared by ShowGameOver and ShowVictory.
-	void ShowRunResult(TSubclassOf<UGameOverWidget> WidgetClass, const FText& Title, float SurvivalSeconds, float Experience);
+	// Shared by ShowGameOver, ShowVictory and ShowRunResultLines.
+	void ShowRunResult(TSubclassOf<UGameOverWidget> WidgetClass, const FText& Title, const FString& TimeLine, const FString& XpLine);
 
 	void HandleCameraTurn(const FInputActionValue& Value);
 	void HandleCameraLookUp(const FInputActionValue& Value);

@@ -17,10 +17,15 @@ enum class EGrantMoneyRunState : uint8
 	Active,
 	// The survival timer reached zero. Normal spawning stops (by default) and the boss fight starts here (ABossEncounter).
 	BossPhase,
-	// The boss was defeated.
+	// The boss was defeated and the run is over (the last level, or a single level).
 	Won,
 	// The player died, or the run was otherwise lost.
-	Lost
+	Lost,
+	// The boss was defeated on a level that has another one after it (SCRUM-X5): a portal has appeared
+	// and must be charged while enemies swarm. The player can still die here.
+	PortalPhase,
+	// The player went through the portal. This level is finished and the next one is about to load.
+	LevelComplete
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGrantMoneyRunStateChanged, EGrantMoneyRunState, OldState, EGrantMoneyRunState, NewState);
@@ -34,6 +39,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnGrantMoneyBossPhaseStarted);
  * The one authoritative owner of a timed survival run: its state and its clock.
  *
  * States: Starting -> Active -> BossPhase -> Won, with Lost reachable from Active and BossPhase.
+ * On a campaign level that is not the last (SCRUM-X5, see bBossDefeatOpensPortal) the boss's death does
+ * not win: BossPhase -> PortalPhase -> LevelComplete, with Lost reachable from PortalPhase too.
  * No state is ever re-entered, so a listener hears each transition at most once per run.
  *
  *  - Starting: waits for StartRun (called by the game mode once the map and player are ready), then for
@@ -47,6 +54,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnGrantMoneyBossPhaseStarted);
  *    become true in the same tick always resolve to Lost: UHealthComponent marks itself dead synchronously,
  *    before its OnDeath delegate fires, so by the time anything evaluates RequestWin the death is already
  *    visible even if the player's own OnDeath handler (which calls RequestLoss) has not run yet that tick.
+ *
+ *  - PortalPhase: waits for RequestLevelComplete (the player entering the charged portal) or RequestLoss.
+ *    The survival clock stays at zero. Normal spawning is off; the portal turns the spawner's swarm mode on.
+ *  - Won, Lost and LevelComplete are final.
  *
  * The clock moves only when the actor ticks, so pausing the game (UGameplayStatics::SetGamePaused) and time
  * dilation affect it the way they affect everything else in the game.
@@ -84,9 +95,31 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Run")
 	bool RequestWin();
 
-	// Active or BossPhase -> Lost. Returns false (and changes nothing) in any other state.
+	// Active, BossPhase or PortalPhase -> Lost. Returns false (and changes nothing) in any other state.
 	UFUNCTION(BlueprintCallable, Category = "Run")
 	bool RequestLoss();
+
+	// What the boss's death asks for: RequestPortalPhase when bBossDefeatOpensPortal is set, otherwise
+	// RequestWin. ABossEncounter calls this, so it never needs to know which kind of level it is on.
+	UFUNCTION(BlueprintCallable, Category = "Run")
+	bool RequestBossDefeated();
+
+	// BossPhase -> PortalPhase. Refused in any other state, and if the player is already dead (the same
+	// tie-break as RequestWin: a dead player cannot move the run forward).
+	UFUNCTION(BlueprintCallable, Category = "Run")
+	bool RequestPortalPhase();
+
+	// PortalPhase -> LevelComplete. Refused in any other state, and if the player is already dead.
+	UFUNCTION(BlueprintCallable, Category = "Run")
+	bool RequestLevelComplete();
+
+	// True for Won, Lost and LevelComplete: nothing follows them.
+	static bool IsFinalState(EGrantMoneyRunState InState);
+
+	// Off (the default, and Module 3's behaviour): the boss's death wins the run. On: it opens the portal
+	// phase instead. The GameMode turns it on for every campaign level except the last.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Run")
+	bool bBossDefeatOpensPortal = false;
 
 	// Tells the run who the player is, so RequestWin can refuse victory if they have already died.
 	// Pass null to clear it (RequestWin then never refuses for this reason).
@@ -138,7 +171,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Run")
 	FOnGrantMoneyBossPhaseStarted OnBossPhaseStarted;
 
-	// "Starting", "Active", "Boss Phase", "Won" or "Lost".
+	// "Starting", "Active", "Boss Phase", "Won", "Lost", "Portal" or "Level Complete".
 	static FString GetStateLabel(EGrantMoneyRunState InState);
 
 	// Seconds as M:SS, rounding up so a clock reads 0:01 until it really is zero.
@@ -147,6 +180,9 @@ public:
 private:
 	// Applies a legal transition and broadcasts it. Returns false if NewState cannot follow the current state.
 	bool TryTransition(EGrantMoneyRunState NewState);
+
+	// True if the player given to SetPlayerHealthComponent is dead.
+	bool IsPlayerDead() const;
 
 	void BroadcastTimeIfChanged();
 

@@ -19,6 +19,7 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "HealthComponent.h"
+#include "StatsComponent.h"
 #include "RunController.h"
 #include "SlimeEnemy.h"
 #include "Tests/AutomationCommon.h"
@@ -962,6 +963,133 @@ bool FEnemySpawnerClassByNameTest::RunTest(const FString& Parameters)
     // "Slime" can be redirected to the spawner's own basic enemy (a Blueprint child in the real level).
     TestTrue(TEXT("Slime uses the class passed in"), AEnemySpawner::FindEnemyClassByName(TEXT("slime"), ABruteEnemy::StaticClass()) == ABruteEnemy::StaticClass());
     TestTrue(TEXT("Other names ignore it"), AEnemySpawner::FindEnemyClassByName(TEXT("Flyer"), ABruteEnemy::StaticClass()) == AFlyerEnemy::StaticClass());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerLevelScalingTest,
+    "GrantMoney.Run.EnemySpawner.LevelDifficultyIsAppliedToEverySpawn",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerLevelScalingTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, SpawnerTest::MapMax, SpawnerTest::MapCentre))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 300.0f;
+    Spawner->MaxSpawnDistance = 700.0f;
+
+    const AEnemySpawner* Defaults = GetDefault<AEnemySpawner>();
+    TestEqual(TEXT("Health is not scaled by default"), Defaults->EnemyHealthMultiplier, 1.0f);
+    TestEqual(TEXT("Damage is not scaled by default"), Defaults->EnemyDamageMultiplier, 1.0f);
+    TestFalse(TEXT("The clear-path rule is off by default"), Defaults->bRequireClearPathToPlayer);
+
+    // Module 3: an enemy from an unscaled spawner is exactly its class.
+    AEnemyBase* Plain = Spawner->TrySpawnEnemy();
+    if (!TestNotNull(TEXT("A plain enemy spawned"), Plain))
+    {
+        return false;
+    }
+    const float BaseHealth = Plain->GetHealth()->GetMaxHealth();
+    const float BaseDamage = Plain->GetStats()->GetStat(EGrantMoneyStat::ContactDamage);
+    TestEqual(TEXT("Its attacks are unscaled"), Plain->GetAttackDamageScale(), 1.0f);
+
+    // A later level: every way the spawner makes an enemy goes through the same scaling.
+    Spawner->EnemyHealthMultiplier = 2.4f;
+    Spawner->EnemyDamageMultiplier = 1.7f;
+
+    AEnemyBase* FromTimer = Spawner->TrySpawnEnemy();
+    AEnemyBase* FromCommand = Spawner->SpawnEnemyOfClass(ASlimeEnemy::StaticClass(), 300.0f, 700.0f);
+    const FEnemySpawnBatchResult Batch = Spawner->SpawnBatch();
+    if (!TestNotNull(TEXT("A roster spawn"), FromTimer) || !TestNotNull(TEXT("A direct spawn"), FromCommand) || !TestTrue(TEXT("A batch spawned"), Batch.Spawned > 0))
+    {
+        return false;
+    }
+
+    int32 Scaled = 0;
+    for (const AEnemyBase* Enemy : Scene.Enemies())
+    {
+        if (Enemy == Plain)
+        {
+            continue;
+        }
+
+        ++Scaled;
+        TestEqual(TEXT("Health x2.4"), Enemy->GetHealth()->GetMaxHealth(), BaseHealth * 2.4f, 0.01f);
+        TestEqual(TEXT("At full health"), Enemy->GetHealth()->GetHealth(), BaseHealth * 2.4f, 0.01f);
+        TestEqual(TEXT("Touch damage x1.7"), Enemy->GetStats()->GetStat(EGrantMoneyStat::ContactDamage), BaseDamage * 1.7f, 0.01f);
+        TestEqual(TEXT("Attack damage x1.7"), Enemy->GetAttackDamageScale(), 1.7f);
+    }
+    TestTrue(TEXT("Every later enemy was scaled"), Scaled >= 3);
+    TestEqual(TEXT("The earlier enemy is unchanged"), Plain->GetHealth()->GetMaxHealth(), BaseHealth);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerClearPathTest,
+    "GrantMoney.Run.EnemySpawner.ClearPathRuleKeepsSpawnsOnThePlayersSideOfAGap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerClearPathTest::RunTest(const FString& Parameters)
+{
+    // A 30 x 20 map with the player on the left half.
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, FIntPoint(0, 0), FIntPoint(29, 19), FVector(700.0, 1000.0, 100.0), 500.0f))
+    {
+        return false;
+    }
+
+    // A gap three cells wide splits the map in two (columns 14..16). The ground slab is still there, so
+    // only the map data says "this is not part of the level", as with the gaps between Hell's arenas.
+    for (int32 X = 14; X <= 16; ++X)
+    {
+        for (int32 Y = 0; Y <= 19; ++Y)
+        {
+            Scene.Valid[X][Y] = 0;
+        }
+    }
+    Scene.Spawner->SetArenaOverride(Scene.Arena);
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 400.0f;
+    Spawner->MaxSpawnDistance = 1900.0f;
+    Spawner->MaxActiveEnemiesAtStart = 200;
+    Spawner->MaxActiveEnemiesAtEnd = 200;
+    Spawner->MaxPlacementAttempts = 24;
+
+    // Without the rule enemies appear on both sides.
+    int32 FarSide = 0;
+    for (int32 Index = 0; Index < 40; ++Index)
+    {
+        if (const AEnemyBase* Enemy = Spawner->TrySpawnEnemy())
+        {
+            FarSide += Enemy->GetActorLocation().X > 1650.0 ? 1 : 0;
+        }
+    }
+    TestTrue(TEXT("Without the rule some enemies spawn across the gap"), FarSide > 0);
+
+    for (AEnemyBase* Enemy : Scene.Enemies())
+    {
+        Enemy->Destroy();
+    }
+
+    // With it, every enemy has a straight line to the player that stays on the map.
+    Spawner->bRequireClearPathToPlayer = true;
+    int32 Spawned = 0;
+    for (int32 Index = 0; Index < 40; ++Index)
+    {
+        if (const AEnemyBase* Enemy = Spawner->TrySpawnEnemy())
+        {
+            ++Spawned;
+            TestTrue(TEXT("Spawned on the player's side of the gap"), Enemy->GetActorLocation().X < 1350.0);
+            TestTrue(TEXT("With a clear line to the player"), Scene.Arena.IsSegmentPlayable(Enemy->GetActorLocation(), Scene.Player->GetActorLocation()));
+        }
+    }
+    TestTrue(TEXT("Enemies still spawn"), Spawned >= 20);
     return true;
 }
 

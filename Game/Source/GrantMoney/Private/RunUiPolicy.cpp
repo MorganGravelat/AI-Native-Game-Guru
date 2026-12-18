@@ -4,6 +4,11 @@
 
 bool FRunUiPolicy::IsTerminal(EGrantMoneyRunState State)
 {
+	return ARunController::IsFinalState(State);
+}
+
+bool FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState State)
+{
 	return State == EGrantMoneyRunState::Won || State == EGrantMoneyRunState::Lost;
 }
 

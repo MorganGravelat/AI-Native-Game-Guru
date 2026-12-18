@@ -22,7 +22,7 @@ enum class EBossEncounterState : uint8
 	Spawning,
 	// The boss is alive.
 	Fighting,
-	// The boss died and the run was asked to win.
+	// The boss died and the run accepted it: it was won, or (SCRUM-X5) the portal phase began.
 	Defeated,
 	// Every placement attempt failed. The run is stuck in BossPhase and the HUD says why (GetSpawnDiagnostic).
 	Failed,
@@ -33,7 +33,12 @@ enum class EBossEncounterState : uint8
 /**
  * Runs the one boss fight of a run. When the ARunController enters BossPhase it spawns exactly one
  * BossClass at a location validated by the level's AEnemySpawner (FindSpawnLocationForClass: playable cells,
- * ground, clearance), starts its emergence, and watches it. The boss's death asks the run to win (once).
+ * ground, clearance), starts its emergence, and watches it. The boss's death tells the run once
+ * (ARunController::RequestBossDefeated): the run then wins, or opens the portal phase on a campaign level
+ * that has another level after it (SCRUM-X5).
+ *
+ * A level definition can change the boss without a new class: BossHealthMultiplier and
+ * BossDamageMultiplier scale it (AEnemyBase::ApplyDifficultyScaling), and bTintBoss recolours a slime boss.
  *
  *  - Normal slimes that are alive stay alive. Whether new ones spawn is the run's policy
  *    (ARunController::bAllowNormalSpawnsInBossPhase, off by default).
@@ -61,6 +66,20 @@ public:
 	// Shown above the boss health bar.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss")
 	FString BossDisplayName = TEXT("Slime Boss");
+
+	// Multiplies the boss's max health and damage when it spawns (SCRUM-X5; set per level). 1 = unchanged.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss", meta = (ClampMin = "0.1"))
+	float BossHealthMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss", meta = (ClampMin = "0.1"))
+	float BossDamageMultiplier = 1.0f;
+
+	// On: a boss that has a body colour (ABossSlimeEnemy) takes BossColor instead of its own.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss")
+	bool bTintBoss = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss", meta = (EditCondition = "bTintBoss"))
+	FLinearColor BossColor = FLinearColor(0.7f, 0.1f, 1.6f);
 
 	// Ground-plane distance from the player at which the boss may appear.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss|Spawn", meta = (ClampMin = "0.0", Units = "cm"))

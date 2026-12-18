@@ -67,6 +67,10 @@ struct GRANTMONEY_API FSpawnArena
 	// and eight points on the rim, so a circle that sticks out past a map edge is rejected.
 	bool IsFootprintPlayable(const FVector& Centre, float Radius) const;
 
+	// True if the straight ground-plane line from A to B stays on playable cells the whole way (SCRUM-X5).
+	// Sampled every half cell, so a gap at least one cell wide is always seen.
+	bool IsSegmentPlayable(const FVector& A, const FVector& B) const;
+
 	// Builds the arena for a renderer's selected level. False if the level is not a valid registered map.
 	static bool FromRenderer(const ATileMapRenderer* Renderer, FSpawnArena& OutArena);
 };

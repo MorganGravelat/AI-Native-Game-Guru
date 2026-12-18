@@ -354,6 +354,14 @@ void ATileMapRenderer::ApplyLevelDefinition(const FGrantMoneyLevelDefinition& De
     TerrainSettings = Definition.Terrain;
     TerrainTheme = Definition.Theme;
     CachedTerrain.Reset();
+
+    // A generated map is shaped here, before anything reads it: the player's start cell is picked from
+    // the map data before the terrain is first asked for (SCRUM-X5).
+    if (FMapArrays::IsGeneratedMap(LevelToRender))
+    {
+        FMapArrays::SetGeneratedMapFootprint(LevelToRender, Definition.Footprint);
+        FMapArrays::SetGeneratedMapSeed(LevelToRender, TerrainSettings.Seed);
+    }
 }
 
 void ATileMapRenderer::ClearGeneratedComponents()
@@ -708,12 +716,27 @@ void ATileMapRenderer::BuildMap()
 
     if (bGenerateBoundaries)
     {
+        // A level's theme can paint the wall (SCRUM-X5). A Boundary Material set on the actor still wins.
+        UMaterialInterface* WallMaterial = BoundaryMaterial;
+
+        if (!WallMaterial && TerrainTheme.bTintBoundaryWall && TerrainColorMaterial)
+        {
+            UMaterialInstanceDynamic* TintedWall = UMaterialInstanceDynamic::Create(TerrainColorMaterial, this);
+
+            if (TintedWall)
+            {
+                TintedWall->SetFlags(RF_Transient);
+                TintedWall->SetVectorParameterValue(TEXT("Color"), TerrainTheme.WallColor);
+                WallMaterial = TintedWall;
+            }
+        }
+
         FMapBoundaryGenerator::GenerateBoundary(
             this,
             SceneRoot,
             MapData,
             BoundaryCubeMesh,
-            BoundaryMaterial,
+            WallMaterial,
             TileSize,
             WallHeight,
             WallThickness,

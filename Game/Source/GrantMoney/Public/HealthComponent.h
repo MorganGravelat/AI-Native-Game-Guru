@@ -46,6 +46,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	float Heal(float Amount);
 
+	// Sets current health to Fraction (0..1) of max health as a restore of saved state, not as damage or
+	// healing (SCRUM-X5: the player arriving on the next level): OnHealthChanged fires with a delta of 0,
+	// so health bars refresh but nothing treats it as a hit. A living owner is never left below 1 health.
+	// Ignored when dead.
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	void RestoreHealthFraction(float Fraction);
+
 	UFUNCTION(BlueprintPure, Category = "Health")
 	float GetHealth() const { return CurrentHealth; }
 

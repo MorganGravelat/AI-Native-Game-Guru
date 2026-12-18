@@ -98,7 +98,7 @@ void ASpitterEnemy::FireShot(AActor* TargetActor)
 
 	Telegraph->Radius = SpitRadius;
 	Telegraph->FuseSeconds = SpitFuseSeconds;
-	Telegraph->Damage = SpitDamage;
+	Telegraph->Damage = SpitDamage * GetAttackDamageScale();
 	Telegraph->Begin(GroundPoint, true, GetActorLocation() + GetActorRotation().RotateVector(MouthOffset));
 	LastTelegraph = Telegraph;
 

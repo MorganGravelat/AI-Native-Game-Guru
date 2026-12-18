@@ -115,7 +115,20 @@ public:
 	// other.
 	static bool CanEnemyAttackHurt(const AActor* Actor);
 
-	// True once the run has been won or lost. Enemy projectiles and telegraphs remove themselves then.
+	// Makes this enemy tougher or weaker for the level it is on (SCRUM-X5): its max health and its touch
+	// damage are multiplied (as stat modifiers, so nothing is overwritten) and it is healed to the new
+	// maximum; DamageMultiplier is also remembered for attacks that do not use the ContactDamage stat
+	// (see GetAttackDamageScale). The one place level difficulty reaches an enemy: the spawner and the
+	// boss encounter call it right after spawning. Only the first call does anything.
+	void ApplyDifficultyScaling(float HealthMultiplier, float DamageMultiplier);
+
+	// What an attack with its own damage number (an arrow, a spit, a slam) multiplies it by. 1 until
+	// ApplyDifficultyScaling says otherwise.
+	float GetAttackDamageScale() const { return AttackDamageScale; }
+
+	bool HasDifficultyScaling() const { return bDifficultyScalingApplied; }
+
+	// True once the run has ended (won, lost or the level cleared). Enemy projectiles and telegraphs remove themselves then.
 	static bool IsRunOver(const UWorld* World);
 
 	// Where the enemy died (world transform), captured at the start of death handling, before it
@@ -291,6 +304,10 @@ private:
 	bool bIsEmerging = false;
 
 	bool bIsClimbing = false;
+
+	// Set by ApplyDifficultyScaling.
+	float AttackDamageScale = 1.0f;
+	bool bDifficultyScalingApplied = false;
 
 	// bOrientRotationToMovement from before the climb. It is off while climbing, since Flying mode would
 	// otherwise pitch the enemy to face straight up the wall.

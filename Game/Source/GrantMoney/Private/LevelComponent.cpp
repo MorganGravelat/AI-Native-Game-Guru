@@ -40,6 +40,27 @@ float ULevelComponent::GetThreshold(int32 ForLevel) const
 	return FMath::Max(UE_KINDA_SMALL_NUMBER, LevelThresholds[Index]);
 }
 
+void ULevelComponent::RestoreProgress(int32 InLevel, float InXpIntoLevel, float TotalExperience)
+{
+	// The level first, so anything that reacts to the Experience stat changing already reads the right level.
+	Level = FMath::Max(1, InLevel);
+	XpIntoLevel = FMath::Clamp(InXpIntoLevel, 0.0f, FMath::Max(0.0f, GetThreshold(Level) - UE_KINDA_SMALL_NUMBER));
+
+	if (!Stats && GetOwner())
+	{
+		Stats = GetOwner()->FindComponentByClass<UStatsComponent>();
+	}
+
+	if (Stats)
+	{
+		bRestoringProgress = true;
+		Stats->SetBaseStat(EGrantMoneyStat::Experience, FMath::Max(0.0f, TotalExperience));
+		bRestoringProgress = false;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("LevelComponent: %s restored to level %d (%.1f XP into it, %.0f XP in total)."), *GetNameSafe(GetOwner()), Level, XpIntoLevel, TotalExperience);
+}
+
 float ULevelComponent::GetProgressFraction() const
 {
 	const float ToNext = GetXpToNextLevel();
@@ -48,7 +69,7 @@ float ULevelComponent::GetProgressFraction() const
 
 void ULevelComponent::HandleStatChanged(EGrantMoneyStat Stat, float OldValue, float NewValue)
 {
-	if (Stat != EGrantMoneyStat::Experience || NewValue <= OldValue)
+	if (Stat != EGrantMoneyStat::Experience || NewValue <= OldValue || bRestoringProgress)
 	{
 		return;
 	}

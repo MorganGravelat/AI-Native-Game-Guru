@@ -288,4 +288,46 @@ bool FHealthComponentInvulnerabilityTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FHealthComponentRestoreFractionTest,
+    "GrantMoney.Combat.HealthComponent.RestoreHealthFractionIsNotAHit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FHealthComponentRestoreFractionTest::RunTest(const FString& Parameters)
+{
+    HealthTest::FTestActor Test;
+    if (!Test.Create(*this, true, 200.0f))
+    {
+        return false;
+    }
+
+    const int32 ChangesBefore = Test.Listener->HealthChangedCount;
+    Test.Health->RestoreHealthFraction(0.4f);
+    TestEqual(TEXT("40% of 200"), Test.Health->GetHealth(), 80.0f);
+    TestEqual(TEXT("Listeners are told, so health bars refresh"), Test.Listener->HealthChangedCount, ChangesBefore + 1);
+    TestEqual(TEXT("with the new health"), Test.Listener->LastHealth, 80.0f);
+    TestEqual(TEXT("and a delta of 0: it is not damage and not healing"), Test.Listener->LastDelta, 0.0f);
+    TestEqual(TEXT("Nobody died"), Test.Listener->DeathCount, 0);
+
+    Test.Health->RestoreHealthFraction(5.0f);
+    TestEqual(TEXT("Clamped at full"), Test.Health->GetHealth(), 200.0f);
+
+    Test.Health->RestoreHealthFraction(0.0f);
+    TestEqual(TEXT("A living owner keeps at least 1 health"), Test.Health->GetHealth(), 1.0f);
+    TestFalse(TEXT("and is not dead"), Test.Health->IsDead());
+
+    // Invulnerability does not block a restore (the player is invulnerable while travelling).
+    Test.Health->AddInvulnerability(TEXT("Portal"));
+    Test.Health->RestoreHealthFraction(0.5f);
+    TestEqual(TEXT("Restored while invulnerable"), Test.Health->GetHealth(), 100.0f);
+    Test.Health->RemoveInvulnerability(TEXT("Portal"));
+
+    // The dead stay dead.
+    Test.Health->ApplyDamage(1000.0f);
+    TestTrue(TEXT("Dead"), Test.Health->IsDead());
+    Test.Health->RestoreHealthFraction(1.0f);
+    TestEqual(TEXT("A restore does not revive"), Test.Health->GetHealth(), 0.0f);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

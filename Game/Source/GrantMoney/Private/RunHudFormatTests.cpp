@@ -139,4 +139,42 @@ bool FRunHudFormatAttackUpgradesTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunHudFormatLevelsTest,
+    "GrantMoney.UI.RunHudFormat.LevelLinesAndRunTotals",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunHudFormatLevelsTest::RunTest(const FString& Parameters)
+{
+    const FText Desert = FText::FromString(TEXT("Desert"));
+    const FText Highlands = FText::FromString(TEXT("Highlands"));
+
+    // The phase line tells the player what the portal phase wants from them.
+    TestEqual(TEXT("Portal phase"), FRunHudFormat::FormatPhase(EGrantMoneyRunState::PortalPhase, false), FString(TEXT("Portal: charge it!")));
+    TestEqual(TEXT("Portal phase, paused"), FRunHudFormat::FormatPhase(EGrantMoneyRunState::PortalPhase, true), FString(TEXT("Portal: charge it! (paused)")));
+    TestEqual(TEXT("Level complete"), FRunHudFormat::FormatPhase(EGrantMoneyRunState::LevelComplete, false), FString(TEXT("Level Complete")));
+    TestEqual(TEXT("Older phases are unchanged"), FRunHudFormat::FormatPhase(EGrantMoneyRunState::Active, false), FString(TEXT("Active")));
+
+    // The level line and the intro toast.
+    TestEqual(TEXT("A campaign level"), FRunHudFormat::FormatLevelLine(2, 3, Desert), FString(TEXT("Level 2/3: Desert")));
+    TestEqual(TEXT("A level on its own is just its name"), FRunHudFormat::FormatLevelLine(1, 1, Highlands), FString(TEXT("Highlands")));
+    TestEqual(TEXT("A number past the end is clamped"), FRunHudFormat::FormatLevelLine(9, 3, Desert), FString(TEXT("Level 3/3: Desert")));
+    TestEqual(TEXT("The intro of a campaign level"), FRunHudFormat::FormatLevelIntro(2, 3, Desert), FString(TEXT("Level 2 of 3  -  Desert")));
+    TestEqual(TEXT("The intro of a level on its own"), FRunHudFormat::FormatLevelIntro(1, 1, Highlands), FString(TEXT("Highlands")));
+
+    // The result screen. A single level reads exactly as it did in Module 3.
+    TestEqual(TEXT("Single level, time"), FRunHudFormat::FormatResultTimeLine(180.0f, 1, 1, 1, true), FString(TEXT("Survived 3:00")));
+    TestEqual(TEXT("Single level, lost"), FRunHudFormat::FormatResultTimeLine(75.0f, 1, 1, 0, false), FString(TEXT("Survived 1:15")));
+    TestEqual(TEXT("Single level, XP"), FRunHudFormat::FormatResultXpLine(42.9f, 180.0f, 1), FString(TEXT("XP: 42")));
+
+    // A run of several levels folds its totals into the same two lines.
+    TestEqual(TEXT("Campaign won"), FRunHudFormat::FormatResultTimeLine(552.0f, 3, 3, 3, true), FString(TEXT("Survived 9:12  -  3/3 levels")));
+    TestEqual(TEXT("Campaign lost on level 2"), FRunHudFormat::FormatResultTimeLine(250.0f, 2, 3, 1, false), FString(TEXT("Survived 4:10  -  fell on level 2/3")));
+    TestEqual(TEXT("Campaign XP and score"), FRunHudFormat::FormatResultXpLine(420.0f, 552.0f, 3),
+        FString::Printf(TEXT("XP: 420  -  Score %s"), *FRunHudFormat::FormatScore(FRunHudFormat::ComputeScore(420.0f, 552.0f))));
+    TestEqual(TEXT("The score counts every level's time"), FRunHudFormat::ComputeScore(420.0f, 552.0f), 420 * 10 + 552 * 5);
+    TestEqual(TEXT("Negative XP is shown as none"), FRunHudFormat::FormatResultXpLine(-5.0f, 10.0f, 1), FString(TEXT("XP: 0")));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

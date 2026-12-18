@@ -529,4 +529,49 @@ bool FEnemyBaseNoClimbTagTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemyBaseDifficultyScalingTest,
+    "GrantMoney.Combat.EnemyBase.DifficultyScalingMultipliesHealthAndDamage",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemyBaseDifficultyScalingTest::RunTest(const FString& Parameters)
+{
+    EnemyTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    AEnemyBase* Enemy = Scene.Enemy;
+    const float BaseHealth = Enemy->GetHealth()->GetMaxHealth();
+    const float BaseDamage = Enemy->GetStats()->GetStat(EGrantMoneyStat::ContactDamage);
+    TestFalse(TEXT("No scaling until asked"), Enemy->HasDifficultyScaling());
+    TestEqual(TEXT("Attacks are at their own damage by default"), Enemy->GetAttackDamageScale(), 1.0f);
+
+    // Hurt it first: scaling a fresh spawn must still leave it at full health.
+    Enemy->GetHealth()->ApplyDamage(5.0f);
+
+    // Hell's numbers.
+    Enemy->ApplyDifficultyScaling(2.4f, 1.7f);
+    TestTrue(TEXT("Scaled"), Enemy->HasDifficultyScaling());
+    TestEqual(TEXT("Max health is multiplied"), Enemy->GetHealth()->GetMaxHealth(), BaseHealth * 2.4f, 0.01f);
+    TestEqual(TEXT("and it starts at the new full health"), Enemy->GetHealth()->GetHealth(), BaseHealth * 2.4f, 0.01f);
+    TestEqual(TEXT("Touch damage is multiplied"), Enemy->GetStats()->GetStat(EGrantMoneyStat::ContactDamage), BaseDamage * 1.7f, 0.01f);
+    TestEqual(TEXT("Attacks with their own damage number get the same factor"), Enemy->GetAttackDamageScale(), 1.7f);
+    TestEqual(TEXT("The base stats are untouched: these are modifiers"), Enemy->GetStats()->GetBaseStat(EGrantMoneyStat::MaxHealth), BaseHealth);
+
+    // Only the first call counts, so nothing can scale an enemy twice.
+    Enemy->ApplyDifficultyScaling(10.0f, 10.0f);
+    TestEqual(TEXT("A second call does not multiply health again"), Enemy->GetHealth()->GetMaxHealth(), BaseHealth * 2.4f, 0.01f);
+    TestEqual(TEXT("nor damage"), Enemy->GetAttackDamageScale(), 1.7f);
+
+    // A multiplier of 1 changes nothing (Grassy Plains).
+    AEnemyBase* Plain = Scene.WorldWrapper.GetTestWorld()->SpawnActor<AEnemyBase>();
+    Plain->ApplyDifficultyScaling(1.0f, 1.0f);
+    TestEqual(TEXT("x1 health is the same health"), Plain->GetHealth()->GetMaxHealth(), BaseHealth);
+    TestEqual(TEXT("x1 damage is the same damage"), Plain->GetStats()->GetStat(EGrantMoneyStat::ContactDamage), BaseDamage);
+    TestEqual(TEXT("and adds no modifiers"), Plain->GetStats()->GetModifiers().Num(), 0);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

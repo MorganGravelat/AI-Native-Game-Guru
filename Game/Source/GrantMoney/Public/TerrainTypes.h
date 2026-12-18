@@ -104,4 +104,70 @@ struct GRANTMONEY_API FTerrainTheme
 	// "Used with Instanced Static Meshes".
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
 	TObjectPtr<UMaterialInterface> SideMaterial;
+
+	// On: the boundary wall is painted WallColor (SCRUM-X5), unless the renderer has its own Boundary
+	// Material. Off = the wall looks as it always did.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	bool bTintBoundaryWall = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme", meta = (EditCondition = "bTintBoundaryWall"))
+	FLinearColor WallColor = FLinearColor(0.30f, 0.30f, 0.32f);
+};
+
+// The outline a generated map's playable area is cut to (SCRUM-X5).
+UENUM(BlueprintType)
+enum class EFootprintShape : uint8
+{
+	// One irregular round island filling most of the grid (Highlands).
+	Island,
+	// A wide rounded square reaching almost to the grid's edge, optionally pinched in the middle into
+	// two lobes joined by a pass (Desert).
+	Basin,
+	// A central arena with smaller arenas around it, each joined to the centre by a neck (Hell).
+	Shards,
+};
+
+/**
+ * How a generated map's playable footprint is shaped (SCRUM-X5). The same settings and seed always give
+ * the same outline. Every shape is one connected area that never touches the grid's outer ring.
+ */
+USTRUCT(BlueprintType)
+struct GRANTMONEY_API FFootprintSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint")
+	EFootprintShape Shape = EFootprintShape::Island;
+
+	// How much of the grid's half-width the shape reaches (0.3..1).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "0.3", ClampMax = "1.0"))
+	float Fill = 0.92f;
+
+	// How ragged the edge is (0 = smooth, 1 = very ragged).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float Irregularity = 0.45f;
+
+	// Basin only: how far the middle is squeezed in (0 = one open basin, 0.8 = two lobes and a narrow pass).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "0.0", ClampMax = "0.85"))
+	float Pinch = 0.0f;
+
+	// Shards only: how many outer arenas surround the central one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "2", ClampMax = "8"))
+	int32 LobeCount = 5;
+
+	// Shards only: radius of each outer arena, in cells.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "4.0", ClampMax = "16.0"))
+	float LobeRadiusCells = 9.0f;
+
+	// Shards only: width of the neck joining an outer arena to the centre, in cells.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprint", meta = (ClampMin = "3.0", ClampMax = "16.0"))
+	float NeckWidthCells = 7.0f;
+
+	bool operator==(const FFootprintSettings& Other) const
+	{
+		return Shape == Other.Shape && Fill == Other.Fill && Irregularity == Other.Irregularity && Pinch == Other.Pinch
+			&& LobeCount == Other.LobeCount && LobeRadiusCells == Other.LobeRadiusCells && NeckWidthCells == Other.NeckWidthCells;
+	}
+
+	bool operator!=(const FFootprintSettings& Other) const { return !(*this == Other); }
 };

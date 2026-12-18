@@ -95,6 +95,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty", meta = (ClampMin = "0.05", ClampMax = "4.0"))
 	float SwarmIntervalScale = 0.7f;
 
+	// Level difficulty (SCRUM-X5): every enemy this spawner makes has its max health and its damage
+	// multiplied by these (AEnemyBase::ApplyDifficultyScaling). 1 = unchanged. The GameMode sets them from
+	// the level definition.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty", meta = (ClampMin = "0.1"))
+	float EnemyHealthMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty", meta = (ClampMin = "0.1"))
+	float EnemyDamageMultiplier = 1.0f;
+
+	// On: a spot is only accepted if the straight line from it to the player stays on the map
+	// (FSpawnArena::IsSegmentPlayable). For levels with gaps in them (Hell), where an enemy spawned across
+	// a gap would walk into the wall. Off = the Module 3 behaviour.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Placement")
+	bool bRequireClearPathToPlayer = false;
+
 	// Closest an enemy may spawn to the player, measured on the ground plane.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning", meta = (ClampMin = "0.0", Units = "cm"))
 	float MinSpawnDistance = 900.0f;

@@ -124,4 +124,40 @@ bool FArcherEnemyLeadTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FArcherEnemyScaledArrowTest,
+    "GrantMoney.Enemies.ArcherEnemy.ArrowDamageFollowsTheLevelDifficulty",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FArcherEnemyScaledArrowTest::RunTest(const FString& Parameters)
+{
+    RosterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    const FVector ArcherSpot(1000.0, 1500.0, 76.0);
+    AActor* Victim = Scene.AddVictim(ArcherSpot + FVector(800.0, 0.0, 12.0));
+    AArcherEnemy* Archer = Scene.SpawnEnemy<AArcherEnemy>(ArcherSpot, Victim);
+    if (!TestNotNull(TEXT("Archer spawned"), Archer))
+    {
+        return false;
+    }
+    Archer->SetActorTickEnabled(false);
+
+    // The Desert's damage multiplier: the arrow carries it, the archer's own number is unchanged.
+    Archer->ApplyDifficultyScaling(1.6f, 1.3f);
+    ArcherTest::TickUntilShots(Archer, 1);
+    AEnemyProjectile* Arrow = Archer->GetLastProjectile();
+    if (!TestNotNull(TEXT("An arrow was fired"), Arrow))
+    {
+        return false;
+    }
+
+    TestEqual(TEXT("The arrow does 30% more"), Arrow->GetDamage(), Archer->ArrowDamage * 1.3f, 0.001f);
+    TestEqual(TEXT("The archer's own number is the base"), Archer->ArrowDamage, GetDefault<AArcherEnemy>()->ArrowDamage);
+    return true;
+}
+
 #endif

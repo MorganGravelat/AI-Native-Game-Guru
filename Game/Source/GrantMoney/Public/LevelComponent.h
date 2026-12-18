@@ -53,6 +53,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Leveling")
 	float GetProgressFraction() const;
 
+	// Puts a saved level back (SCRUM-X5: the player arriving on the next level of a run): the level, the XP
+	// into it and the running Experience total, all at once and without firing OnLevelUp, so nothing
+	// offers the upgrades of levels the player already has. InLevel below 1 is treated as 1.
+	UFUNCTION(BlueprintCallable, Category = "Leveling")
+	void RestoreProgress(int32 InLevel, float InXpIntoLevel, float TotalExperience);
+
 	// Fires once per level gained, in order, every time Experience increases enough to cross one or more
 	// thresholds (so a single large pickup can fire this more than once in a row).
 	UPROPERTY(BlueprintAssignable, Category = "Leveling")
@@ -73,4 +79,7 @@ private:
 
 	int32 Level = 1;
 	float XpIntoLevel = 0.0f;
+
+	// True while RestoreProgress is writing the Experience stat, so that write is not counted as XP earned.
+	bool bRestoringProgress = false;
 };

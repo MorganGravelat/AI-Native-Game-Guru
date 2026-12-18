@@ -140,4 +140,40 @@ bool FStatsComponentStatFromBaseTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FStatsComponentPermanentModifiersTest,
+    "GrantMoney.Combat.StatsComponent.PermanentModifiersAreRemembered",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FStatsComponentPermanentModifiersTest::RunTest(const FString& Parameters)
+{
+    UStatsComponent* Stats = NewObject<UStatsComponent>();
+    Stats->SetBaseStat(EGrantMoneyStat::Damage, 10.0f);
+
+    // An ordinary modifier (an upgrade, a buff) changes the stat but is not something to carry.
+    const FGrantMoneyStatModifierHandle Upgrade = Stats->AddModifier(EGrantMoneyStat::Damage, EGrantMoneyStatModifierOp::Additive, 5.0f);
+    TestEqual(TEXT("Nothing permanent yet"), Stats->GetPermanentModifiers().Num(), 0);
+
+    // A permanent one changes the stat the same way and is remembered.
+    const FGrantMoneyStatModifierHandle Boost = Stats->AddPermanentModifier(EGrantMoneyStat::Damage, EGrantMoneyStatModifierOp::Additive, 2.0f);
+    Stats->AddPermanentModifier(EGrantMoneyStat::MaxHealth, EGrantMoneyStatModifierOp::Multiplicative, 0.1f);
+    TestTrue(TEXT("A valid handle"), Boost.IsValid() && Boost != Upgrade);
+    TestEqual(TEXT("Both kinds apply: 10 + 5 + 2"), Stats->GetStat(EGrantMoneyStat::Damage), 17.0f);
+    if (TestEqual(TEXT("Two permanent modifiers, in order"), Stats->GetPermanentModifiers().Num(), 2))
+    {
+        const FGrantMoneyStatModifier& First = Stats->GetPermanentModifiers()[0];
+        TestTrue(TEXT("The first is the damage boost"), First.Stat == EGrantMoneyStat::Damage && First.Op == EGrantMoneyStatModifierOp::Additive && First.Value == 2.0f);
+        TestTrue(TEXT("The second is the health boost"), Stats->GetPermanentModifiers()[1].Stat == EGrantMoneyStat::MaxHealth);
+    }
+    TestEqual(TEXT("Every modifier is still in the full list"), Stats->GetModifiers().Num(), 3);
+
+    // Removing one forgets it, and removing an ordinary modifier leaves the permanent list alone.
+    TestTrue(TEXT("The upgrade can be removed"), Stats->RemoveModifier(Upgrade));
+    TestEqual(TEXT("Permanent list untouched"), Stats->GetPermanentModifiers().Num(), 2);
+    TestTrue(TEXT("The boost can be removed"), Stats->RemoveModifier(Boost));
+    TestEqual(TEXT("and is no longer remembered"), Stats->GetPermanentModifiers().Num(), 1);
+    TestEqual(TEXT("The stat is back to its base"), Stats->GetStat(EGrantMoneyStat::Damage), 10.0f);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

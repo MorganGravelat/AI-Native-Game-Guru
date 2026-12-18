@@ -371,6 +371,12 @@ bool AEnemySpawner::TryPlaceAt(const FVector2D& GroundPlanePosition, float Capsu
 		return false;
 	}
 
+	// 1b. Levels with gaps (SCRUM-X5): nothing spawns where it would have to cross a gap to reach the player.
+	if (bRequireClearPathToPlayer && Centre && !Arena.IsSegmentPlayable(Probe, Centre->GetActorLocation()))
+	{
+		return false;
+	}
+
 	// 2. Ground: something solid at about the tile height, and level enough to stand on.
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(GrantMoneyEnemySpawn), false);
 	QueryParams.AddIgnoredActor(Centre);
@@ -509,6 +515,9 @@ AEnemyBase* AEnemySpawner::SpawnEnemyInternal(TSubclassOf<AEnemyBase> InEnemyCla
 	{
 		SpawnedEnemies.Add(Enemy);
 	}
+
+	// The level's difficulty (SCRUM-X5). Every enemy this spawner makes passes through here.
+	Enemy->ApplyDifficultyScaling(EnemyHealthMultiplier, EnemyDamageMultiplier);
 
 	Enemy->BeginEmergence();
 	return Enemy;

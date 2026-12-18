@@ -124,6 +124,18 @@ void UHealthComponent::HandleStatChanged(EGrantMoneyStat Stat, float OldValue, f
 	}
 }
 
+void UHealthComponent::RestoreHealthFraction(float Fraction)
+{
+	if (bIsDead)
+	{
+		return;
+	}
+
+	const float MaxHealth = GetMaxHealth();
+	CurrentHealth = FMath::Clamp(FMath::Clamp(Fraction, 0.0f, 1.0f) * MaxHealth, FMath::Min(1.0f, MaxHealth), MaxHealth);
+	OnHealthChanged.Broadcast(this, CurrentHealth, 0.0f);
+}
+
 void UHealthComponent::SetHealth(float NewHealth)
 {
 	const float Clamped = FMath::Clamp(NewHealth, 0.0f, GetMaxHealth());

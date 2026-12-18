@@ -58,6 +58,10 @@ Five enemy types in total. All use placeholder engine shapes until models are im
 - All levels load the same map file. A level definition (theme colours, layout, terrain seed, enemy
   mix, run length) decides what gets built. The experimental **Highlands** map is a fourth definition
   outside the campaign, reachable from the main menu.
+- As built: pressing Play with nothing chosen starts the campaign on Grassy Plains, so the Plains boss
+  now opens the portal instead of showing Victory. `GrantMoney.SingleLevel Plains` (in code,
+  `UGrantMoneyCampaign::StartSingleLevel`) plays one level on its own with the Module 3 ending, for
+  re-recording Module 3 material and for the menu's level select.
 
 ### Main menu (SCRUM-X6)
 - Built in C++ (no widget Blueprint needed): Play, level select (including Highlands), Quit.

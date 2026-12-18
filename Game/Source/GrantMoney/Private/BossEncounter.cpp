@@ -192,6 +192,13 @@ void ABossEncounter::AttemptSpawn()
 			ArrivalTime = World->GetTimeSeconds();
 			LastFailureReason.Reset();
 
+			// The level's difficulty and colour (SCRUM-X5).
+			NewBoss->ApplyDifficultyScaling(BossHealthMultiplier, BossDamageMultiplier);
+			if (ABossSlimeEnemy* SlimeBoss = bTintBoss ? Cast<ABossSlimeEnemy>(NewBoss) : nullptr)
+			{
+				SlimeBoss->BodyColor = BossColor;
+			}
+
 			NewBoss->GetHealth()->OnDeath.AddUniqueDynamic(this, &ABossEncounter::HandleBossDeath);
 			NewBoss->BeginEmergence();
 			StartBossAudio();
@@ -223,11 +230,13 @@ void ABossEncounter::HandleBossDeath(UHealthComponent* DepletedHealth, AActor* D
 	}
 
 	State = EBossEncounterState::Defeated;
-	UE_LOG(LogTemp, Log, TEXT("BossEncounter: the boss was defeated; asking the run to win."));
+	UE_LOG(LogTemp, Log, TEXT("BossEncounter: the boss was defeated; telling the run."));
 
-	// RequestWin refuses if the run is already over or the player is dead (a same-tick death resolves to Lost).
+	// The run decides what a dead boss means: victory, or the portal phase on a level with another after
+	// it (SCRUM-X5). Either is refused if the run is already over or the player is dead (a same-tick death
+	// resolves to Lost).
 	ARunController* Run = RunController.Get();
-	if (!Run || !Run->RequestWin())
+	if (!Run || !Run->RequestBossDefeated())
 	{
 		if (Run)
 		{
@@ -240,17 +249,30 @@ void ABossEncounter::HandleBossDeath(UHealthComponent* DepletedHealth, AActor* D
 
 void ABossEncounter::HandleRunStateChanged(EGrantMoneyRunState OldState, EGrantMoneyRunState NewState)
 {
-	if (NewState != EGrantMoneyRunState::Won && NewState != EGrantMoneyRunState::Lost)
+	// The boss fight is over once the run leaves BossPhase for any later state: won, lost, or on to the
+	// portal (SCRUM-X5).
+	if (!ARunController::IsFinalState(NewState) && NewState != EGrantMoneyRunState::PortalPhase)
 	{
 		return;
 	}
 
-	// The run is over: no more retries, and nothing the boss does from now on may reach the run.
+	// No more retries, no boss music still waiting to start, and nothing the boss does from now on may
+	// reach the run.
 	CancelPendingWork();
 
 	if (State == EBossEncounterState::Waiting || State == EBossEncounterState::Spawning || State == EBossEncounterState::Fighting)
 	{
 		State = EBossEncounterState::Cancelled;
+
+		// The portal phase normally starts because the boss died. If it was forced while the boss is still
+		// alive (GrantMoney.SpawnPortal), the boss leaves: a portal level has no boss walking around.
+		if (NewState == EGrantMoneyRunState::PortalPhase)
+		{
+			if (AEnemyBase* LiveBoss = Boss.Get())
+			{
+				LiveBoss->Destroy();
+			}
+		}
 	}
 }
 

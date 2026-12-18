@@ -240,4 +240,29 @@ bool FSpawnRingSamplingTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FSpawnArenaSegmentTest,
+    "GrantMoney.Run.SpawnPlacement.SegmentMustStayOnTheMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FSpawnArenaSegmentTest::RunTest(const FString& Parameters)
+{
+    // The 10 x 10 map with two missing cells at (5, 5) and (6, 5).
+    SpawnPlacementTest::FTestArena Test;
+    const FSpawnArena& Arena = Test.Arena;
+
+    TestTrue(TEXT("A line across open ground"), Arena.IsSegmentPlayable(FVector(100.0, 100.0, 0.0), FVector(800.0, 100.0, 0.0)));
+    TestTrue(TEXT("A diagonal across open ground"), Arena.IsSegmentPlayable(FVector(100.0, 100.0, 0.0), FVector(400.0, 800.0, 0.0)));
+    TestTrue(TEXT("A single point on the map"), Arena.IsSegmentPlayable(FVector(300.0, 300.0, 0.0), FVector(300.0, 300.0, 0.0)));
+    TestTrue(TEXT("Height is ignored"), Arena.IsSegmentPlayable(FVector(100.0, 100.0, 900.0), FVector(800.0, 100.0, -50.0)));
+
+    TestFalse(TEXT("A line across the gap"), Arena.IsSegmentPlayable(FVector(300.0, 500.0, 0.0), FVector(800.0, 500.0, 0.0)));
+    TestFalse(TEXT("The same line the other way"), Arena.IsSegmentPlayable(FVector(800.0, 500.0, 0.0), FVector(300.0, 500.0, 0.0)));
+    TestTrue(TEXT("A line that passes beside the gap"), Arena.IsSegmentPlayable(FVector(300.0, 700.0, 0.0), FVector(800.0, 700.0, 0.0)));
+    TestFalse(TEXT("A line that ends off the map"), Arena.IsSegmentPlayable(FVector(300.0, 300.0, 0.0), FVector(300.0, 1500.0, 0.0)));
+    TestFalse(TEXT("A line that starts in the gap"), Arena.IsSegmentPlayable(FVector(500.0, 500.0, 0.0), FVector(100.0, 100.0, 0.0)));
+    TestFalse(TEXT("An invalid arena has no playable lines"), FSpawnArena().IsSegmentPlayable(FVector::ZeroVector, FVector(100.0, 0.0, 0.0)));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

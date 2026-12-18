@@ -15,6 +15,7 @@
 #include "MapCameraPawn.h"
 #include "PauseMenuWidget.h"
 #include "RunController.h"
+#include "RunHudFormat.h"
 #include "RunUiPolicy.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UpgradeComponent.h"
@@ -210,16 +211,28 @@ void AMapCameraPlayerController::ResumeFromPauseMenu()
 
 void AMapCameraPlayerController::ShowGameOver(float SurvivalSeconds, float Experience)
 {
-	ShowRunResult(GameOverWidgetClass, FText::FromString(TEXT("Game Over")), SurvivalSeconds, Experience);
+	ShowRunResultLines(false, FRunHudFormat::FormatResultTimeLine(SurvivalSeconds, 1, 1, 0, false), FRunHudFormat::FormatResultXpLine(Experience, SurvivalSeconds, 1));
 }
 
 void AMapCameraPlayerController::ShowVictory(float SurvivalSeconds, float Experience)
 {
-	// WBP_GameOver doubles as the Victory screen unless a dedicated class is assigned.
-	ShowRunResult(VictoryWidgetClass ? VictoryWidgetClass : GameOverWidgetClass, FText::FromString(TEXT("Victory!")), SurvivalSeconds, Experience);
+	ShowRunResultLines(true, FRunHudFormat::FormatResultTimeLine(SurvivalSeconds, 1, 1, 1, true), FRunHudFormat::FormatResultXpLine(Experience, SurvivalSeconds, 1));
 }
 
-void AMapCameraPlayerController::ShowRunResult(TSubclassOf<UGameOverWidget> WidgetClass, const FText& Title, float SurvivalSeconds, float Experience)
+void AMapCameraPlayerController::ShowRunResultLines(bool bWon, const FString& TimeLine, const FString& XpLine)
+{
+	if (bWon)
+	{
+		// WBP_GameOver doubles as the Victory screen unless a dedicated class is assigned.
+		ShowRunResult(VictoryWidgetClass ? VictoryWidgetClass : GameOverWidgetClass, FText::FromString(TEXT("Victory!")), TimeLine, XpLine);
+	}
+	else
+	{
+		ShowRunResult(GameOverWidgetClass, FText::FromString(TEXT("Game Over")), TimeLine, XpLine);
+	}
+}
+
+void AMapCameraPlayerController::ShowRunResult(TSubclassOf<UGameOverWidget> WidgetClass, const FText& Title, const FString& TimeLine, const FString& XpLine)
 {
 	if (!WidgetClass)
 	{
@@ -249,7 +262,7 @@ void AMapCameraPlayerController::ShowRunResult(TSubclassOf<UGameOverWidget> Widg
 		return;
 	}
 
-	GameOverWidget->SetResults(SurvivalSeconds, Experience, Title);
+	GameOverWidget->SetResultLines(TimeLine, XpLine, Title);
 
 	if (!GameOverWidget->IsInViewport())
 	{

@@ -9,6 +9,7 @@
 #include "GrantMoneyPlayerCharacter.h"
 #include "HealthComponent.h"
 #include "LevelComponent.h"
+#include "Portal.h"
 #include "RunController.h"
 #include "RunHudFormat.h"
 #include "StarterWeaponComponent.h"
@@ -362,6 +363,84 @@ bool FGameplayHudRebindTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The old run's time is ignored"), Scene.Hud->GetTimerText(), FString(TEXT("1:00")));
     NewRun->AdvanceRun(15.0f);
     TestEqual(TEXT("The new run's time is shown"), Scene.Hud->GetTimerText(), FString(TEXT("0:45")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FGameplayHudPortalTest,
+    "GrantMoney.UI.GameplayHud.PortalPhaseShowsTheChargeAndWhereThePortalIs",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameplayHudPortalTest::RunTest(const FString& Parameters)
+{
+    GameplayHudTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    UGameplayHudWidget* Hud = Scene.Hud;
+    TestFalse(TEXT("No portal readout during the survival phase"), Hud->IsPortalPanelVisible());
+
+    // A message toast (the level's name, the portal opening, a twist) uses the buff toast's line.
+    Hud->ShowMessageToast(TEXT("Level 2 of 3  -  Desert"), 4.0f);
+    TestTrue(TEXT("The message is showing"), Hud->IsToastVisible());
+    TestEqual(TEXT("with its text"), Hud->GetToastText(), FString(TEXT("Level 2 of 3  -  Desert")));
+    Hud->ShowMessageToast(FString(), 4.0f);
+    TestEqual(TEXT("An empty message leaves the toast alone"), Hud->GetToastText(), FString(TEXT("Level 2 of 3  -  Desert")));
+
+    // The boss dies on a level with another one after it.
+    Scene.Run->bBossDefeatOpensPortal = true;
+    Scene.Run->AdvanceRun(180.0f);
+    Scene.Run->RequestBossDefeated();
+    TestEqual(TEXT("The phase line says what to do"), Hud->GetPhaseText(), FString(TEXT("Portal: charge it!")));
+
+    // A portal 12 m along +X from the player, who stands at the origin.
+    const FTransform Transform(FVector(1200.0, 0.0, 0.0));
+    APortal* Portal = Scene.World()->SpawnActorDeferred<APortal>(APortal::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!TestNotNull(TEXT("Portal spawned"), Portal))
+    {
+        return false;
+    }
+    Portal->bSwarmWhileActive = false;
+    Portal->FinishSpawning(Transform);
+    Portal->SetActorTickEnabled(false);
+
+    Hud->BindPortal(Portal);
+    TestTrue(TEXT("The portal readout is showing"), Hud->IsPortalPanelVisible());
+    TestEqual(TEXT("An empty portal, 12 m ahead of a camera facing +X"), Hud->GetPortalText(), FString(TEXT("PORTAL 0%  -  12 m ahead")));
+    TestEqual(TEXT("The bar is empty"), Hud->GetPortalPercent(), 0.0f);
+
+    // Charged part way: the bar and the text follow.
+    Portal->SetChargeProgress(0.62f);
+    Hud->RefreshAll();
+    TestEqual(TEXT("The bar follows the charge"), Hud->GetPortalPercent(), 0.62f, 0.001f);
+    TestEqual(TEXT("and so does the text"), Hud->GetPortalText(), FString(TEXT("PORTAL 62%  -  12 m ahead")));
+
+    // The player walks into the zone and it charges for a moment.
+    Scene.Player->SetActorLocation(FVector(1100.0, 0.0, 100.0));
+    Portal->AdvanceCharge(0.1f);
+    Hud->RefreshAll();
+    TestEqual(TEXT("In the zone it reads as charging"), Hud->GetPortalText(), FString(TEXT("PORTAL 62%  -  charging")));
+
+    // Open.
+    Portal->SetChargeProgress(1.0f);
+    Hud->RefreshAll();
+    TestEqual(TEXT("A full bar"), Hud->GetPortalPercent(), 1.0f);
+    TestTrue(TEXT("The text says it is open"), Hud->GetPortalText().StartsWith(TEXT("PORTAL OPEN")));
+
+    // Through the portal: the level is complete and the readout goes away.
+    Scene.Player->SetActorLocation(FVector(1200.0, 0.0, 100.0));
+    Portal->AdvanceCharge(0.1f);
+    TestTrue(TEXT("The player went through"), Portal->HasBeenEntered());
+    Scene.Run->RequestLevelComplete();
+    Hud->RefreshAll();
+    TestFalse(TEXT("No portal readout once the player is through"), Hud->IsPortalPanelVisible());
+    TestEqual(TEXT("The phase line says the level is complete"), Hud->GetPhaseText(), FString(TEXT("Level Complete")));
+
+    // Unbinding hides it too.
+    Hud->BindPortal(nullptr);
+    TestFalse(TEXT("No portal, no readout"), Hud->IsPortalPanelVisible());
     return true;
 }
 

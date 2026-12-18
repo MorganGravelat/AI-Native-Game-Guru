@@ -53,6 +53,26 @@ bool FSpawnArena::IsFootprintPlayable(const FVector& Centre, float Radius) const
 	return true;
 }
 
+bool FSpawnArena::IsSegmentPlayable(const FVector& A, const FVector& B) const
+{
+	if (!IsValid())
+	{
+		return false;
+	}
+
+	const double Length = FVector::Dist2D(A, B);
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt32(Length / (CellSize * 0.5)));
+	for (int32 Step = 0; Step <= Steps; ++Step)
+	{
+		if (!IsLocationPlayable(FMath::Lerp(A, B, static_cast<double>(Step) / Steps)))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 bool FSpawnArena::HasTerrain() const
 {
 	return Terrain.IsValid() && Terrain->IsValid();

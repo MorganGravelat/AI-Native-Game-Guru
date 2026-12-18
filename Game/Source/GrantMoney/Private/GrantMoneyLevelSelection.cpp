@@ -1,5 +1,10 @@
 #include "GrantMoneyLevelSelection.h"
 
+#include "ArcherEnemy.h"
+#include "BruteEnemy.h"
+#include "FlyerEnemy.h"
+#include "GeneratedFootprint.h"
+#include "SpitterEnemy.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -14,6 +19,8 @@
 
 const FName UGrantMoneyLevelSelection::PlainsId(TEXT("Plains"));
 const FName UGrantMoneyLevelSelection::HighlandsId(TEXT("Highlands"));
+const FName UGrantMoneyLevelSelection::DesertId(TEXT("Desert"));
+const FName UGrantMoneyLevelSelection::HellId(TEXT("Hell"));
 
 UGrantMoneyLevelSelection* UGrantMoneyLevelSelection::Get(const UObject* WorldContextObject)
 {
@@ -34,11 +41,111 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Plains.bGenerateTerrain = false;
 	Result.Add(Plains);
 
-	// The experimental map: a generated island with strong hills.
+	// Level 2 (SCRUM-X5): a wide open basin of low dunes. Flyers and Archers make the open ground dangerous.
+	FGrantMoneyLevelDefinition Desert;
+	Desert.Id = DesertId;
+	Desert.DisplayName = FText::FromString(TEXT("Desert"));
+	Desert.MapLevel = FMapArrays::DesertLevel;
+	Desert.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Basin);
+	Desert.bGenerateTerrain = true;
+	Desert.Terrain.Seed = 2101;
+	Desert.Terrain.MaxHeightSteps = 2;
+	Desert.Terrain.FeatureScaleCells = 22.0f;
+	Desert.Terrain.Roughness = 0.15f;
+	Desert.Terrain.PlateauBias = 0.1f;
+	Desert.Terrain.CliffHeightSteps = 1;
+	Desert.Terrain.SafeZoneRadiusCells = 5;
+	Desert.Terrain.RampLengthCells = 3;
+	Desert.Terrain.RampWidthCells = 3;
+	Desert.Theme.TopColor = FLinearColor(0.76f, 0.60f, 0.32f);
+	Desert.Theme.SideColor = FLinearColor(0.55f, 0.36f, 0.18f);
+	Desert.Theme.HeightTint = 0.06f;
+	Desert.Theme.CheckerTint = 0.04f;
+	Desert.Theme.bTintBoundaryWall = true;
+	Desert.Theme.WallColor = FLinearColor(0.62f, 0.45f, 0.25f);
+	Desert.Sky.bEnabled = true;
+	Desert.Sky.SunColor = FLinearColor(1.0f, 0.93f, 0.78f);
+	Desert.Sky.SunIntensity = 7.0f;
+	Desert.Sky.SkyLightColor = FLinearColor(1.0f, 0.95f, 0.85f);
+	Desert.Sky.SkyLightIntensity = 1.1f;
+	Desert.RunDurationSeconds = 180.0f;
+	Desert.Roster.Emplace(nullptr, 8.0f, 0.0f, 0, 1);
+	Desert.Roster.Emplace(AFlyerEnemy::StaticClass(), 4.0f, 10.0f, 9, 3);
+	Desert.Roster.Emplace(AArcherEnemy::StaticClass(), 3.0f, 35.0f, 5, 1);
+	Desert.Roster.Emplace(ASpitterEnemy::StaticClass(), 1.0f, 90.0f, 2, 1);
+	Desert.Roster.Emplace(ABruteEnemy::StaticClass(), 1.0f, 120.0f, 2, 1);
+	Desert.EnemyHealthMultiplier = 1.6f;
+	Desert.EnemyDamageMultiplier = 1.3f;
+	Desert.EnemyCapMultiplier = 1.2f;
+	Desert.BossDisplayName = FText::FromString(TEXT("Dune Tyrant"));
+	Desert.BossHealthMultiplier = 1.8f;
+	Desert.bTintBoss = true;
+	Desert.BossColor = FLinearColor(1.6f, 0.9f, 0.15f);
+	Desert.Twist.Type = EGrantMoneyLevelTwist::FlyerSwarm;
+	Desert.Twist.FirstDelaySeconds = 30.0f;
+	Desert.Twist.IntervalSeconds = 35.0f;
+	Desert.Twist.Count = 6;
+	Desert.Twist.Announcement = FText::FromString(TEXT("Flyer swarm!"));
+	Result.Add(Desert);
+
+	// Level 3 (SCRUM-X5): jagged arenas of tall dark rock. Brutes and Spitters fill the tight ground.
+	FGrantMoneyLevelDefinition Hell;
+	Hell.Id = HellId;
+	Hell.DisplayName = FText::FromString(TEXT("Hell"));
+	Hell.MapLevel = FMapArrays::HellLevel;
+	Hell.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Shards);
+	Hell.bGenerateTerrain = true;
+	Hell.Terrain.Seed = 6660;
+	Hell.Terrain.MaxHeightSteps = 6;
+	Hell.Terrain.FeatureScaleCells = 8.0f;
+	Hell.Terrain.Roughness = 0.7f;
+	Hell.Terrain.PlateauBias = 0.9f;
+	Hell.Terrain.CliffHeightSteps = 3;
+	Hell.Terrain.SafeZoneRadiusCells = 4;
+	Hell.Theme.TopColor = FLinearColor(0.16f, 0.06f, 0.05f);
+	Hell.Theme.SideColor = FLinearColor(0.75f, 0.12f, 0.02f);
+	Hell.Theme.HeightTint = 0.08f;
+	Hell.Theme.CheckerTint = 0.05f;
+	Hell.Theme.TopBandThickness = 30.0f;
+	Hell.Theme.bTintBoundaryWall = true;
+	Hell.Theme.WallColor = FLinearColor(0.10f, 0.03f, 0.03f);
+	Hell.Sky.bEnabled = true;
+	Hell.Sky.SunColor = FLinearColor(1.0f, 0.35f, 0.20f);
+	Hell.Sky.SunIntensity = 3.5f;
+	Hell.Sky.SkyLightColor = FLinearColor(1.0f, 0.45f, 0.35f);
+	Hell.Sky.SkyLightIntensity = 0.6f;
+	Hell.RunDurationSeconds = 210.0f;
+	Hell.Roster.Emplace(nullptr, 7.0f, 0.0f, 0, 1);
+	Hell.Roster.Emplace(ABruteEnemy::StaticClass(), 3.0f, 20.0f, 4, 1);
+	Hell.Roster.Emplace(ASpitterEnemy::StaticClass(), 3.0f, 40.0f, 4, 1);
+	Hell.Roster.Emplace(AFlyerEnemy::StaticClass(), 1.5f, 60.0f, 6, 3);
+	Hell.Roster.Emplace(AArcherEnemy::StaticClass(), 1.5f, 80.0f, 3, 1);
+	Hell.EnemyHealthMultiplier = 2.4f;
+	Hell.EnemyDamageMultiplier = 1.7f;
+	Hell.EnemyCapMultiplier = 1.4f;
+	Hell.bSpawnWithClearPath = true;
+	Hell.EnemySpawnMinDistance = 600.0f;
+	Hell.EnemySpawnMaxDistance = 1500.0f;
+	Hell.BossDisplayName = FText::FromString(TEXT("Infernal Slime"));
+	Hell.BossHealthMultiplier = 3.0f;
+	Hell.bTintBoss = true;
+	Hell.BossColor = FLinearColor(2.5f, 0.25f, 0.05f);
+	Hell.Twist.Type = EGrantMoneyLevelTwist::FireEruptions;
+	Hell.Twist.FirstDelaySeconds = 20.0f;
+	Hell.Twist.IntervalSeconds = 9.0f;
+	Hell.Twist.Count = 3;
+	Hell.Twist.Radius = 220.0f;
+	Hell.Twist.ScatterRadius = 600.0f;
+	Hell.Twist.FuseSeconds = 1.6f;
+	Hell.Twist.Damage = 12.0f;
+	Result.Add(Hell);
+
+	// The experimental map: a generated island with strong hills. Not part of the campaign.
 	FGrantMoneyLevelDefinition Highlands;
 	Highlands.Id = HighlandsId;
 	Highlands.DisplayName = FText::FromString(TEXT("Highlands"));
 	Highlands.MapLevel = FMapArrays::HighlandsLevel;
+	Highlands.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Island);
 	Highlands.bGenerateTerrain = true;
 	Highlands.Terrain.Seed = FMapArrays::DefaultGeneratedSeed;
 	Highlands.Terrain.MaxHeightSteps = 5;
@@ -50,6 +157,31 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Result.Add(Highlands);
 
 	return Result;
+}
+
+FName UGrantMoneyLevelSelection::ResolveLevelName(const FString& Text) const
+{
+	const FString Wanted = Text.TrimStartAndEnd();
+	if (Wanted.IsEmpty())
+	{
+		return NAME_None;
+	}
+
+	EnsureDefinitions();
+
+	const bool bNumber = Wanted.IsNumeric();
+	const int32 MapNumber = bNumber ? FCString::Atoi(*Wanted) : 0;
+	for (const FGrantMoneyLevelDefinition& Definition : Definitions)
+	{
+		if (Definition.Id.ToString().Equals(Wanted, ESearchCase::IgnoreCase)
+			|| Definition.DisplayName.ToString().Equals(Wanted, ESearchCase::IgnoreCase)
+			|| (bNumber && Definition.MapLevel == MapNumber))
+		{
+			return Definition.Id;
+		}
+	}
+
+	return NAME_None;
 }
 
 void UGrantMoneyLevelSelection::EnsureDefinitions() const
@@ -243,38 +375,8 @@ namespace
 		}
 	}
 
-	// "GrantMoney.SetLevel 100": reloads the map as the given registered map number.
-	FAutoConsoleCommandWithWorldAndArgs GSetLevelCommand(
-		TEXT("GrantMoney.SetLevel"),
-		TEXT("Dev only. GrantMoney.SetLevel <map number>: reloads the map as that registered map (1 = Grassy Plains, 100 = Highlands). 0 clears the choice."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
-		{
-			UGrantMoneyLevelSelection* Selection = GetSelectionForCommand(World, TEXT("GrantMoney.SetLevel"));
-			if (!Selection || Args.Num() < 1)
-			{
-				UE_LOG(LogTemp, Warning, TEXT("Usage: GrantMoney.SetLevel <map number> (1 = Grassy Plains, 100 = Highlands, 0 = as set up in the Editor)."));
-				return;
-			}
-
-			const int32 MapLevel = FCString::Atoi(*Args[0]);
-			FGrantMoneyMapData MapData;
-			if (MapLevel <= 0)
-			{
-				Selection->ClearSelection();
-			}
-			else if (!FMapArrays::GetMap(MapLevel, MapData))
-			{
-				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.SetLevel: map %d is not registered in MapArrays."), MapLevel);
-				return;
-			}
-			else
-			{
-				Selection->ClearSelection();
-				Selection->SelectMapLevel(MapLevel);
-			}
-
-			UGrantMoneyLevelSelection::ReloadCurrentMap(World);
-		}));
+	// "GrantMoney.SetLevel" lives in CampaignDebugCommands.cpp (SCRUM-X5): it now also takes level names
+	// and starts the run on that level.
 
 	// "GrantMoney.Highlands 42": reloads as the Highlands map, optionally with a seed.
 	FAutoConsoleCommandWithWorldAndArgs GHighlandsCommand(

@@ -24,12 +24,19 @@ public:
 	// Ids of the built-in definitions.
 	static const FName PlainsId;
 	static const FName HighlandsId;
+	static const FName DesertId;
+	static const FName HellId;
 
 	// The game instance's selection, or null (for example in a test world with no game instance).
 	static UGrantMoneyLevelSelection* Get(const UObject* WorldContextObject);
 
-	// The built-in levels: Plains (the flat level 1 map) and Highlands (a generated island with hills).
+	// The built-in levels: Plains (the flat level 1 map), Desert and Hell (the two generated campaign
+	// levels, SCRUM-X5) and Highlands (the experimental generated island, outside the campaign).
 	static TArray<FGrantMoneyLevelDefinition> MakeDefaultDefinitions();
+
+	// Finds a level from what a player or developer would type: an Id ("Desert"), a display name
+	// ("Grassy Plains") or a map number ("101"). Case does not matter. NAME_None if nothing matches.
+	FName ResolveLevelName(const FString& Text) const;
 
 	// Every known level. Starts as MakeDefaultDefinitions.
 	const TArray<FGrantMoneyLevelDefinition>& GetDefinitions() const;

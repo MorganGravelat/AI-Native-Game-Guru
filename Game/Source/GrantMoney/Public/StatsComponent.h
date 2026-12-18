@@ -51,6 +51,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stats")
 	FGrantMoneyStatModifierHandle AddModifier(EGrantMoneyStat Stat, EGrantMoneyStatModifierOp Op, float Value);
 
+	// The same as AddModifier, for a boost that lasts the whole run and is never removed (a stat boost
+	// pickup). It is also remembered in GetPermanentModifiers, so it can be carried to the next level
+	// (SCRUM-X5, FPlayerRunSnapshot). Upgrades and totem buffs are carried by their own systems and must
+	// not use this, or they would be applied twice.
+	UFUNCTION(BlueprintCallable, Category = "Stats")
+	FGrantMoneyStatModifierHandle AddPermanentModifier(EGrantMoneyStat Stat, EGrantMoneyStatModifierOp Op, float Value);
+
+	// Every modifier added with AddPermanentModifier, in the order it was added.
+	const TArray<FGrantMoneyStatModifier>& GetPermanentModifiers() const { return PermanentModifiers; }
+
 	// Returns false if the handle is invalid or was already removed.
 	UFUNCTION(BlueprintCallable, Category = "Stats")
 	bool RemoveModifier(FGrantMoneyStatModifierHandle Handle);
@@ -72,6 +82,10 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Stats")
 	TArray<FGrantMoneyStatModifier> Modifiers;
+
+	// Copies of the modifiers added with AddPermanentModifier (they are also in Modifiers).
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Stats")
+	TArray<FGrantMoneyStatModifier> PermanentModifiers;
 
 	int32 NextModifierId = 0;
 };

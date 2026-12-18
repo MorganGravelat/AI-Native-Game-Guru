@@ -363,4 +363,163 @@ bool FRunControllerPauseTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunControllerPortalPhaseTest,
+    "GrantMoney.Run.RunController.BossDefeatOpensThePortalPhaseOnALevelWithANextOne",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunControllerPortalPhaseTest::RunTest(const FString& Parameters)
+{
+    RunTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    ARunController* Run = Scene.Run;
+    TestFalse(TEXT("By default the boss's death wins the run, as in Module 3"), Run->bBossDefeatOpensPortal);
+    Run->bBossDefeatOpensPortal = true;
+
+    // Nothing about the portal is reachable before the boss phase.
+    TestFalse(TEXT("No portal phase before the run starts"), Run->RequestPortalPhase());
+    TestFalse(TEXT("No level complete before the run starts"), Run->RequestLevelComplete());
+    Run->StartRun();
+    TestFalse(TEXT("No portal phase while surviving"), Run->RequestBossDefeated());
+    TestFalse(TEXT("No level complete while surviving"), Run->RequestLevelComplete());
+    TestTrue(TEXT("Still Active"), Run->GetState() == EGrantMoneyRunState::Active);
+
+    Run->AdvanceRun(10.0f);
+    TestTrue(TEXT("BossPhase"), Run->GetState() == EGrantMoneyRunState::BossPhase);
+    TestFalse(TEXT("The level cannot be completed without the portal phase"), Run->RequestLevelComplete());
+
+    // The boss dies: the portal phase, not a win.
+    TestTrue(TEXT("The boss's death is accepted"), Run->RequestBossDefeated());
+    TestTrue(TEXT("The run is in the portal phase"), Run->GetState() == EGrantMoneyRunState::PortalPhase);
+    TestFalse(TEXT("The portal phase is not a final state"), ARunController::IsFinalState(Run->GetState()));
+    TestFalse(TEXT("Normal spawning is off: the portal's swarm takes over"), Run->IsNormalSpawningAllowed());
+    TestEqual(TEXT("The survival clock stays where it ended"), Run->GetElapsedSeconds(), 10.0f);
+    Run->AdvanceRun(30.0f);
+    TestEqual(TEXT("and does not move during the portal phase"), Run->GetElapsedSeconds(), 10.0f);
+
+    // No way back, and no win from here.
+    TestFalse(TEXT("A second boss death changes nothing"), Run->RequestBossDefeated());
+    TestFalse(TEXT("The portal phase cannot be won directly"), Run->RequestWin());
+    TestFalse(TEXT("It cannot be entered twice"), Run->RequestPortalPhase());
+
+    // The player goes through.
+    TestTrue(TEXT("Entering the portal completes the level"), Run->RequestLevelComplete());
+    TestTrue(TEXT("LevelComplete"), Run->GetState() == EGrantMoneyRunState::LevelComplete);
+    TestTrue(TEXT("LevelComplete is final"), ARunController::IsFinalState(Run->GetState()));
+    TestFalse(TEXT("A completed level cannot be lost"), Run->RequestLoss());
+    TestFalse(TEXT("or won"), Run->RequestWin());
+    TestFalse(TEXT("or completed again"), Run->RequestLevelComplete());
+    TestTrue(TEXT("Still LevelComplete"), Run->GetState() == EGrantMoneyRunState::LevelComplete);
+
+    // Each transition was heard once, in order.
+    const TArray<TPair<EGrantMoneyRunState, EGrantMoneyRunState>>& Transitions = Scene.Listener->Transitions;
+    if (TestEqual(TEXT("Four transitions"), Transitions.Num(), 4))
+    {
+        TestTrue(TEXT("Starting -> Active"), Transitions[0].Value == EGrantMoneyRunState::Active);
+        TestTrue(TEXT("Active -> BossPhase"), Transitions[1].Value == EGrantMoneyRunState::BossPhase);
+        TestTrue(TEXT("BossPhase -> PortalPhase"), Transitions[2].Key == EGrantMoneyRunState::BossPhase && Transitions[2].Value == EGrantMoneyRunState::PortalPhase);
+        TestTrue(TEXT("PortalPhase -> LevelComplete"), Transitions[3].Key == EGrantMoneyRunState::PortalPhase && Transitions[3].Value == EGrantMoneyRunState::LevelComplete);
+    }
+
+    TestEqual(TEXT("Portal label"), ARunController::GetStateLabel(EGrantMoneyRunState::PortalPhase), FString(TEXT("Portal")));
+    TestEqual(TEXT("Level complete label"), ARunController::GetStateLabel(EGrantMoneyRunState::LevelComplete), FString(TEXT("Level Complete")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunControllerPortalPhaseDeathTest,
+    "GrantMoney.Run.RunController.DyingInThePortalPhaseIsALoss",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunControllerPortalPhaseDeathTest::RunTest(const FString& Parameters)
+{
+    // 1. The player dies while charging the portal: Lost, and the portal can no longer be used.
+    {
+        RunTest::FScene Scene;
+        if (!Scene.Create(*this))
+        {
+            return false;
+        }
+
+        Scene.Run->bBossDefeatOpensPortal = true;
+        Scene.Run->StartRun();
+        Scene.Run->AdvanceRun(10.0f);
+        Scene.Run->RequestBossDefeated();
+        TestTrue(TEXT("In the portal phase"), Scene.Run->GetState() == EGrantMoneyRunState::PortalPhase);
+
+        TestTrue(TEXT("Dying there loses the run"), Scene.Run->RequestLoss());
+        TestTrue(TEXT("Lost"), Scene.Run->GetState() == EGrantMoneyRunState::Lost);
+        TestFalse(TEXT("A lost run cannot complete the level"), Scene.Run->RequestLevelComplete());
+        TestTrue(TEXT("Lost is final"), Scene.Run->GetState() == EGrantMoneyRunState::Lost);
+    }
+
+    // 2. Tie-breaks: a dead player moves the run nowhere but to Lost, whichever handler runs first.
+    {
+        RunTest::FScene Scene;
+        if (!Scene.Create(*this))
+        {
+            return false;
+        }
+
+        AActor* Player = Scene.World()->SpawnActor<AActor>();
+        UHealthComponent* Health = NewObject<UHealthComponent>(Player);
+        Health->RegisterComponent();
+        Scene.Run->SetPlayerHealthComponent(Health);
+        Scene.Run->bBossDefeatOpensPortal = true;
+        Scene.Run->StartRun();
+        Scene.Run->AdvanceRun(10.0f);
+
+        // The boss and the player die in the same tick, and the boss's handler happens to run first.
+        Health->ApplyDamage(100000.0f);
+        TestTrue(TEXT("The player is dead"), Health->IsDead());
+        TestFalse(TEXT("A dead player cannot open the portal phase"), Scene.Run->RequestBossDefeated());
+        TestTrue(TEXT("Still BossPhase until the loss is requested"), Scene.Run->GetState() == EGrantMoneyRunState::BossPhase);
+        TestTrue(TEXT("The loss is accepted"), Scene.Run->RequestLoss());
+        TestTrue(TEXT("Lost"), Scene.Run->GetState() == EGrantMoneyRunState::Lost);
+    }
+
+    // 3. The same at the portal itself: dying on the step that would enter it is a loss, not a level complete.
+    {
+        RunTest::FScene Scene;
+        if (!Scene.Create(*this))
+        {
+            return false;
+        }
+
+        AActor* Player = Scene.World()->SpawnActor<AActor>();
+        UHealthComponent* Health = NewObject<UHealthComponent>(Player);
+        Health->RegisterComponent();
+        Scene.Run->SetPlayerHealthComponent(Health);
+        Scene.Run->bBossDefeatOpensPortal = true;
+        Scene.Run->StartRun();
+        Scene.Run->AdvanceRun(10.0f);
+        Scene.Run->RequestBossDefeated();
+
+        Health->ApplyDamage(100000.0f);
+        TestFalse(TEXT("A dead player cannot go through the portal"), Scene.Run->RequestLevelComplete());
+        TestTrue(TEXT("The loss is accepted"), Scene.Run->RequestLoss());
+        TestTrue(TEXT("Lost"), Scene.Run->GetState() == EGrantMoneyRunState::Lost);
+    }
+
+    // 4. With the flag off (a single level, or the last one) nothing changed from Module 3.
+    {
+        RunTest::FScene Scene;
+        if (!Scene.Create(*this))
+        {
+            return false;
+        }
+
+        Scene.Run->StartRun();
+        Scene.Run->AdvanceRun(10.0f);
+        TestTrue(TEXT("The boss's death wins"), Scene.Run->RequestBossDefeated());
+        TestTrue(TEXT("Won"), Scene.Run->GetState() == EGrantMoneyRunState::Won);
+        TestFalse(TEXT("A won run has no portal phase"), Scene.Run->RequestPortalPhase());
+    }
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

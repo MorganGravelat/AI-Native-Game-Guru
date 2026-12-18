@@ -8,8 +8,18 @@
 #include "Components/CapsuleComponent.h"
 #include "GrantMoneyAudio.h"
 #include "GrantMoneyAudioSubsystem.h"
+#include "GrantMoneyCampaign.h"
 #include "GrantMoneyLevelSelection.h"
 #include "EnemySpawner.h"
+#include "EnemyBase.h"
+#include "EnemySpawnPlacement.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameplayHudWidget.h"
+#include "LevelTwistDirector.h"
+#include "Portal.h"
+#include "PortalLogic.h"
+#include "RunHudFormat.h"
+#include "RunUiPolicy.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -47,6 +57,8 @@ AGrantMoneyGameMode::AGrantMoneyGameMode()
 	EnemySpawnerClass = AEnemySpawner::StaticClass();
 	RewardTotemSpawnerClass = ARewardTotemSpawner::StaticClass();
 	BossEncounterClass = ABossEncounter::StaticClass();
+	PortalClass = APortal::StaticClass();
+	TwistDirectorClass = ALevelTwistDirector::StaticClass();
 	MainMusic = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Music/Main_Theme.Main_Theme"));
 	VictorySound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/Victory.Victory"));
 	GameOverSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/GameOver.GameOver"));
@@ -58,18 +70,39 @@ void AGrantMoneyGameMode::InitGame(const FString& MapName, const FString& Option
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 
-	// With nothing selected this changes nothing and the level plays as set up in the Editor.
-	if (const UGrantMoneyLevelSelection* Selection = UGrantMoneyLevelSelection::Get(this))
+	// The campaign (SCRUM-X5) first agrees with the level selection, then the selection is applied to the
+	// map actors. With nothing selected nothing is applied and the level plays as set up in the Editor.
+	if (UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this))
+	{
+		Campaign->PrepareWorld(GetWorld());
+	}
+	else if (const UGrantMoneyLevelSelection* Selection = UGrantMoneyLevelSelection::Get(this))
 	{
 		Selection->ApplyToWorld(GetWorld());
 	}
+}
+
+bool AGrantMoneyGameMode::GetLevelDefinition(FGrantMoneyLevelDefinition& OutDefinition) const
+{
+	const UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this);
+	return Campaign && Campaign->GetCurrentDefinition(OutDefinition);
+}
+
+TSoftObjectPtr<USoundBase> AGrantMoneyGameMode::GetLevelMusic() const
+{
+	FGrantMoneyLevelDefinition Definition;
+	return (GetLevelDefinition(Definition) && !Definition.Music.IsNull()) ? Definition.Music : MainMusic;
 }
 
 void AGrantMoneyGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SwitchMusic(MainMusic);
+	SwitchMusic(GetLevelMusic());
+
+	// The level's sky colours (SCRUM-X5), for whichever sky lighting actor the level ends up with.
+	FGrantMoneyLevelDefinition Definition;
+	const bool bHasDefinition = GetLevelDefinition(Definition);
 
 	UWorld* World = GetWorld();
 	if (!World || !SkyLightingClass)
@@ -80,6 +113,10 @@ void AGrantMoneyGameMode::BeginPlay()
 	// A sky lighting actor placed in the level overrides the default one.
 	for (TActorIterator<ASkyLightingActor> It(World); It; ++It)
 	{
+		if (bHasDefinition)
+		{
+			It->ApplyTint(Definition.Sky);
+		}
 		return;
 	}
 
@@ -91,8 +128,13 @@ void AGrantMoneyGameMode::BeginPlay()
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (World->SpawnActor<ASkyLightingActor>(SkyLightingClass, FTransform::Identity, SpawnParams))
+	if (ASkyLightingActor* Sky = World->SpawnActor<ASkyLightingActor>(SkyLightingClass, FTransform::Identity, SpawnParams))
 	{
+		if (bHasDefinition)
+		{
+			Sky->ApplyTint(Definition.Sky);
+		}
+
 		UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: spawned default sky lighting."));
 	}
 	else
@@ -328,6 +370,19 @@ void AGrantMoneyGameMode::PrepareRun()
 		UE_LOG(LogTemp, Warning, TEXT("GrantMoneyGameMode: no boss encounter, so the run has no boss to win."));
 	}
 
+	// The level's own rules (SCRUM-X5): what the boss's death means here, and the level definition's
+	// duration, enemy mix, difficulty, boss and twist.
+	if (const UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this))
+	{
+		RunController->bBossDefeatOpensPortal = !Campaign->IsFinalLevel();
+
+		FGrantMoneyLevelDefinition Definition;
+		if (Campaign->GetCurrentDefinition(Definition))
+		{
+			ApplyLevelDefinition(Definition);
+		}
+	}
+
 	// Wait for the map to be built (the TileMapRenderer builds it at BeginPlay) before the clock starts.
 	RunReadyChecks = 0;
 	World->GetTimerManager().SetTimer(RunReadyTimer, this, &AGrantMoneyGameMode::CheckRunReady, RunReadyPollSeconds, true);
@@ -356,13 +411,105 @@ bool AGrantMoneyGameMode::IsRunReady(FString& OutReason) const
 		return false;
 	}
 
-	if (!IsValid(UGameplayStatics::GetPlayerPawn(this, 0)))
+	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!IsValid(PlayerPawn))
 	{
 		OutReason = TEXT("the player has no pawn");
 		return false;
 	}
 
+	// Carried progress (SCRUM-X5) is put on the player just before the run starts, and its components
+	// only accept it once they have begun play.
+	if (!PlayerPawn->HasActorBegunPlay())
+	{
+		OutReason = TEXT("the player has not begun play");
+		return false;
+	}
+
 	return true;
+}
+
+void AGrantMoneyGameMode::ApplyLevelDefinition(const FGrantMoneyLevelDefinition& Definition)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// The run this game mode prepared, or the level's own if PrepareRun has not run yet.
+	ARunController* Run = IsValid(RunController) ? RunController.Get() : ARunController::Find(World);
+	if (Run && Definition.RunDurationSeconds > 0.0f)
+	{
+		Run->RunDurationSeconds = Definition.RunDurationSeconds;
+	}
+
+	for (TActorIterator<AEnemySpawner> It(World); It; ++It)
+	{
+		AEnemySpawner* Spawner = *It;
+
+		// An empty roster means "this level has no opinion": the spawner keeps its own.
+		if (!Definition.Roster.IsEmpty())
+		{
+			Spawner->SetRoster(Definition.Roster);
+		}
+
+		Spawner->EnemyHealthMultiplier = Definition.EnemyHealthMultiplier;
+		Spawner->EnemyDamageMultiplier = Definition.EnemyDamageMultiplier;
+		Spawner->MaxActiveEnemiesAtStart = FMath::Max(0, FMath::RoundToInt32(Spawner->MaxActiveEnemiesAtStart * Definition.EnemyCapMultiplier));
+		Spawner->MaxActiveEnemiesAtEnd = FMath::Max(0, FMath::RoundToInt32(Spawner->MaxActiveEnemiesAtEnd * Definition.EnemyCapMultiplier));
+
+		if (Definition.EnemySpawnMinDistance > 0.0f)
+		{
+			Spawner->MinSpawnDistance = Definition.EnemySpawnMinDistance;
+		}
+
+		if (Definition.EnemySpawnMaxDistance > 0.0f)
+		{
+			Spawner->MaxSpawnDistance = Definition.EnemySpawnMaxDistance;
+		}
+
+		if (Definition.bSpawnWithClearPath)
+		{
+			// The extra rule rejects more random spots, so each enemy gets more tries.
+			Spawner->bRequireClearPathToPlayer = true;
+			Spawner->MaxPlacementAttempts = FMath::Max(Spawner->MaxPlacementAttempts, 24);
+		}
+	}
+
+	if (ABossEncounter* Encounter = ABossEncounter::Find(World))
+	{
+		if (Definition.BossClass)
+		{
+			Encounter->BossClass = Definition.BossClass;
+		}
+
+		if (!Definition.BossDisplayName.IsEmpty())
+		{
+			Encounter->BossDisplayName = Definition.BossDisplayName.ToString();
+		}
+
+		Encounter->BossHealthMultiplier = Definition.BossHealthMultiplier;
+		Encounter->BossDamageMultiplier = Definition.EnemyDamageMultiplier;
+		Encounter->bTintBoss = Definition.bTintBoss;
+		Encounter->BossColor = Definition.BossColor;
+	}
+
+	if (Definition.Twist.Type != EGrantMoneyLevelTwist::None && TwistDirectorClass && !IsValid(TwistDirector))
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		TwistDirector = World->SpawnActor<ALevelTwistDirector>(TwistDirectorClass, FTransform::Identity, SpawnParams);
+	}
+
+	if (IsValid(TwistDirector))
+	{
+		TwistDirector->Configure(Definition.Twist, Definition.EnemyDamageMultiplier);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: level '%s': %d roster entries, enemy health x%.2f, damage x%.2f, cap x%.2f, boss health x%.2f, twist %d."),
+		*Definition.Id.ToString(), Definition.Roster.Num(), Definition.EnemyHealthMultiplier, Definition.EnemyDamageMultiplier,
+		Definition.EnemyCapMultiplier, Definition.BossHealthMultiplier, static_cast<int32>(Definition.Twist.Type));
 }
 
 void AGrantMoneyGameMode::CheckRunReady()
@@ -386,9 +533,23 @@ void AGrantMoneyGameMode::CheckRunReady()
 
 		// Lets RequestWin refuse victory once this player is dead, so a simultaneous boss kill and
 		// player death always resolves to Lost (see ARunController's class comment).
-		if (AActor* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0))
+		AActor* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+		if (PlayerPawn)
 		{
 			RunController->SetPlayerHealthComponent(PlayerPawn->FindComponentByClass<UHealthComponent>());
+		}
+
+		// A level reached through a portal (SCRUM-X5): the new player gets back the level, upgrades, buffs
+		// and health they left the last level with, then the level says its name.
+		if (UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this))
+		{
+			if (Campaign->RestorePlayer(PlayerPawn))
+			{
+				UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: carried progress restored on %s."), *GetNameSafe(PlayerPawn));
+			}
+
+			Campaign->NotifyLevelStarted();
+			UGameplayHudWidget::ShowMessage(this, FRunHudFormat::FormatLevelIntro(Campaign->GetLevelNumber(), Campaign->GetLevelCount(), Campaign->GetCurrentLevelDisplayName()), 4.0f);
 		}
 
 		RunController->StartRun();
@@ -415,16 +576,35 @@ void AGrantMoneyGameMode::SwitchMusic(const TSoftObjectPtr<USoundBase>& Music)
 void AGrantMoneyGameMode::HandleRunStateChanged(EGrantMoneyRunState OldState, EGrantMoneyRunState NewState)
 {
 	// The boss's arrival sound and music are handled by ABossEncounter, which takes the music over from here.
-	const bool bWon = NewState == EGrantMoneyRunState::Won;
-	if (!bWon && NewState != EGrantMoneyRunState::Lost)
+
+	if (NewState == EGrantMoneyRunState::PortalPhase)
+	{
+		// The boss is dead but the level is not over (SCRUM-X5): the level music comes back and the portal appears.
+		SwitchMusic(GetLevelMusic());
+		if (SpawnPortal())
+		{
+			UGameplayHudWidget::ShowMessage(this, TEXT("A portal has opened  -  stand in its circle to charge it"), 5.0f);
+		}
+		return;
+	}
+
+	// LevelComplete is driven by HandlePortalEntered, which asked for it; only Won and Lost end on a result screen.
+	if (!FRunUiPolicy::ShowsResultScreen(NewState))
 	{
 		return;
 	}
+
+	const bool bWon = NewState == EGrantMoneyRunState::Won;
 
 	// The music gives way to the result sound, which plays even though the game is about to be paused.
 	SwitchMusic(TSoftObjectPtr<USoundBase>());
 	GrantMoneyAudio::Play2D(this, bWon ? VictorySound : GameOverSound);
 
+	ShowRunResult(bWon);
+}
+
+void AGrantMoneyGameMode::ShowRunResult(bool bWon)
+{
 	AMapCameraPlayerController* PC = Cast<AMapCameraPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
 	if (!PC)
 	{
@@ -434,16 +614,183 @@ void AGrantMoneyGameMode::HandleRunStateChanged(EGrantMoneyRunState OldState, EG
 
 	const AGrantMoneyPlayerCharacter* PlayerCharacter = Cast<AGrantMoneyPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const float Experience = PlayerCharacter ? PlayerCharacter->GetExperience() : 0.0f;
+	const float LevelSeconds = IsValid(RunController) ? RunController->GetElapsedSeconds() : 0.0f;
 
-	UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: run %s at %.1f s survived, %.0f XP; showing the %s screen."),
-		bWon ? TEXT("won") : TEXT("lost"), RunController->GetElapsedSeconds(), Experience, bWon ? TEXT("Victory") : TEXT("Game Over"));
-
-	if (bWon)
+	// A run of several levels reports its totals (SCRUM-X5); a single level reads exactly as in Module 3.
+	float TotalSeconds = LevelSeconds;
+	int32 LevelNumber = 1;
+	int32 LevelCount = 1;
+	int32 LevelsCleared = bWon ? 1 : 0;
+	if (UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this))
 	{
-		PC->ShowVictory(RunController->GetElapsedSeconds(), Experience);
+		TotalSeconds = Campaign->GetProgress().GetTotalSurvivalSeconds(LevelSeconds);
+		if (bWon)
+		{
+			Campaign->RecordLevelCleared(LevelSeconds);
+		}
+
+		LevelNumber = Campaign->GetLevelNumber();
+		LevelCount = Campaign->GetLevelCount();
+		LevelsCleared = Campaign->GetLevelsCleared();
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: run %s on level %d/%d at %.1f s survived in total, %.0f XP; showing the %s screen."),
+		bWon ? TEXT("won") : TEXT("lost"), LevelNumber, LevelCount, TotalSeconds, Experience, bWon ? TEXT("Victory") : TEXT("Game Over"));
+
+	PC->ShowRunResultLines(bWon,
+		FRunHudFormat::FormatResultTimeLine(TotalSeconds, LevelNumber, LevelCount, LevelsCleared, bWon),
+		FRunHudFormat::FormatResultXpLine(Experience, TotalSeconds, LevelCount));
+}
+
+APortal* AGrantMoneyGameMode::SpawnPortal()
+{
+	if (IsValid(Portal))
+	{
+		return Portal;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World || !PortalClass)
+	{
+		UE_LOG(LogTemp, Error, TEXT("GrantMoneyGameMode: no PortalClass, so the portal cannot appear."));
+		return nullptr;
+	}
+
+	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	const FVector Origin = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
+
+	// Fallback: under the player, if the map gives no better answer.
+	FVector Location = Origin;
+
+	FSpawnArena Arena;
+	if (FSpawnArena::FromRenderer(ATileMapRenderer::Find(World), Arena))
+	{
+		Location.Z = Arena.GetGroundZAt(Origin);
+
+		// Room for the whole charging zone where the map has it; a smaller footprint on a cramped map.
+		const float ZoneRadius = PortalClass->GetDefaultObject<APortal>()->ChargeRadius;
+		TArray<FVector> Candidates;
+		FPortalPlacement::GatherCandidates(Arena, Origin, ZoneRadius, Candidates);
+		if (Candidates.IsEmpty())
+		{
+			FPortalPlacement::GatherCandidates(Arena, Origin, 100.0f, Candidates);
+		}
+
+		// Skip spots where a prop or a totem stands. A few tries is plenty: most of the map is open ground.
+		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(GrantMoneyPortalSpawn), false);
+		for (int32 Attempt = 0; Attempt < 16 && !Candidates.IsEmpty(); ++Attempt)
+		{
+			FVector Candidate;
+			if (!FPortalPlacement::Choose(Candidates, Origin, PortalMinDistance, PortalMaxDistance, FMath::FRand(), Candidate))
+			{
+				break;
+			}
+
+			if (!World->OverlapAnyTestByObjectType(Candidate + FVector(0.0, 0.0, 130.0), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(80.0f), QueryParams))
+			{
+				Location = Candidate;
+				break;
+			}
+
+			Candidates.RemoveSingleSwap(Candidate);
+		}
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Portal = World->SpawnActor<APortal>(PortalClass, FTransform(Location), SpawnParams);
+	if (!IsValid(Portal))
+	{
+		UE_LOG(LogTemp, Error, TEXT("GrantMoneyGameMode: the portal could not be spawned."));
+		return nullptr;
+	}
+
+	Portal->OnEntered.AddUniqueDynamic(this, &AGrantMoneyGameMode::HandlePortalEntered);
+	UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: portal spawned at %s, %.0f cm from the player."), *Location.ToCompactString(), FVector::Dist2D(Location, Origin));
+	return Portal;
+}
+
+void AGrantMoneyGameMode::HandlePortalEntered(APortal* EnteredPortal, AActor* Traveller)
+{
+	// LevelComplete is final and can only follow PortalPhase, so this runs once per level, and never for
+	// a player who died in the same tick.
+	if (!IsValid(RunController) || !RunController->RequestLevelComplete())
+	{
+		return;
+	}
+
+	// The player is on their way: nothing may hurt them or move them until the next level loads.
+	if (Traveller)
+	{
+		if (UHealthComponent* Health = Traveller->FindComponentByClass<UHealthComponent>())
+		{
+			Health->AddInvulnerability(TEXT("Portal"));
+		}
+
+		if (ACharacter* Character = Cast<ACharacter>(Traveller))
+		{
+			Character->GetCharacterMovement()->StopMovementImmediately();
+			Character->GetCharacterMovement()->DisableMovement();
+		}
+	}
+
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		PC->SetIgnoreMoveInput(true);
+		if (PC->PlayerCameraManager && PortalTransitionSeconds > 0.0f)
+		{
+			PC->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, PortalTransitionSeconds, FLinearColor::Black, false, true);
+		}
+	}
+
+	UWorld* World = GetWorld();
+	if (World && PortalTransitionSeconds > 0.0f)
+	{
+		World->GetTimerManager().SetTimer(PortalTransitionTimer, this, &AGrantMoneyGameMode::FinishLevelTransition, PortalTransitionSeconds, false);
 	}
 	else
 	{
-		PC->ShowGameOver(RunController->GetElapsedSeconds(), Experience);
+		FinishLevelTransition();
 	}
+}
+
+void AGrantMoneyGameMode::FinishLevelTransition()
+{
+	if (TravelToNextLevel())
+	{
+		return;
+	}
+
+	// A portal on a level with nothing after it (only possible with GrantMoney.SpawnPortal): the run ends
+	// here as a win, on a screen that is not faded out.
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->StopCameraFade();
+		}
+	}
+
+	SwitchMusic(TSoftObjectPtr<USoundBase>());
+	GrantMoneyAudio::Play2D(this, VictorySound);
+	ShowRunResult(true);
+}
+
+bool AGrantMoneyGameMode::TravelToNextLevel()
+{
+	UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this);
+	if (!Campaign || Campaign->IsFinalLevel())
+	{
+		return false;
+	}
+
+	// The player first, then the move: AdvanceToNextLevel keeps what was captured for the next level's player.
+	Campaign->CapturePlayer(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Campaign->AdvanceToNextLevel(IsValid(RunController) ? RunController->GetElapsedSeconds() : 0.0f))
+	{
+		return false;
+	}
+
+	UGrantMoneyCampaign::Travel(this);
+	return true;
 }

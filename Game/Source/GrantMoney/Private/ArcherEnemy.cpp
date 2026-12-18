@@ -94,7 +94,7 @@ void AArcherEnemy::FireShot(AActor* TargetActor)
 		return;
 	}
 
-	Arrow->Launch(Direction, ArrowSpeed, ArrowDamage, ArrowLifetimeSeconds);
+	Arrow->Launch(Direction, ArrowSpeed, ArrowDamage * GetAttackDamageScale(), ArrowLifetimeSeconds);
 	LastProjectile = Arrow;
 
 	UE_LOG(LogTemp, Log, TEXT("ArcherEnemy: %s fires an arrow."), *GetName());

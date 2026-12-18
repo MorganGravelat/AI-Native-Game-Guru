@@ -165,7 +165,7 @@ void ABruteEnemy::BeginWindup(const FVector& LandingGroundPoint)
 		{
 			Telegraph->Radius = SlamRadius;
 			Telegraph->FuseSeconds = LeapWindupSeconds + LeapState.AirSeconds;
-			Telegraph->Damage = SlamDamage;
+			Telegraph->Damage = SlamDamage * GetAttackDamageScale();
 			Telegraph->KnockbackSpeed = SlamKnockbackSpeed;
 			Telegraph->KnockbackUpSpeed = SlamKnockbackUpSpeed;
 			Telegraph->bKnockbackIgnoresDash = !bSlamDodgeableByDash;

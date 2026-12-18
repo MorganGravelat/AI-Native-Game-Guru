@@ -9,14 +9,18 @@
  * Who may open or close which screen, as pure rules. AMapCameraPlayerController asks these before it
  * pauses, unpauses or changes the input mode, so the pause menu, the level-up choice and the Game Over /
  * Victory screens cannot undo each other:
- *  - A finished run (Won or Lost, or a result screen already showing) accepts no pause menu and no
+ *  - A finished run (Won, Lost or LevelComplete, or a result screen already showing) accepts no pause menu and no
  *    upgrade choice, and nothing may unpause it: only Restart and Quit leave that screen.
  *  - A level-up choice is a forced decision, so the pause menu cannot be opened over it.
  */
 struct GRANTMONEY_API FRunUiPolicy
 {
-	// Won or Lost.
+	// Won, Lost or LevelComplete (the player is on their way through the portal, SCRUM-X5): nothing may
+	// pause, resume or open a choice any more. PortalPhase is not terminal: the run is still being played.
 	static bool IsTerminal(EGrantMoneyRunState State);
+
+	// Only Won and Lost show the result screen. LevelComplete loads the next level instead.
+	static bool ShowsResultScreen(EGrantMoneyRunState State);
 
 	// bRunFinished: the run state is terminal or a result screen is showing.
 	static bool CanOpenPauseMenu(bool bRunFinished, bool bLevelUpShowing);

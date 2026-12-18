@@ -9,6 +9,7 @@
 class UDirectionalLightComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
+struct FLevelSkyTint;
 
 /**
  * Procedural skybox and global lighting: sky atmosphere, one sun that drives it, and a
@@ -23,6 +24,13 @@ class GRANTMONEY_API ASkyLightingActor : public AActor
 
 public:
 	ASkyLightingActor();
+
+	// Recolours the sun and the ambient light for a level's theme (SCRUM-X5). Does nothing if the tint is
+	// not enabled.
+	void ApplyTint(const FLevelSkyTint& Tint);
+
+	UDirectionalLightComponent* GetSun() const { return Sun; }
+	USkyLightComponent* GetSkyLight() const { return SkyLight; }
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sky")

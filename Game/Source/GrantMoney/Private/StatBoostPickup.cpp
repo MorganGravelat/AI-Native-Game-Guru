@@ -123,8 +123,9 @@ bool AStatBoostPickup::ApplyBoost(AActor* Collector)
 		return false;
 	}
 
-	// Permanent: the handle is not kept, so nothing ever removes this modifier during the run.
-	Stats->AddModifier(Stat, ModifierOp, Amount);
+	// Permanent: the handle is not kept, so nothing ever removes this modifier during the run. Recorded as
+	// permanent so it also follows the player to the next level (SCRUM-X5).
+	Stats->AddPermanentModifier(Stat, ModifierOp, Amount);
 
 	const bool bPercent = ModifierOp == EGrantMoneyStatModifierOp::Multiplicative;
 	UE_LOG(LogTemp, Log, TEXT("StatBoostPickup: %s gained %+.2f%s %s (permanent)."), *GetNameSafe(Collector),

@@ -1,6 +1,7 @@
 #include "MapArrays.h"
 
 #include "GeneratedFootprint.h"
+#include "TerrainTypes.h"
 
 // TileGen generated files. Generated names must only be referenced in this file.
 
@@ -45,12 +46,13 @@ namespace
 
 namespace
 {
-    // Storage for the one generated map. It has the same shape as a TileGen export, so the views
+    // Storage for one generated map. It has the same shape as a TileGen export, so the views
     // handed out by GetMap work the same way.
     struct FGeneratedMapStorage
     {
         uint16 Ground[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MapSize] = {};
         uint8 Valid[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MapSize] = {};
+        FFootprintSettings Footprint;
         int32 Seed = FMapArrays::DefaultGeneratedSeed;
         bool bBuilt = false;
 
@@ -59,7 +61,7 @@ namespace
             constexpr int32 Size = FGrantMoneyMapData::MapSize;
 
             TArray<uint8> Mask;
-            FGeneratedFootprint::GenerateIsland(InSeed, Size, Mask);
+            FGeneratedFootprint::Generate(Footprint, InSeed, Size, Mask);
 
             for (int32 X = 0; X < Size; ++X)
             {
@@ -76,52 +78,111 @@ namespace
         }
     };
 
-    FGeneratedMapStorage& GetHighlandsStorage()
+    // One storage per generated level, each starting with its own shape and seed. Null for any other level.
+    FGeneratedMapStorage* FindGeneratedStorage(int32 Level)
     {
-        static FGeneratedMapStorage Storage;
-        return Storage;
+        struct FGeneratedMaps
+        {
+            FGeneratedMapStorage Highlands;
+            FGeneratedMapStorage Desert;
+            FGeneratedMapStorage Hell;
+
+            FGeneratedMaps()
+            {
+                Highlands.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Island);
+                Desert.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Basin);
+                Desert.Seed = FMapArrays::DefaultGeneratedSeed + 1;
+                Hell.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Shards);
+                Hell.Seed = FMapArrays::DefaultGeneratedSeed + 2;
+            }
+        };
+
+        static FGeneratedMaps Maps;
+
+        switch (Level)
+        {
+        case FMapArrays::HighlandsLevel: return &Maps.Highlands;
+        case FMapArrays::DesertLevel:    return &Maps.Desert;
+        case FMapArrays::HellLevel:      return &Maps.Hell;
+        default:                         return nullptr;
+        }
     }
 }
 
 bool FMapArrays::IsGeneratedMap(int32 Level)
 {
-    return Level == HighlandsLevel;
+    return FindGeneratedStorage(Level) != nullptr;
 }
 
 bool FMapArrays::SetGeneratedMapSeed(int32 Level, int32 Seed)
 {
-    if (!IsGeneratedMap(Level))
+    FGeneratedMapStorage* Storage = FindGeneratedStorage(Level);
+    if (!Storage)
     {
         return false;
     }
 
-    FGeneratedMapStorage& Storage = GetHighlandsStorage();
-    if (!Storage.bBuilt || Storage.Seed != Seed)
+    if (!Storage->bBuilt || Storage->Seed != Seed)
     {
-        Storage.Build(Seed);
+        Storage->Build(Seed);
     }
+
     return true;
 }
 
 int32 FMapArrays::GetGeneratedMapSeed(int32 Level)
 {
-    return IsGeneratedMap(Level) ? GetHighlandsStorage().Seed : 0;
+    const FGeneratedMapStorage* Storage = FindGeneratedStorage(Level);
+    return Storage ? Storage->Seed : 0;
+}
+
+bool FMapArrays::SetGeneratedMapFootprint(int32 Level, const FFootprintSettings& Settings)
+{
+    FGeneratedMapStorage* Storage = FindGeneratedStorage(Level);
+    if (!Storage)
+    {
+        return false;
+    }
+
+    if (Storage->Footprint != Settings)
+    {
+        Storage->Footprint = Settings;
+
+        // Only a map that has already been built needs building again; an unbuilt one is built on first use.
+        if (Storage->bBuilt)
+        {
+            Storage->Build(Storage->Seed);
+        }
+    }
+
+    return true;
+}
+
+bool FMapArrays::GetGeneratedMapFootprint(int32 Level, FFootprintSettings& OutSettings)
+{
+    const FGeneratedMapStorage* Storage = FindGeneratedStorage(Level);
+    if (!Storage)
+    {
+        return false;
+    }
+
+    OutSettings = Storage->Footprint;
+    return true;
 }
 
 bool FMapArrays::GetMap(int32 Level, FGrantMoneyMapData& OutMap)
 {
     OutMap.Reset();
 
-    if (IsGeneratedMap(Level))
+    if (FGeneratedMapStorage* Storage = FindGeneratedStorage(Level))
     {
-        FGeneratedMapStorage& Storage = GetHighlandsStorage();
-        if (!Storage.bBuilt)
+        if (!Storage->bBuilt)
         {
-            Storage.Build(Storage.Seed);
+            Storage->Build(Storage->Seed);
         }
 
-        OutMap.Ground = Storage.Ground;
-        OutMap.Valid = Storage.Valid;
+        OutMap.Ground = Storage->Ground;
+        OutMap.Valid = Storage->Valid;
         OutMap.Width = FGrantMoneyMapData::MapSize;
         OutMap.Height = FGrantMoneyMapData::MapSize;
         return true;

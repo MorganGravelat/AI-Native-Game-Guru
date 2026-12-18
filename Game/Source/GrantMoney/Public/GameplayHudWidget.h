@@ -9,6 +9,7 @@
 #include "Types/SlateEnums.h"
 #include "GameplayHudWidget.generated.h"
 class ABossEncounter;
+class APortal;
 class AEnemySpawner;
 class AGrantMoneyPlayerCharacter;
 class UBorder;
@@ -66,6 +67,10 @@ public:
 	// Refreshes health, XP, score, buffs and upgrades at once. Safe to call repeatedly.
 	void BindPlayer(AGrantMoneyPlayerCharacter* InPlayer);
 
+	// Shows this portal's charge and direction while the run is in its portal phase (SCRUM-X5). The tick
+	// finds the level's portal by itself; this is for tests and custom setups. Null just clears.
+	void BindPortal(APortal* InPortal);
+
 	ARunController* GetBoundRun() const { return Run.Get(); }
 	AGrantMoneyPlayerCharacter* GetBoundPlayer() const { return Player.Get(); }
 
@@ -88,6 +93,21 @@ public:
 	// The toast's current text (empty when not showing) and whether it is currently visible.
 	FString GetToastText() const;
 	bool IsToastVisible() const;
+
+	// Shows Text on the toast line for Seconds (SCRUM-X5: the level's name when it starts, the portal
+	// opening, a level twist). A buff toast or a later message simply replaces it.
+	void ShowMessageToast(const FString& Text, float Seconds = 3.0f);
+
+	// ShowMessageToast on the first local player's HUD. Does nothing if there is no HUD (a test world).
+	static void ShowMessage(const UObject* WorldContextObject, const FString& Text, float Seconds = 3.0f);
+
+	// The level line ("Level 2/3: Desert"), empty when it is hidden.
+	FString GetLevelLineText() const;
+
+	// The portal readout (SCRUM-X5): its text, its bar and whether it is showing.
+	FString GetPortalText() const;
+	float GetPortalPercent() const;
+	bool IsPortalPanelVisible() const;
 
 	// Refreshes everything from the bound sources.
 	void RefreshAll();
@@ -124,6 +144,11 @@ private:
 	void RefreshBuffs();
 	void RefreshUpgrades();
 	void RefreshBoss();
+	// The level line comes from the campaign (UGrantMoneyCampaign), which has no event; it is read when the
+	// run is bound and whenever its state changes.
+	void RefreshLevelLine();
+	// The portal has no events for its charge or the player's distance, so this runs every tick.
+	void RefreshPortal();
 	void RefreshEnemyCount();
 	void RefreshToast(float DeltaTime);
 
@@ -176,6 +201,7 @@ private:
 	TWeakObjectPtr<AGrantMoneyPlayerCharacter> Player;
 	TWeakObjectPtr<ABossEncounter> Encounter;
 	TWeakObjectPtr<AEnemySpawner> Spawner;
+	TWeakObjectPtr<APortal> Portal;
 
 	int32 VisibleBuffRows = 0;
 	int32 VisibleUpgradeRows = 0;
@@ -196,6 +222,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> DashLabel;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> LevelLineText;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TimerText;
 	UPROPERTY(Transient)
@@ -229,6 +257,14 @@ private:
 	TObjectPtr<UProgressBar> BossBar;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> BossLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> PortalPanel;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PortalText;
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> PortalBar;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PortalLabel;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> BossMessageText;
 	UPROPERTY(Transient)

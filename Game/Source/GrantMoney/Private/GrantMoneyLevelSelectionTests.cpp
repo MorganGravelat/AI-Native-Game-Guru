@@ -2,12 +2,19 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "ArcherEnemy.h"
+#include "BruteEnemy.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "FlyerEnemy.h"
+#include "GeneratedFootprint.h"
 #include "GrantMoneyLevelSelection.h"
 #include "MapArrays.h"
 #include "MapEnvironmentPopulator.h"
+#include "PlayerSpawnResolver.h"
+#include "SpitterEnemy.h"
+#include "TerrainHeightField.h"
 #include "Tests/AutomationCommon.h"
 #include "TileMapRenderer.h"
 
@@ -94,19 +101,19 @@ bool FLevelSelectionDefinitionsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and the selection is kept"), Selection->GetSelectedMapLevel(), 2);
 
     // Registering: a new level is added, the same id is replaced.
-    FGrantMoneyLevelDefinition Desert;
-    Desert.Id = TEXT("Desert");
-    Desert.MapLevel = 2;
-    Desert.bGenerateTerrain = true;
-    Desert.Theme.TopColor = FLinearColor(0.8f, 0.6f, 0.3f);
+    FGrantMoneyLevelDefinition Canyon;
+    Canyon.Id = TEXT("Canyon");
+    Canyon.MapLevel = 2;
+    Canyon.bGenerateTerrain = true;
+    Canyon.Theme.TopColor = FLinearColor(0.8f, 0.6f, 0.3f);
     const int32 CountBefore = Selection->GetDefinitions().Num();
-    Selection->RegisterDefinition(Desert);
+    Selection->RegisterDefinition(Canyon);
     TestEqual(TEXT("A new level is added"), Selection->GetDefinitions().Num(), CountBefore + 1);
-    Desert.Terrain.Seed = 99;
-    Selection->RegisterDefinition(Desert);
+    Canyon.Terrain.Seed = 99;
+    Selection->RegisterDefinition(Canyon);
     TestEqual(TEXT("The same id replaces it"), Selection->GetDefinitions().Num(), CountBefore + 1);
-    TestEqual(TEXT("with the new values"), Selection->FindDefinition(TEXT("Desert"))->Terrain.Seed, 99);
-    TestTrue(TEXT("Map 2 now selects the registered level"), Selection->SelectMapLevel(2) && Selection->GetSelectedLevelId() == FName(TEXT("Desert")));
+    TestEqual(TEXT("with the new values"), Selection->FindDefinition(TEXT("Canyon"))->Terrain.Seed, 99);
+    TestTrue(TEXT("Map 2 now selects the registered level"), Selection->SelectMapLevel(2) && Selection->GetSelectedLevelId() == FName(TEXT("Canyon")));
 
     Selection->SetTerrainSeedOverride(1);
     Selection->ClearSelection();
@@ -185,6 +192,299 @@ bool FLevelSelectionApplyTest::RunTest(const FString& Parameters)
     }
 
     FMapArrays::SetGeneratedMapSeed(FMapArrays::HighlandsLevel, SeedBefore);
+    return true;
+}
+
+namespace LevelDefinitionTest
+{
+    // Share of a roster's total weight that goes to the given enemy classes.
+    float WeightShare(const TArray<FEnemyRosterEntry>& Roster, std::initializer_list<UClass*> Classes)
+    {
+        float Total = 0.0f;
+        float Wanted = 0.0f;
+        for (const FEnemyRosterEntry& Entry : Roster)
+        {
+            Total += Entry.Weight;
+            for (const UClass* Class : Classes)
+            {
+                Wanted += Entry.EnemyClass.Get() == Class ? Entry.Weight : 0.0f;
+            }
+        }
+        return Total > 0.0f ? Wanted / Total : 0.0f;
+    }
+
+    // Puts every generated map back the way the built-in definitions shape it, for the tests that follow.
+    void RestoreGeneratedMaps()
+    {
+        for (const FGrantMoneyLevelDefinition& Definition : UGrantMoneyLevelSelection::MakeDefaultDefinitions())
+        {
+            if (FMapArrays::IsGeneratedMap(Definition.MapLevel))
+            {
+                FMapArrays::SetGeneratedMapFootprint(Definition.MapLevel, Definition.Footprint);
+            }
+        }
+        FMapArrays::SetGeneratedMapSeed(FMapArrays::HighlandsLevel, FMapArrays::DefaultGeneratedSeed);
+    }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelDefinitionsValidTest,
+    "GrantMoney.Levels.Definitions.EveryLevelCanBeBuiltAndWalked",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelDefinitionsValidTest::RunTest(const FString& Parameters)
+{
+    const TArray<FGrantMoneyLevelDefinition> Definitions = UGrantMoneyLevelSelection::MakeDefaultDefinitions();
+    TestEqual(TEXT("Four built-in levels: Plains, Desert, Hell and Highlands"), Definitions.Num(), 4);
+
+    TSet<FName> Ids;
+    TSet<int32> MapLevels;
+    for (const FGrantMoneyLevelDefinition& Definition : Definitions)
+    {
+        const FString Name = Definition.Id.ToString();
+        TestFalse(*FString::Printf(TEXT("%s: has an id"), *Name), Definition.Id.IsNone());
+        TestFalse(*FString::Printf(TEXT("%s: has a display name"), *Name), Definition.DisplayName.IsEmpty());
+        Ids.Add(Definition.Id);
+        MapLevels.Add(Definition.MapLevel);
+
+        // The numbers the GameMode multiplies by must be usable.
+        TestTrue(*FString::Printf(TEXT("%s: sane multipliers"), *Name), Definition.EnemyHealthMultiplier >= 1.0f && Definition.EnemyDamageMultiplier >= 1.0f
+            && Definition.EnemyCapMultiplier >= 1.0f && Definition.BossHealthMultiplier >= 1.0f);
+        TestTrue(*FString::Printf(TEXT("%s: run length is 'keep' or a real time"), *Name), Definition.RunDurationSeconds == 0.0f || Definition.RunDurationSeconds >= 60.0f);
+
+        // Every roster line has a weight; a line with no class means "the spawner's slime".
+        int32 SlimeLines = 0;
+        for (const FEnemyRosterEntry& Entry : Definition.Roster)
+        {
+            TestTrue(*FString::Printf(TEXT("%s: roster weights are positive"), *Name), Entry.Weight > 0.0f);
+            TestTrue(*FString::Printf(TEXT("%s: roster entries start inside the run"), *Name), Entry.StartSeconds < FMath::Max(Definition.RunDurationSeconds, 180.0f));
+            TestTrue(*FString::Printf(TEXT("%s: packs are at least one enemy"), *Name), Entry.PackSize >= 1);
+            SlimeLines += Entry.EnemyClass ? 0 : 1;
+        }
+        if (!Definition.Roster.IsEmpty())
+        {
+            TestEqual(*FString::Printf(TEXT("%s: the basic enemy is in the roster once"), *Name), SlimeLines, 1);
+            TestEqual(*FString::Printf(TEXT("%s: the basic enemy is there from the start"), *Name), Definition.Roster[0].StartSeconds, 0.0f);
+        }
+
+        if (Definition.Twist.Type != EGrantMoneyLevelTwist::None)
+        {
+            TestTrue(*FString::Printf(TEXT("%s: the twist has a usable timing"), *Name), Definition.Twist.IntervalSeconds >= 1.0f && Definition.Twist.Count >= 1);
+        }
+
+        // The map itself.
+        FGrantMoneyMapData Map;
+        if (FMapArrays::IsGeneratedMap(Definition.MapLevel))
+        {
+            FMapArrays::SetGeneratedMapFootprint(Definition.MapLevel, Definition.Footprint);
+            FMapArrays::SetGeneratedMapSeed(Definition.MapLevel, Definition.Terrain.Seed);
+        }
+
+        if (!TestTrue(*FString::Printf(TEXT("%s: its map is registered"), *Name), FMapArrays::GetMap(Definition.MapLevel, Map)))
+        {
+            continue;
+        }
+
+        // One connected footprint with somewhere safe to start.
+        constexpr int32 Size = FGrantMoneyMapData::MapSize;
+        TArray<uint8> Mask;
+        Mask.Init(0, Size * Size);
+        for (int32 X = 0; X < Size; ++X)
+        {
+            for (int32 Y = 0; Y < Size; ++Y)
+            {
+                Mask[X * Size + Y] = (Map.Valid[X][Y] != 0 && Map.Ground[X][Y] != 0) ? 1 : 0;
+            }
+        }
+        TestTrue(*FString::Printf(TEXT("%s: a real play area"), *Name), FGeneratedFootprint::CountCells(Mask) > 600);
+        TestTrue(*FString::Printf(TEXT("%s: the footprint is one piece"), *Name), FGeneratedFootprint::IsConnected(Mask, Size));
+
+        const TArray<FIntPoint> SafeCells = FPlayerSpawnResolver::FindSafeStartCells(Map);
+        if (!TestFalse(*FString::Printf(TEXT("%s: has a safe start"), *Name), SafeCells.IsEmpty()))
+        {
+            continue;
+        }
+
+        // The terrain, exactly as the renderer generates it: every cell can be walked to from the start.
+        if (Definition.bGenerateTerrain)
+        {
+            const FTerrainHeightField Field = FTerrainHeightField::Generate(Map, Definition.Terrain, SafeCells[0]);
+            TestTrue(*FString::Printf(TEXT("%s: terrain generated"), *Name), Field.IsValid());
+            TestTrue(*FString::Printf(TEXT("%s: it has hills"), *Name), Field.GetMaxHeightSteps() > 0);
+            TestEqual(*FString::Printf(TEXT("%s: every cell is reachable on foot"), *Name), Field.CountUnreachable(SafeCells[0], 0.0f), 0);
+            TestTrue(*FString::Printf(TEXT("%s: the start stands on flat ground"), *Name), Field.IsFlat(SafeCells[0]));
+        }
+    }
+
+    TestEqual(TEXT("Ids are unique"), Ids.Num(), Definitions.Num());
+    TestEqual(TEXT("Every level has its own map number"), MapLevels.Num(), Definitions.Num());
+
+    LevelDefinitionTest::RestoreGeneratedMaps();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelDefinitionsDifficultyTest,
+    "GrantMoney.Levels.Definitions.CampaignLevelsDifferAndGetHarder",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelDefinitionsDifficultyTest::RunTest(const FString& Parameters)
+{
+    UGrantMoneyLevelSelection* Selection = LevelSelectionTest::MakeSelection();
+    const FGrantMoneyLevelDefinition* Plains = Selection->FindDefinition(UGrantMoneyLevelSelection::PlainsId);
+    const FGrantMoneyLevelDefinition* Desert = Selection->FindDefinition(UGrantMoneyLevelSelection::DesertId);
+    const FGrantMoneyLevelDefinition* Hell = Selection->FindDefinition(UGrantMoneyLevelSelection::HellId);
+    const FGrantMoneyLevelDefinition* Highlands = Selection->FindDefinition(UGrantMoneyLevelSelection::HighlandsId);
+    if (!TestNotNull(TEXT("Plains"), Plains) || !TestNotNull(TEXT("Desert"), Desert) || !TestNotNull(TEXT("Hell"), Hell) || !TestNotNull(TEXT("Highlands"), Highlands))
+    {
+        return false;
+    }
+
+    // Plains changes nothing: it is Module 3's level.
+    TestEqual(TEXT("Plains is the TileGen map"), Plains->MapLevel, 1);
+    TestFalse(TEXT("Plains is flat"), Plains->bGenerateTerrain);
+    TestTrue(TEXT("Plains keeps the spawner's own roster"), Plains->Roster.IsEmpty());
+    TestEqual(TEXT("Plains keeps the run's own duration"), Plains->RunDurationSeconds, 0.0f);
+    TestTrue(TEXT("Plains leaves enemies as they are"), Plains->EnemyHealthMultiplier == 1.0f && Plains->EnemyDamageMultiplier == 1.0f
+        && Plains->EnemyCapMultiplier == 1.0f && Plains->BossHealthMultiplier == 1.0f);
+    TestTrue(TEXT("Plains has no twist"), Plains->Twist.Type == EGrantMoneyLevelTwist::None);
+    TestFalse(TEXT("Plains keeps the sky"), Plains->Sky.bEnabled);
+    TestTrue(TEXT("Plains keeps the boss"), Plains->BossClass == nullptr && Plains->BossDisplayName.IsEmpty() && !Plains->bTintBoss);
+
+    // Each later level is harder for a player who kept their upgrades.
+    TestTrue(TEXT("Enemy health rises"), Plains->EnemyHealthMultiplier < Desert->EnemyHealthMultiplier && Desert->EnemyHealthMultiplier < Hell->EnemyHealthMultiplier);
+    TestTrue(TEXT("Enemy damage rises"), Plains->EnemyDamageMultiplier < Desert->EnemyDamageMultiplier && Desert->EnemyDamageMultiplier < Hell->EnemyDamageMultiplier);
+    TestTrue(TEXT("The enemy cap rises"), Plains->EnemyCapMultiplier < Desert->EnemyCapMultiplier && Desert->EnemyCapMultiplier < Hell->EnemyCapMultiplier);
+    TestTrue(TEXT("Boss health rises"), Plains->BossHealthMultiplier < Desert->BossHealthMultiplier && Desert->BossHealthMultiplier < Hell->BossHealthMultiplier);
+
+    // Different maps and layouts.
+    TestEqual(TEXT("Desert has its own generated map"), Desert->MapLevel, FMapArrays::DesertLevel);
+    TestEqual(TEXT("Hell has its own generated map"), Hell->MapLevel, FMapArrays::HellLevel);
+    TestTrue(TEXT("Desert is a basin"), Desert->Footprint.Shape == EFootprintShape::Basin);
+    TestTrue(TEXT("Hell is shards"), Hell->Footprint.Shape == EFootprintShape::Shards);
+    TestTrue(TEXT("Highlands is still an island"), Highlands->Footprint.Shape == EFootprintShape::Island);
+    TestTrue(TEXT("Seeds differ, so the hills differ"), Desert->Terrain.Seed != Hell->Terrain.Seed && Desert->Terrain.Seed != Highlands->Terrain.Seed);
+
+    // Desert: low, long dunes. Hell: tall, tight and harsh.
+    TestTrue(TEXT("Desert dunes are low"), Desert->bGenerateTerrain && Desert->Terrain.MaxHeightSteps <= 2 && Desert->Terrain.CliffHeightSteps == 1);
+    TestTrue(TEXT("Hell is tall"), Hell->bGenerateTerrain && Hell->Terrain.MaxHeightSteps >= 5 && Hell->Terrain.CliffHeightSteps >= 2);
+    TestTrue(TEXT("Desert features are broad, Hell's are tight"), Desert->Terrain.FeatureScaleCells > Hell->Terrain.FeatureScaleCells * 2.0f);
+    TestTrue(TEXT("Both have ramps"), Desert->Terrain.bGenerateRamps && Hell->Terrain.bGenerateRamps);
+
+    // Their own colours, walls and skies.
+    TestFalse(TEXT("Desert is not grass green"), Desert->Theme.TopColor.Equals(Plains->Theme.TopColor));
+    TestTrue(TEXT("Desert sand is bright"), Desert->Theme.TopColor.R > 0.6f && Desert->Theme.TopColor.R > Desert->Theme.TopColor.B);
+    TestTrue(TEXT("Hell rock is dark"), Hell->Theme.TopColor.GetLuminance() < 0.15f);
+    TestTrue(TEXT("Hell's cliffs are lava red"), Hell->Theme.SideColor.R > 0.5f && Hell->Theme.SideColor.G < 0.25f);
+    TestTrue(TEXT("Both paint the boundary wall"), Desert->Theme.bTintBoundaryWall && Hell->Theme.bTintBoundaryWall);
+    TestTrue(TEXT("Both tint the sky"), Desert->Sky.bEnabled && Hell->Sky.bEnabled);
+    TestTrue(TEXT("Hell is darker than the Desert"), Hell->Sky.SunIntensity < Desert->Sky.SunIntensity);
+
+    // Distinct enemy mixes: the Desert leans on Flyers and Archers, Hell on Brutes and Spitters.
+    const float DesertRanged = LevelDefinitionTest::WeightShare(Desert->Roster, { AFlyerEnemy::StaticClass(), AArcherEnemy::StaticClass() });
+    const float HellRanged = LevelDefinitionTest::WeightShare(Hell->Roster, { AFlyerEnemy::StaticClass(), AArcherEnemy::StaticClass() });
+    const float DesertHeavy = LevelDefinitionTest::WeightShare(Desert->Roster, { ABruteEnemy::StaticClass(), ASpitterEnemy::StaticClass() });
+    const float HellHeavy = LevelDefinitionTest::WeightShare(Hell->Roster, { ABruteEnemy::StaticClass(), ASpitterEnemy::StaticClass() });
+    TestTrue(TEXT("Desert has more Flyers and Archers than Hell"), DesertRanged > HellRanged + 0.1f);
+    TestTrue(TEXT("Hell has more Brutes and Spitters than the Desert"), HellHeavy > DesertHeavy + 0.1f);
+    TestTrue(TEXT("Hell's gaps need clear-path spawns"), Hell->bSpawnWithClearPath && !Desert->bSpawnWithClearPath);
+
+    // One twist each, and they are not the same one.
+    TestTrue(TEXT("Desert's twist is the Flyer swarm"), Desert->Twist.Type == EGrantMoneyLevelTwist::FlyerSwarm);
+    TestTrue(TEXT("Hell's twist is fire eruptions"), Hell->Twist.Type == EGrantMoneyLevelTwist::FireEruptions);
+
+    // Bosses have their own names and colours.
+    TestFalse(TEXT("Desert names its boss"), Desert->BossDisplayName.IsEmpty());
+    TestFalse(TEXT("Hell names its boss"), Hell->BossDisplayName.IsEmpty());
+    TestFalse(TEXT("They are different bosses"), Desert->BossDisplayName.EqualTo(Hell->BossDisplayName));
+    TestTrue(TEXT("Both recolour the boss"), Desert->bTintBoss && Hell->bTintBoss && !Desert->BossColor.Equals(Hell->BossColor));
+
+    // Highlands is outside the campaign and plays like Module 3 on a different map.
+    TestTrue(TEXT("Highlands has no difficulty changes"), Highlands->Roster.IsEmpty() && Highlands->EnemyHealthMultiplier == 1.0f && Highlands->Twist.Type == EGrantMoneyLevelTwist::None);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelSelectionResolveNameTest,
+    "GrantMoney.Levels.Selection.ResolvesIdsNamesAndMapNumbers",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelSelectionResolveNameTest::RunTest(const FString& Parameters)
+{
+    const UGrantMoneyLevelSelection* Selection = LevelSelectionTest::MakeSelection();
+
+    TestEqual(TEXT("An id"), Selection->ResolveLevelName(TEXT("Desert")), UGrantMoneyLevelSelection::DesertId);
+    TestEqual(TEXT("Case does not matter"), Selection->ResolveLevelName(TEXT("hELL")), UGrantMoneyLevelSelection::HellId);
+    TestEqual(TEXT("Spaces around it do not matter"), Selection->ResolveLevelName(TEXT("  Highlands ")), UGrantMoneyLevelSelection::HighlandsId);
+    TestEqual(TEXT("A display name"), Selection->ResolveLevelName(TEXT("Grassy Plains")), UGrantMoneyLevelSelection::PlainsId);
+    TestEqual(TEXT("A map number"), Selection->ResolveLevelName(TEXT("1")), UGrantMoneyLevelSelection::PlainsId);
+    TestEqual(TEXT("A generated map number"), Selection->ResolveLevelName(TEXT("102")), UGrantMoneyLevelSelection::HellId);
+    TestTrue(TEXT("An unknown name"), Selection->ResolveLevelName(TEXT("Nowhere")).IsNone());
+    TestTrue(TEXT("A map with no definition"), Selection->ResolveLevelName(TEXT("2")).IsNone());
+    TestTrue(TEXT("Nothing"), Selection->ResolveLevelName(TEXT("")).IsNone());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelDefinitionsBuildTest,
+    "GrantMoney.Levels.Definitions.DesertAndHellBuildInTheWorld",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelDefinitionsBuildTest::RunTest(const FString& Parameters)
+{
+    for (const FName LevelId : { UGrantMoneyLevelSelection::DesertId, UGrantMoneyLevelSelection::HellId })
+    {
+        FTestWorldWrapper WorldWrapper;
+        if (!WorldWrapper.CreateTestWorld(EWorldType::Game))
+        {
+            WorldWrapper.ForwardErrorMessages(this);
+            return false;
+        }
+
+        UWorld* World = WorldWrapper.GetTestWorld();
+        ATileMapRenderer* Renderer = World->SpawnActor<ATileMapRenderer>();
+        UGrantMoneyLevelSelection* Selection = LevelSelectionTest::MakeSelection();
+        const FGrantMoneyLevelDefinition* Definition = Selection->FindDefinition(LevelId);
+        if (!TestNotNull(TEXT("Renderer"), Renderer) || !TestNotNull(TEXT("Definition"), Definition))
+        {
+            return false;
+        }
+
+        // A different shape left behind by something else must not survive: applying the level reshapes
+        // its map before anything (the player's start cell) reads it.
+        FMapArrays::SetGeneratedMapFootprint(Definition->MapLevel, FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Island));
+        FMapArrays::SetGeneratedMapSeed(Definition->MapLevel, 4);
+
+        Selection->SelectLevel(LevelId);
+        TestEqual(TEXT("The renderer is changed"), Selection->ApplyToWorld(World), 1);
+
+        const FString Name = LevelId.ToString();
+        FFootprintSettings Shape;
+        FMapArrays::GetGeneratedMapFootprint(Definition->MapLevel, Shape);
+        TestTrue(*FString::Printf(TEXT("%s: applying the level shapes its map at once"), *Name), Shape == Definition->Footprint);
+        TestEqual(*FString::Printf(TEXT("%s: and seeds it"), *Name), FMapArrays::GetGeneratedMapSeed(Definition->MapLevel), Definition->Terrain.Seed);
+        TestEqual(*FString::Printf(TEXT("%s: the renderer builds its map"), *Name), Renderer->LevelToRender, Definition->MapLevel);
+        TestTrue(*FString::Printf(TEXT("%s: with its colours"), *Name), Renderer->TerrainTheme.TopColor.Equals(Definition->Theme.TopColor) && Renderer->TerrainTheme.bTintBoundaryWall);
+
+        if (!WorldWrapper.BeginPlayInTestWorld())
+        {
+            WorldWrapper.ForwardErrorMessages(this);
+            return false;
+        }
+
+        TestTrue(*FString::Printf(TEXT("%s: builds"), *Name), Renderer->IsMapReady());
+        TestTrue(*FString::Printf(TEXT("%s: has terrain"), *Name), Renderer->HasTerrain());
+
+        // Somewhere on the map the ground is raised above the tile plane.
+        const TSharedPtr<const FTerrainHeightField> Terrain = Renderer->GetTerrain();
+        if (TestTrue(*FString::Printf(TEXT("%s: terrain is available"), *Name), Terrain.IsValid()))
+        {
+            TestTrue(*FString::Printf(TEXT("%s: hills exist"), *Name), Terrain->GetMaxHeightSteps() > 0);
+            TestEqual(*FString::Printf(TEXT("%s: nothing is cut off"), *Name), Terrain->CountUnreachable(Terrain->GetStartCell(), 0.0f), 0);
+        }
+    }
+
+    LevelDefinitionTest::RestoreGeneratedMaps();
     return true;
 }
 

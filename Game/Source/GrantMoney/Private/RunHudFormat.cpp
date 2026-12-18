@@ -103,13 +103,57 @@ FString FRunHudFormat::FormatUpgradeLine(const FText& DisplayName, int32 Stacks,
 
 FString FRunHudFormat::FormatPhase(EGrantMoneyRunState State, bool bPaused)
 {
-	FString Label = ARunController::GetStateLabel(State);
+	FString Label = State == EGrantMoneyRunState::PortalPhase ? FString(TEXT("Portal: charge it!")) : ARunController::GetStateLabel(State);
 	if (bPaused)
 	{
 		Label += TEXT(" (paused)");
 	}
 
 	return Label;
+}
+
+FString FRunHudFormat::FormatLevelLine(int32 LevelNumber, int32 LevelCount, const FText& LevelName)
+{
+	if (LevelCount <= 1)
+	{
+		return LevelName.ToString();
+	}
+
+	return FString::Printf(TEXT("Level %d/%d: %s"), FMath::Clamp(LevelNumber, 1, LevelCount), LevelCount, *LevelName.ToString());
+}
+
+FString FRunHudFormat::FormatLevelIntro(int32 LevelNumber, int32 LevelCount, const FText& LevelName)
+{
+	if (LevelCount <= 1)
+	{
+		return LevelName.ToString();
+	}
+
+	return FString::Printf(TEXT("Level %d of %d  -  %s"), FMath::Clamp(LevelNumber, 1, LevelCount), LevelCount, *LevelName.ToString());
+}
+
+FString FRunHudFormat::FormatResultTimeLine(float TotalSeconds, int32 LevelNumber, int32 LevelCount, int32 LevelsCleared, bool bWon)
+{
+	const FString Survived = FString::Printf(TEXT("Survived %s"), *ARunController::FormatClock(TotalSeconds));
+	if (LevelCount <= 1)
+	{
+		return Survived;
+	}
+
+	return bWon
+		? FString::Printf(TEXT("%s  -  %d/%d levels"), *Survived, FMath::Clamp(LevelsCleared, 0, LevelCount), LevelCount)
+		: FString::Printf(TEXT("%s  -  fell on level %d/%d"), *Survived, FMath::Clamp(LevelNumber, 1, LevelCount), LevelCount);
+}
+
+FString FRunHudFormat::FormatResultXpLine(float Experience, float TotalSeconds, int32 LevelCount)
+{
+	const FString Xp = FString::Printf(TEXT("XP: %d"), FMath::FloorToInt32(FMath::Max(0.0f, Experience)));
+	if (LevelCount <= 1)
+	{
+		return Xp;
+	}
+
+	return FString::Printf(TEXT("%s  -  Score %s"), *Xp, *FormatScore(ComputeScore(Experience, TotalSeconds)));
 }
 
 FString FRunHudFormat::FormatDash(int32 Charges, int32 MaxCharges, float CooldownRemainingSeconds)

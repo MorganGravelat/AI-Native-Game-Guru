@@ -7,6 +7,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "GrantMoneyLevelDefinition.h"
 
 ASkyLightingActor::ASkyLightingActor()
 {
@@ -34,4 +35,17 @@ ASkyLightingActor::ASkyLightingActor()
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->SetRealTimeCaptureEnabled(true);
 	SkyLight->SetIntensity(1.0f);
+}
+
+void ASkyLightingActor::ApplyTint(const FLevelSkyTint& Tint)
+{
+	if (!Tint.bEnabled)
+	{
+		return;
+	}
+
+	Sun->SetLightColor(Tint.SunColor);
+	Sun->SetIntensity(Tint.SunIntensity);
+	SkyLight->SetLightColor(Tint.SkyLightColor);
+	SkyLight->SetIntensity(Tint.SkyLightIntensity);
 }

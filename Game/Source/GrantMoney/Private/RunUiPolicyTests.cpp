@@ -51,4 +51,36 @@ bool FRunUiPolicyRunningTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunUiPolicyPortalStatesTest,
+    "GrantMoney.UI.RunUiPolicy.PortalPhaseIsPlayableAndLevelCompleteIsNot",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunUiPolicyPortalStatesTest::RunTest(const FString& Parameters)
+{
+    // The portal phase is still the game being played: pausing and upgrade choices work as usual.
+    TestFalse(TEXT("PortalPhase is not terminal"), FRunUiPolicy::IsTerminal(EGrantMoneyRunState::PortalPhase));
+    TestTrue(TEXT("So the pause menu opens in it"), FRunUiPolicy::CanOpenPauseMenu(FRunUiPolicy::IsTerminal(EGrantMoneyRunState::PortalPhase), false));
+    TestTrue(TEXT("and a level-up choice shows in it"), FRunUiPolicy::CanShowLevelUp(FRunUiPolicy::IsTerminal(EGrantMoneyRunState::PortalPhase)));
+
+    // On the way through the portal nothing may pause, resume or open a choice any more.
+    TestTrue(TEXT("LevelComplete is terminal"), FRunUiPolicy::IsTerminal(EGrantMoneyRunState::LevelComplete));
+    TestFalse(TEXT("No pause menu while travelling"), FRunUiPolicy::CanOpenPauseMenu(FRunUiPolicy::IsTerminal(EGrantMoneyRunState::LevelComplete), false));
+    TestFalse(TEXT("No level-up choice while travelling"), FRunUiPolicy::CanShowLevelUp(FRunUiPolicy::IsTerminal(EGrantMoneyRunState::LevelComplete)));
+
+    // Only a won or lost run ends on the result screen.
+    TestTrue(TEXT("Won shows the result screen"), FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState::Won));
+    TestTrue(TEXT("Lost shows the result screen"), FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState::Lost));
+    TestFalse(TEXT("LevelComplete loads the next level instead"), FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState::LevelComplete));
+    TestFalse(TEXT("PortalPhase shows nothing"), FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState::PortalPhase));
+    TestFalse(TEXT("Nor does BossPhase"), FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState::BossPhase));
+
+    // The older states kept their meaning.
+    TestTrue(TEXT("Won is terminal"), FRunUiPolicy::IsTerminal(EGrantMoneyRunState::Won));
+    TestTrue(TEXT("Lost is terminal"), FRunUiPolicy::IsTerminal(EGrantMoneyRunState::Lost));
+    TestFalse(TEXT("Active is not"), FRunUiPolicy::IsTerminal(EGrantMoneyRunState::Active));
+    TestFalse(TEXT("BossPhase is not"), FRunUiPolicy::IsTerminal(EGrantMoneyRunState::BossPhase));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

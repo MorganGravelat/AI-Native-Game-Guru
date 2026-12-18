@@ -325,6 +325,40 @@ bool AEnemyBase::CanEnemyAttackHurt(const AActor* Actor)
 	return TargetHealth && !TargetHealth->IsDead();
 }
 
+void AEnemyBase::ApplyDifficultyScaling(float HealthMultiplier, float DamageMultiplier)
+{
+	if (bDifficultyScalingApplied)
+	{
+		return;
+	}
+
+	bDifficultyScalingApplied = true;
+
+	const float HealthScale = FMath::Max(0.01f, HealthMultiplier);
+	const float DamageScale = FMath::Max(0.0f, DamageMultiplier);
+	AttackDamageScale = DamageScale;
+
+	if (Stats)
+	{
+		// Modifiers, not new base values: a debug override or a Blueprint's own base stat keeps its meaning.
+		if (!FMath::IsNearlyEqual(HealthScale, 1.0f))
+		{
+			Stats->AddModifier(EGrantMoneyStat::MaxHealth, EGrantMoneyStatModifierOp::Multiplicative, HealthScale - 1.0f);
+		}
+
+		if (!FMath::IsNearlyEqual(DamageScale, 1.0f))
+		{
+			Stats->AddModifier(EGrantMoneyStat::ContactDamage, EGrantMoneyStatModifierOp::Multiplicative, DamageScale - 1.0f);
+		}
+	}
+
+	// A freshly spawned enemy starts at its new full health whether or not the health component heals on a gain.
+	if (Health && !Health->IsDead())
+	{
+		Health->Heal(Health->GetMaxHealth());
+	}
+}
+
 bool AEnemyBase::IsRunOver(const UWorld* World)
 {
 	const ARunController* Run = ARunController::Find(World);

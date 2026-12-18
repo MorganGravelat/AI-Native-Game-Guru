@@ -34,7 +34,9 @@ namespace
 		}
 
 		Stats->SetBaseStat(EGrantMoneyStat::MaxHealth, Value);
-		Health->Heal(Value);
+
+		// To the top, whatever multiplies the base (a level's boss health multiplier, SCRUM-X5).
+		Health->Heal(Health->GetMaxHealth());
 	}
 
 	// "GrantMoney.SkipToBoss": ends the survival clock now so the boss phase starts right away.
