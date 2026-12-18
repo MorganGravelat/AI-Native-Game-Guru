@@ -5,10 +5,15 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimationAsset.h"
+#include "AutoAttackComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "ChainLightningComponent.h"
+#include "CombatDamageSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DamageNumberComponent.h"
 #include "DashComponent.h"
+#include "DashStrikeComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -27,9 +32,11 @@
 #include "LevelComponent.h"
 #include "MapCameraPlayerController.h"
 #include "Math/RotationMatrix.h"
+#include "OrbitBladesComponent.h"
 #include "PickupComponent.h"
 #include "RunController.h"
 #include "RunUiPolicy.h"
+#include "ShockwaveComponent.h"
 #include "StarterWeaponComponent.h"
 #include "StatsComponent.h"
 #include "UpgradeComponent.h"
@@ -158,6 +165,18 @@ AGrantMoneyPlayerCharacter::AGrantMoneyPlayerCharacter()
 	// Dash (SCRUM-X1). Its cooldown picks up DashCooldown stat modifiers from Stats.
 	Dash = CreateDefaultSubobject<UDashComponent>(TEXT("Dash"));
 
+	// Critical hits (SCRUM-X4). No crit chance until the Keen Edge upgrade adds some; a critical hit
+	// doubles the damage. Both are ordinary base stats, so they can be retuned per Blueprint or instance.
+	Stats->SetBaseStat(EGrantMoneyStat::CritChance, 0.0f);
+	Stats->SetBaseStat(EGrantMoneyStat::CritMultiplier, FCombatDamageMath::DefaultCritMultiplier);
+
+	// The extra automatic attacks (SCRUM-X4). All start locked; their upgrades raise the level stats they read.
+	OrbitBlades = CreateDefaultSubobject<UOrbitBladesComponent>(TEXT("OrbitBlades"));
+	Shockwave = CreateDefaultSubobject<UShockwaveComponent>(TEXT("Shockwave"));
+	ChainLightning = CreateDefaultSubobject<UChainLightningComponent>(TEXT("ChainLightning"));
+	DashStrike = CreateDefaultSubobject<UDashStrikeComponent>(TEXT("DashStrike"));
+	DamageNumbers = CreateDefaultSubobject<UDamageNumberComponent>(TEXT("DamageNumbers"));
+
 	static ConstructorHelpers::FObjectFinder<UInputAction> MoveActionFinder(TEXT("/Game/Input/IA_CameraMove.IA_CameraMove"));
 
 	if (MoveActionFinder.Succeeded())
@@ -237,6 +256,18 @@ void AGrantMoneyPlayerCharacter::BeginPlay()
 	if (bUseBuiltInLocomotion)
 	{
 		PlayLocomotionAnimation(IdleAnimation);
+	}
+}
+
+void AGrantMoneyPlayerCharacter::SetAutoAttacksEnabled(bool bEnabled)
+{
+	// The starter weapon is timer driven and has no switch of its own: with no range it finds no target.
+	StarterWeapon->TargetRange = bEnabled ? GetDefault<UStarterWeaponComponent>()->TargetRange : 0.0f;
+
+	TInlineComponentArray<UAutoAttackComponent*> Attacks(this);
+	for (UAutoAttackComponent* Attack : Attacks)
+	{
+		Attack->bEnabled = bEnabled;
 	}
 }
 

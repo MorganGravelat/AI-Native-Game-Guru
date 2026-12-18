@@ -137,6 +137,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy|Combat")
 	bool CanBeTargeted() const;
 
+	// How much of a player attack's knockback this enemy takes (SCRUM-X4): 1 = all of it, 0.5 = half the
+	// launch speed, 0 = cannot be shoved at all (the boss).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Combat", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float KnockbackScale = 1.0f;
+
+	// Shoves this enemy with LaunchVelocity x KnockbackScale (cm/s, replaces its current velocity), the
+	// one way player attacks should push enemies around. Returns false, and does nothing, if the enemy is
+	// dead, still emerging, immune (KnockbackScale 0) or the scaled velocity is zero. An enemy knocked
+	// off a wall it was climbing simply starts the climb again when it gets back to it. Subclasses can
+	// refuse while they are busy (a Brute mid-leap).
+	UFUNCTION(BlueprintCallable, Category = "Enemy|Combat")
+	virtual bool ApplyKnockback(FVector LaunchVelocity);
+
 	UEnemyEmergenceComponent* GetEmergence() const { return Emergence; }
 
 	// Seconds a dead enemy stays in the level (stopped, no collision) before it is destroyed,

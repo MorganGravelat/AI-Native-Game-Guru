@@ -42,6 +42,22 @@ enum class EGrantMoneyStat : uint8
 	// Seconds to get a dash charge back (lower is faster). UDashComponent owns the base number and reads
 	// this stat's modifiers through GetStatFromBase, so e.g. a -0.15 multiplicative modifier recharges 15% sooner.
 	DashCooldown UMETA(DisplayName = "Dash Cooldown"),
+
+	// Chance, 0..1, that one hit from this actor's attacks is a critical hit (0.1 = 10%). No base value
+	// means 0. Rolled in UCombatDamageSubsystem::DealDamage, the one path every player attack uses.
+	CritChance UMETA(DisplayName = "Crit Chance"),
+
+	// What a critical hit multiplies its damage by (2 = double). No base value means 2. Never below 1.
+	CritMultiplier UMETA(DisplayName = "Crit Multiplier"),
+
+	// Attack levels (SCRUM-X4). 0 = the attack is locked, 1 = unlocked, more = stronger. Rounded down.
+	// Each UAutoAttackComponent reads its own level stat, so an upgrade that adds +1 here is all it takes
+	// to unlock or strengthen that attack. See UOrbitBladesComponent, UShockwaveComponent,
+	// UChainLightningComponent and UDashStrikeComponent.
+	OrbitBladesLevel UMETA(DisplayName = "Orbiting Blades Level"),
+	ShockwaveLevel UMETA(DisplayName = "Shockwave Level"),
+	ChainLightningLevel UMETA(DisplayName = "Chain Lightning Level"),
+	DashStrikeLevel UMETA(DisplayName = "Dash Strike Level"),
 };
 
 /**

@@ -583,7 +583,7 @@ void UGameplayHudWidget::RefreshUpgrades()
 
 	for (int32 Index = 0; Index < Picked.Num(); ++Index)
 	{
-		SetTextIfChanged(UpgradeRows[Index], FRunHudFormat::FormatUpgradeLine(Picked[Index].DisplayName, Picked[Index].Stacks, Picked[Index].MaxStacks));
+		SetTextIfChanged(UpgradeRows[Index], FRunHudFormat::FormatUpgradeLine(Picked[Index].DisplayName, Picked[Index].Stacks, Picked[Index].MaxStacks, Picked[Index].bIsAttack));
 	}
 }
 

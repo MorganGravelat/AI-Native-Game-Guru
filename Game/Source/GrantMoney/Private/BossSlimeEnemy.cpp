@@ -46,6 +46,9 @@ ABossSlimeEnemy::ABossSlimeEnemy()
 	ContactDamage->Reach = 60.0f;
 	ContactDamage->bLogHits = true;
 
+	// Player attacks (the shockwave, the dash strike) hurt the boss but never shove it around.
+	KnockbackScale = 0.0f;
+
 	// No rare stat boosts from the boss; it still leaves the guaranteed XP orb.
 	BonusPickupDrops.Reset();
 

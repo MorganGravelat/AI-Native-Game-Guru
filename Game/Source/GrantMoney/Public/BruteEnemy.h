@@ -38,6 +38,9 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 
+	// A Brute that is winding up, in the air or landing cannot be knocked out of its leap.
+	virtual bool ApplyKnockback(FVector LaunchVelocity) override;
+
 	// The target must be at least this far away for a leap (closer and it just walks and hits).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.0", Units = "cm"))
 	float LeapMinRange = 350.0f;

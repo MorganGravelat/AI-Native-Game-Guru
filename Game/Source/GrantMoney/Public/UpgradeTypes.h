@@ -49,4 +49,23 @@ struct GRANTMONEY_API FGrantMoneyUpgradeDefinition
 	// offered. 0 means unlimited.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Upgrade", meta = (ClampMin = "0"))
 	int32 MaxStacks = 1;
+
+	// True when the first pick gives the player a whole new attack rather than a bigger number (SCRUM-X4:
+	// Stat is then one of the attack level stats, and each pick is one level). Only changes how the
+	// upgrade reads: the level-up choice says "New: Orbiting Blades" for the first pick and
+	// "Orbiting Blades II", "III", ... for the later ones, and the HUD lists it by level.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Upgrade")
+	bool bIsAttack = false;
+
+	// Shown instead of Description once the upgrade has been picked at least once, for upgrades whose
+	// later picks do something different from the first (an attack's level-ups). Empty = Description is
+	// always shown.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Upgrade")
+	FText StackDescription;
+
+	// The description to show when the player already has CurrentStacks of this upgrade.
+	const FText& GetDescriptionForStacks(int32 CurrentStacks) const
+	{
+		return CurrentStacks > 0 && !StackDescription.IsEmpty() ? StackDescription : Description;
+	}
 };

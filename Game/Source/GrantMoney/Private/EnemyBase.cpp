@@ -155,6 +155,26 @@ bool AEnemyBase::CanBeTargeted() const
 	return !bIsEmerging && !IsActorBeingDestroyed() && !Health->IsDead();
 }
 
+bool AEnemyBase::ApplyKnockback(FVector LaunchVelocity)
+{
+	const FVector Scaled = LaunchVelocity * static_cast<double>(FMath::Clamp(KnockbackScale, 0.0f, 1.0f));
+	if (!CanBeTargeted() || Scaled.IsNearlyZero())
+	{
+		return false;
+	}
+
+	if (bIsClimbing)
+	{
+		// The launch takes the enemy off the wall (and out of the Flying mode climbing uses). Forget the
+		// climb here so the next blocked step starts a fresh one instead of walking into the wall forever.
+		bIsClimbing = false;
+		GetCharacterMovement()->bOrientRotationToMovement = bOrientedToMovementBeforeClimb;
+	}
+
+	LaunchCharacter(Scaled, true, true);
+	return true;
+}
+
 void AEnemyBase::BeginPlay()
 {
 	Super::BeginPlay();

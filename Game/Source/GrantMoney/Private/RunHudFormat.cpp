@@ -60,12 +60,37 @@ FString FRunHudFormat::FormatBuffLine(const FText& DisplayName, float RemainingS
 	return FString::Printf(TEXT("%s  %s"), *DisplayName.ToString(), *FormatBuffRemaining(RemainingSeconds));
 }
 
-FString FRunHudFormat::FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks)
+FString FRunHudFormat::FormatRoman(int32 Value)
+{
+	if (Value < 1 || Value > 39)
+	{
+		return FString::FromInt(Value);
+	}
+
+	static const TCHAR* Tens[] = { TEXT(""), TEXT("X"), TEXT("XX"), TEXT("XXX") };
+	static const TCHAR* Ones[] = { TEXT(""), TEXT("I"), TEXT("II"), TEXT("III"), TEXT("IV"), TEXT("V"), TEXT("VI"), TEXT("VII"), TEXT("VIII"), TEXT("IX") };
+	return FString(Tens[Value / 10]) + Ones[Value % 10];
+}
+
+FString FRunHudFormat::FormatUpgradeOfferTitle(const FText& DisplayName, int32 CurrentStacks, bool bIsAttack)
+{
+	if (!bIsAttack)
+	{
+		return DisplayName.ToString();
+	}
+
+	return CurrentStacks <= 0
+		? FString::Printf(TEXT("New: %s"), *DisplayName.ToString())
+		: FString::Printf(TEXT("%s %s"), *DisplayName.ToString(), *FormatRoman(CurrentStacks + 1));
+}
+
+FString FRunHudFormat::FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks, bool bIsAttack)
 {
 	FString Line = DisplayName.ToString();
 	if (Stacks > 1)
 	{
-		Line += FString::Printf(TEXT(" x%d"), Stacks);
+		// An attack's picks are levels; anything else is a count of the same bonus.
+		Line += bIsAttack ? FString::Printf(TEXT(" %s"), *FormatRoman(Stacks)) : FString::Printf(TEXT(" x%d"), Stacks);
 	}
 
 	if (MaxStacks > 0 && Stacks >= MaxStacks && MaxStacks > 1)
@@ -124,6 +149,12 @@ FString FRunHudFormat::FormatStatName(EGrantMoneyStat Stat)
 	case EGrantMoneyStat::MoveSpeed:      return TEXT("Move Speed");
 	// Lower is better here too, but "Dash Cooldown -15%" already reads as a buff, so the sign is left alone.
 	case EGrantMoneyStat::DashCooldown:   return TEXT("Dash Cooldown");
+	case EGrantMoneyStat::CritChance:     return TEXT("Crit Chance");
+	case EGrantMoneyStat::CritMultiplier: return TEXT("Crit Damage");
+	case EGrantMoneyStat::OrbitBladesLevel:    return TEXT("Orbiting Blades");
+	case EGrantMoneyStat::ShockwaveLevel:      return TEXT("Shockwave");
+	case EGrantMoneyStat::ChainLightningLevel: return TEXT("Chain Lightning");
+	case EGrantMoneyStat::DashStrikeLevel:     return TEXT("Dash Strike");
 	}
 
 	return TEXT("Stat");
@@ -137,7 +168,8 @@ FString FRunHudFormat::FormatStatMagnitude(EGrantMoneyStat Stat, EGrantMoneyStat
 	const TCHAR* Sign = Displayed >= 0.0f ? TEXT("+") : TEXT("-");
 	const float AbsValue = FMath::Abs(Displayed);
 
-	if (Op == EGrantMoneyStatModifierOp::Multiplicative)
+	// Crit chance is a probability (0.1 = 10%), so a flat +0.1 is shown as the ten points it adds.
+	if (Op == EGrantMoneyStatModifierOp::Multiplicative || Stat == EGrantMoneyStat::CritChance)
 	{
 		return FString::Printf(TEXT("%s%.0f%%"), Sign, AbsValue * 100.0f);
 	}

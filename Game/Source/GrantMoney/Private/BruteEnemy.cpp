@@ -33,6 +33,9 @@ ABruteEnemy::ABruteEnemy()
 	bDropsXpOrb = true;
 	XpOrbValue = 25.0f;
 
+	// Heavy: player attacks shove it less than half as far as a slime (and not at all mid-leap, see ApplyKnockback).
+	KnockbackScale = 0.4f;
+
 	// It can be killed at the top of its leap; the orb should not stay up there.
 	bDropPickupsOnGround = true;
 
@@ -88,6 +91,11 @@ void ABruteEnemy::Tick(float DeltaTime)
 	}
 
 	Super::Tick(DeltaTime);
+}
+
+bool ABruteEnemy::ApplyKnockback(FVector LaunchVelocity)
+{
+	return LeapState.IsIdle() && Super::ApplyKnockback(LaunchVelocity);
 }
 
 bool ABruteEnemy::PlanLeap(FVector& OutLandingGroundPoint)

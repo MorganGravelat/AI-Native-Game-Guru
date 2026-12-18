@@ -40,7 +40,17 @@ struct GRANTMONEY_API FRunHudFormat
 
 	// "Damage" for a first pick, "Damage x3" for more, and "(max)" appended once a stack limit above 1 is
 	// reached (MaxStacks 0 = unlimited; a one-pick upgrade is not marked, it is trivially at its limit).
-	static FString FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks);
+	// An attack (bIsAttack, SCRUM-X4) is listed by level instead of by count: "Orbiting Blades",
+	// "Orbiting Blades II", ... "Orbiting Blades V (max)".
+	static FString FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks, bool bIsAttack = false);
+
+	// What a level-up choice calls an upgrade the player already has CurrentStacks of. An ordinary upgrade
+	// is just its name. An attack reads "New: Orbiting Blades" while the player does not have it yet, and
+	// "Orbiting Blades II", "Orbiting Blades III", ... (the level the pick would take it to) once they do.
+	static FString FormatUpgradeOfferTitle(const FText& DisplayName, int32 CurrentStacks, bool bIsAttack);
+
+	// 1 -> "I", 4 -> "IV", 9 -> "IX". Outside 1..39 the plain number is returned instead.
+	static FString FormatRoman(int32 Value);
 
 	// The headline for the phase line: the state label, plus "(paused)" while the game is paused.
 	static FString FormatPhase(EGrantMoneyRunState State, bool bPaused);

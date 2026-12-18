@@ -39,7 +39,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGrantMoneyAttackHitsExhausted, UA
  *
  * Damage and Penetration are the owner's Damage and Penetration stats (UStatsComponent),
  * or FallbackDamage / FallbackPenetration when the owner has no such stat. Damage is sent
- * through UGameplayStatics::ApplyDamage with the owner as the damage causer.
+ * through UCombatDamageSubsystem::DealDamage (SCRUM-X4), which rolls a critical hit from the
+ * instigator's CritChance / CritMultiplier stats and then calls UGameplayStatics::ApplyDamage with
+ * the owner as the damage causer. With no instigator, or one with no crit chance, the damage is
+ * exactly GetDamage(). OnTargetHit reports the damage actually sent, crit included.
  *
  * Hooking it to a projectile (SCRUM-32):
  *  1. Add the component in the projectile's constructor.
@@ -108,7 +111,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void ResetHits();
 
-	// Fires after each successful hit (for hit VFX/sound).
+	// Fires after each successful hit (for hit VFX/sound), with the damage sent (doubled on a critical hit).
 	UPROPERTY(BlueprintAssignable, Category = "Combat")
 	FOnGrantMoneyAttackTargetHit OnTargetHit;
 
@@ -128,6 +131,9 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	// Sends GetDamage() to Target through the shared damage path and returns what was sent after the crit roll.
+	float ApplyDamageTo(AActor* Target);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UStatsComponent> Stats;
 

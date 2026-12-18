@@ -99,4 +99,44 @@ bool FRunHudFormatDashTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunHudFormatAttackUpgradesTest,
+    "GrantMoney.UI.RunHudFormat.AttackUpgradesReadByLevel",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunHudFormatAttackUpgradesTest::RunTest(const FString& Parameters)
+{
+    const FText Blades = FText::FromString(TEXT("Orbiting Blades"));
+    const FText Damage = FText::FromString(TEXT("Damage"));
+
+    // The level-up choice: a new attack says so, a held attack names the level the pick would make it.
+    TestEqual(TEXT("Not held yet"), FRunHudFormat::FormatUpgradeOfferTitle(Blades, 0, true), FString(TEXT("New: Orbiting Blades")));
+    TestEqual(TEXT("Held once: the pick makes it level II"), FRunHudFormat::FormatUpgradeOfferTitle(Blades, 1, true), FString(TEXT("Orbiting Blades II")));
+    TestEqual(TEXT("Held four times: the pick makes it level V"), FRunHudFormat::FormatUpgradeOfferTitle(Blades, 4, true), FString(TEXT("Orbiting Blades V")));
+    TestEqual(TEXT("An ordinary upgrade is just its name"), FRunHudFormat::FormatUpgradeOfferTitle(Damage, 0, false), FString(TEXT("Damage")));
+    TestEqual(TEXT("...however many are held"), FRunHudFormat::FormatUpgradeOfferTitle(Damage, 3, false), FString(TEXT("Damage")));
+
+    // The HUD's upgrade list: an attack by level, anything else by count (unchanged).
+    TestEqual(TEXT("Level 1 attack: just the name"), FRunHudFormat::FormatUpgradeLine(Blades, 1, 5, true), FString(TEXT("Orbiting Blades")));
+    TestEqual(TEXT("Level 3 attack"), FRunHudFormat::FormatUpgradeLine(Blades, 3, 5, true), FString(TEXT("Orbiting Blades III")));
+    TestEqual(TEXT("Attack at its level cap"), FRunHudFormat::FormatUpgradeLine(Blades, 5, 5, true), FString(TEXT("Orbiting Blades V (max)")));
+    TestEqual(TEXT("An ordinary upgrade still shows a count"), FRunHudFormat::FormatUpgradeLine(Damage, 3, 5, false), FString(TEXT("Damage x3")));
+
+    TestEqual(TEXT("Roman 1"), FRunHudFormat::FormatRoman(1), FString(TEXT("I")));
+    TestEqual(TEXT("Roman 4"), FRunHudFormat::FormatRoman(4), FString(TEXT("IV")));
+    TestEqual(TEXT("Roman 9"), FRunHudFormat::FormatRoman(9), FString(TEXT("IX")));
+    TestEqual(TEXT("Roman 14"), FRunHudFormat::FormatRoman(14), FString(TEXT("XIV")));
+    TestEqual(TEXT("Roman 38"), FRunHudFormat::FormatRoman(38), FString(TEXT("XXXVIII")));
+    TestEqual(TEXT("Out of range falls back to the number"), FRunHudFormat::FormatRoman(40), FString(TEXT("40")));
+    TestEqual(TEXT("Zero falls back to the number"), FRunHudFormat::FormatRoman(0), FString(TEXT("0")));
+
+    // Crit stats as the player reads them: chance is a probability, so +0.1 shows as ten points.
+    TestEqual(TEXT("Crit chance stat name"), FRunHudFormat::FormatStatName(EGrantMoneyStat::CritChance), FString(TEXT("Crit Chance")));
+    TestEqual(TEXT("Crit multiplier stat name"), FRunHudFormat::FormatStatName(EGrantMoneyStat::CritMultiplier), FString(TEXT("Crit Damage")));
+    TestEqual(TEXT("Flat crit chance reads as percent"), FRunHudFormat::FormatStatMagnitude(EGrantMoneyStat::CritChance, EGrantMoneyStatModifierOp::Additive, 0.1f), FString(TEXT("+10%")));
+    TestEqual(TEXT("Flat crit multiplier reads as a number"), FRunHudFormat::FormatStatMagnitude(EGrantMoneyStat::CritMultiplier, EGrantMoneyStatModifierOp::Additive, 0.5f), FString(TEXT("+0.5")));
+    TestEqual(TEXT("Attack level stat name"), FRunHudFormat::FormatStatName(EGrantMoneyStat::ChainLightningLevel), FString(TEXT("Chain Lightning")));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

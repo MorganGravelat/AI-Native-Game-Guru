@@ -10,13 +10,19 @@
 #include "GrantMoneyPlayerCharacter.generated.h"
 
 class UAnimationAsset;
+class UAutoAttackComponent;
+class UChainLightningComponent;
+class UDamageNumberComponent;
 class UDashComponent;
+class UDashStrikeComponent;
 class UInputAction;
 class UInputMappingContext;
 class UGrantMoneyCharacterVisualData;
 class UHealthComponent;
 class ULevelComponent;
+class UOrbitBladesComponent;
 class UPickupComponent;
+class UShockwaveComponent;
 class USoundBase;
 class UStarterWeaponComponent;
 class UStatsComponent;
@@ -47,6 +53,12 @@ struct FInputActionValue;
  * time and jump buffering from FJumpAssistState. The dash lives on UDashComponent. Neither works while the
  * game is paused, after the run has ended or once the player is dead (IsMovementAbilityBlocked).
  * ApplyKnockback is the one way other gameplay code should shove the player around.
+ *
+ * Combat variety (SCRUM-X4): next to the starter weapon the player carries four more automatic attacks,
+ * all locked until an upgrade unlocks them: UOrbitBladesComponent, UShockwaveComponent,
+ * UChainLightningComponent and UDashStrikeComponent. Every hit of every attack, the orb included, goes
+ * through UCombatDamageSubsystem::DealDamage, which rolls a critical hit from the CritChance and
+ * CritMultiplier stats set here. UDamageNumberComponent shows those hits as floating numbers.
  */
 UCLASS()
 class GRANTMONEY_API AGrantMoneyPlayerCharacter : public ACharacter
@@ -66,6 +78,16 @@ public:
 	ULevelComponent* GetLevelComponent() const { return LevelComponent; }
 	UUpgradeComponent* GetUpgradeComponent() const { return UpgradeComponent; }
 	UDashComponent* GetDash() const { return Dash; }
+	UOrbitBladesComponent* GetOrbitBlades() const { return OrbitBlades; }
+	UShockwaveComponent* GetShockwave() const { return Shockwave; }
+	UChainLightningComponent* GetChainLightning() const { return ChainLightning; }
+	UDashStrikeComponent* GetDashStrike() const { return DashStrike; }
+	UDamageNumberComponent* GetDamageNumbers() const { return DamageNumbers; }
+
+	// Switches every automatic attack on or off at once: the starter weapon (through its target range,
+	// as GrantMoney.PlayerWeapon always did) and every UAutoAttackComponent. Levels and upgrades are untouched.
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void SetAutoAttacksEnabled(bool bEnabled);
 
 	// What the jump key does: jumps now if standing (or just walked off a ledge, within CoyoteTimeSeconds),
 	// otherwise remembers the press for JumpBufferSeconds so landing in time still jumps. Returns true if a
@@ -166,6 +188,24 @@ protected:
 	// Dash rules and movement (SCRUM-X1). Tune distance, duration, cooldown, charges and immunity on it.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement")
 	TObjectPtr<UDashComponent> Dash;
+
+	// The extra automatic attacks (SCRUM-X4). Each is locked (level 0) until its upgrade is picked; tune
+	// what each level is worth on the component.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<UOrbitBladesComponent> OrbitBlades;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<UShockwaveComponent> Shockwave;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<UChainLightningComponent> ChainLightning;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<UDashStrikeComponent> DashStrike;
+
+	// Floating damage numbers for this player's hits (SCRUM-X4). Colours, sizes and the on/off switch are on it.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<UDamageNumberComponent> DamageNumbers;
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

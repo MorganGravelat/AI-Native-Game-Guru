@@ -284,6 +284,15 @@ bool FGameplayHudBuffsAndUpgradesTest::RunTest(const FString& Parameters)
     Upgrades->ChooseUpgrade(0);
     TestEqual(TEXT("One upgrade row"), Scene.Hud->GetVisibleUpgradeRowCount(), 1);
     TestEqual(TEXT("It names the upgrade taken"), Scene.Hud->GetUpgradeRowText(0), Chosen.ToString());
+
+    // SCRUM-X4: a new attack is listed too, by level rather than by count, and an upgrade given without
+    // a level-up (GrantMoney.GiveUpgrade) refreshes the list the same way a chosen one does.
+    const int32 RowsBefore = Scene.Hud->GetVisibleUpgradeRowCount();
+    const bool bAlreadyHeld = Upgrades->GetStackCount(TEXT("ChainLightning")) > 0;
+    Upgrades->GrantUpgrade(TEXT("ChainLightning"), 5);
+    const int32 AttackRow = bAlreadyHeld ? 0 : RowsBefore;
+    TestEqual(TEXT("The attack has a row"), Scene.Hud->GetVisibleUpgradeRowCount(), bAlreadyHeld ? RowsBefore : RowsBefore + 1);
+    TestEqual(TEXT("It reads as a level, marked at its cap"), Scene.Hud->GetUpgradeRowText(AttackRow), FString(TEXT("Chain Lightning V (max)")));
     return true;
 }
 

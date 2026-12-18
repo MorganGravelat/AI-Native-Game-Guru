@@ -255,4 +255,41 @@ bool FBruteEnemyShoveEnemiesTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBruteEnemyPlayerKnockbackTest,
+    "GrantMoney.Enemies.BruteEnemy.PlayerKnockbackIsReducedAndRefusedMidLeap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBruteEnemyPlayerKnockbackTest::RunTest(const FString& Parameters)
+{
+    RosterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    AActor* Victim = Scene.AddVictim(FVector(1600.0, 1500.0, 88.0));
+    ABruteEnemy* Brute = BruteTest::SpawnBrute(Scene, FVector(800.0, 1500.0, 70.0), Victim);
+    if (!TestNotNull(TEXT("Brute spawned"), Brute))
+    {
+        return false;
+    }
+
+    // SCRUM-X4: player attacks (the shockwave, the dash strike) shove enemies through ApplyKnockback.
+    // The brute is heavy: it takes less than half of the launch.
+    TestEqual(TEXT("Heavy"), Brute->KnockbackScale, 0.4f);
+    TestTrue(TEXT("Walking: it can be shoved"), Brute->ApplyKnockback(FVector(1000.0, 0.0, 500.0)));
+    TestTrue(TEXT("...by its knockback scale"), Brute->GetCharacterMovement()->PendingLaunchVelocity.Equals(FVector(400.0, 0.0, 200.0), 0.5));
+    Brute->GetCharacterMovement()->PendingLaunchVelocity = FVector::ZeroVector;
+
+    // Once the leap has started nothing knocks it out of it: not winding up, not in the air.
+    TestTrue(TEXT("Winds up"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Windup));
+    TestFalse(TEXT("Winding up: the shove is refused"), Brute->ApplyKnockback(FVector(1000.0, 0.0, 500.0)));
+
+    TestTrue(TEXT("Takes off"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Airborne));
+    TestFalse(TEXT("In the air: the shove is refused"), Brute->ApplyKnockback(FVector(1000.0, 0.0, 500.0)));
+    TestTrue(TEXT("Nothing was queued"), Brute->GetCharacterMovement()->PendingLaunchVelocity.IsNearlyZero());
+    return true;
+}
+
 #endif

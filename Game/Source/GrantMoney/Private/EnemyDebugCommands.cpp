@@ -143,10 +143,11 @@ namespace
 			UE_LOG(LogTemp, Log, TEXT("GrantMoney.Swarm: swarm mode %s."), bEnabled ? TEXT("on") : TEXT("off"));
 		}));
 
-	// "GrantMoney.PlayerWeapon 0": the auto weapon stops finding targets, so an enemy's attack can be filmed.
+	// "GrantMoney.PlayerWeapon 0": every automatic attack stops (the orb finds no targets, the SCRUM-X4
+	// attacks are disabled), so an enemy's attack can be filmed.
 	FAutoConsoleCommandWithWorldAndArgs GPlayerWeaponCommand(
 		TEXT("GrantMoney.PlayerWeapon"),
-		TEXT("Dev only. Turns the player's automatic weapon off (0) or back on (1) by setting its target range. Usage: GrantMoney.PlayerWeapon <0|1>"),
+		TEXT("Dev only. Turns all of the player's automatic attacks off (0) or back on (1). Upgrades and attack levels are kept. Usage: GrantMoney.PlayerWeapon <0|1>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
 		{
 			const bool bEnabled = Args.Num() == 0 || FCString::Atoi(*Args[0]) != 0;
@@ -158,8 +159,8 @@ namespace
 				return;
 			}
 
-			Weapon->TargetRange = bEnabled ? GetDefault<UStarterWeaponComponent>()->TargetRange : 0.0f;
-			UE_LOG(LogTemp, Log, TEXT("GrantMoney.PlayerWeapon: target range is now %.0f cm."), Weapon->TargetRange);
+			Player->SetAutoAttacksEnabled(bEnabled);
+			UE_LOG(LogTemp, Log, TEXT("GrantMoney.PlayerWeapon: automatic attacks %s (orb target range is now %.0f cm)."), bEnabled ? TEXT("on") : TEXT("off"), Weapon->TargetRange);
 		}));
 }
 
