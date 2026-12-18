@@ -99,7 +99,7 @@ float FBossLungeState::GetWindupAlpha(const FBossLungeSettings& Settings) const
 	return Windup > UE_KINDA_SMALL_NUMBER ? FMath::Clamp(PhaseElapsed / Windup, 0.0f, 1.0f) : 1.0f;
 }
 
-float FBossLungeMath::ComputeSafeDistance(const FSpawnArena& Arena, const FVector& Start, const FVector& Direction, float DesiredDistance, float Radius, float StepSize)
+float FBossLungeMath::ComputeSafeDistance(const FSpawnArena& Arena, const FVector& Start, const FVector& Direction, float DesiredDistance, float Radius, float StepSize, bool bStopAtCliffs)
 {
 	FVector Flat(Direction.X, Direction.Y, 0.0);
 	if (!Arena.IsValid() || DesiredDistance <= 0.0f || !Flat.Normalize())
@@ -110,12 +110,31 @@ float FBossLungeMath::ComputeSafeDistance(const FSpawnArena& Arena, const FVecto
 	const float Step = FMath::Max(1.0f, StepSize);
 	float Safe = 0.0f;
 
+	// On terrain (SCRUM-X2) the lunge also stops at the foot of anything it cannot run up: a rise of more
+	// than MaxRiseSteps of a step between two samples is a cliff, while a ramp rises a little at a time.
+	// Drops are allowed (the boss runs off the ledge and falls).
+	// Measured at the front of the capsule, which reaches a cliff before the centre does.
+	const double MaxRise = Arena.GetTerrainStepHeight() * MaxRiseSteps;
+	const double Reach = FMath::Max(0.0f, Radius);
+	double PreviousGroundZ = Arena.GetGroundZAt(Start + Flat * Reach);
+
 	for (float Travelled = Step; ; Travelled += Step)
 	{
 		const float Distance = FMath::Min(Travelled, DesiredDistance);
-		if (!Arena.IsFootprintPlayable(Start + Flat * Distance, Radius))
+		const FVector Sample = Start + Flat * Distance;
+		if (!Arena.IsFootprintPlayable(Sample, Radius))
 		{
 			return Safe;
+		}
+
+		if (bStopAtCliffs && Arena.HasTerrain())
+		{
+			const double GroundZ = Arena.GetGroundZAt(Sample + Flat * Reach);
+			if (GroundZ - PreviousGroundZ > MaxRise)
+			{
+				return Safe;
+			}
+			PreviousGroundZ = GroundZ;
 		}
 
 		Safe = Distance;

@@ -1,6 +1,7 @@
 #include "EnvironmentPlacer.h"
 
 #include "MapArrays.h"
+#include "TerrainHeightField.h"
 #include "Math/RandomStream.h"
 
 namespace
@@ -300,5 +301,34 @@ bool FEnvironmentPlacer::Populate(
         FMath::CeilToInt(Density * static_cast<float>(Accepted.Num())));
 
     OutPlacements.Append(Accepted.GetData(), Target);
+    return true;
+}
+
+bool FEnvironmentTerrainFit::GetFootprintHeight(const FTerrainHeightField& Terrain, const FEnvironmentPlacement& Placement, float& OutHeight)
+{
+    OutHeight = 0.0f;
+
+    const FIntPoint First(Placement.CellX, Placement.CellY);
+    if (!Terrain.IsFlat(First))
+    {
+        return false;
+    }
+
+    const int32 Steps = Terrain.GetHeightSteps(First);
+    const int32 Footprint = FMath::Max(1, Placement.FootprintCells);
+
+    for (int32 DX = 0; DX < Footprint; ++DX)
+    {
+        for (int32 DY = 0; DY < Footprint; ++DY)
+        {
+            const FIntPoint Cell(Placement.CellX + DX, Placement.CellY + DY);
+            if (!Terrain.IsFlat(Cell) || Terrain.GetHeightSteps(Cell) != Steps)
+            {
+                return false;
+            }
+        }
+    }
+
+    OutHeight = Steps * Terrain.GetStepHeight();
     return true;
 }

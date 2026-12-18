@@ -47,6 +47,10 @@ public:
 
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 
+	// Applies the selected level (UGrantMoneyLevelSelection) to the level's map actors. Runs before any
+	// actor begins play and before the player is spawned, so the map is built as the selected level.
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+
 	// Adds the skybox and global lighting to levels that do not have one.
 	virtual void BeginPlay() override;
 

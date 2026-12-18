@@ -6,6 +6,7 @@
 #include "MapArrays.h"
 
 class ATileMapRenderer;
+class FTerrainHeightField;
 
 /**
  * The playable part of the world as the spawner sees it: one TileGen map plus where it sits in the
@@ -28,8 +29,30 @@ struct GRANTMONEY_API FSpawnArena
 
 	bool IsValid() const { return Map.IsValid() && CellSize > UE_KINDA_SMALL_NUMBER; }
 
-	// World height of the tile surface (local Z = 0).
+	// The level's blocky terrain (SCRUM-X2), or null on a flat level. Shared with the renderer that
+	// generated it; never changed after it is built.
+	TSharedPtr<const FTerrainHeightField> Terrain;
+
+	// World height of the tile surface (local Z = 0). On a level with terrain this is only the base
+	// the hills stand on: use GetGroundZAt for the height of the ground at a position.
 	double GetGroundZ() const { return MapToWorld.GetLocation().Z; }
+
+	// True if the level has terrain. False = flat, and every ground height equals GetGroundZ().
+	bool HasTerrain() const;
+
+	// World height of the ground surface at a position (its Z is ignored). Follows hills and ramps;
+	// GetGroundZ() on a flat level, off the map and on non-playable cells.
+	double GetGroundZAt(const FVector& WorldLocation) const;
+
+	// World position of the ground surface at a cell's centre.
+	FVector GetCellSurfaceLocation(const FIntPoint& Cell) const;
+
+	// True if the position is on ground with no cliff or ramp next to it: the cell and its eight
+	// neighbours are flat and at one height. Always true on a flat level (for a playable position).
+	bool IsLevelGround(const FVector& WorldLocation) const;
+
+	// Height of one terrain step in Unreal units; 0 on a flat level.
+	float GetTerrainStepHeight() const;
 
 	bool IsPlayableCell(const FIntPoint& Cell) const;
 

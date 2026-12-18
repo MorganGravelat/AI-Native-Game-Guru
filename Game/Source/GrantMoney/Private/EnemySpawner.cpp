@@ -270,7 +270,9 @@ bool AEnemySpawner::TryPlaceAt(const FVector2D& GroundPlanePosition, float Capsu
 		return false;
 	}
 
-	const FVector Probe(GroundPlanePosition.X, GroundPlanePosition.Y, Arena.GetGroundZ());
+	// The ground height here: the tile height on a flat level, the top of the hill on terrain (SCRUM-X2).
+	const double ExpectedGroundZ = Arena.GetGroundZAt(FVector(GroundPlanePosition.X, GroundPlanePosition.Y, 0.0));
+	const FVector Probe(GroundPlanePosition.X, GroundPlanePosition.Y, ExpectedGroundZ);
 	const float CheckRadius = CapsuleRadius + ClearancePadding;
 
 	// 1. Map data: the whole footprint must be on playable cells, which keeps spawns off the map edge.
@@ -288,7 +290,7 @@ bool AEnemySpawner::TryPlaceAt(const FVector2D& GroundPlanePosition, float Capsu
 	const FVector TraceEnd = Probe - FVector(0.0, 0.0, GroundTraceHalfHeight);
 	if (!World->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, GroundTraceChannel, QueryParams)
 		|| GroundHit.ImpactNormal.Z < MinGroundNormalZ
-		|| FMath::Abs(GroundHit.ImpactPoint.Z - Arena.GetGroundZ()) > GroundHeightTolerance)
+		|| FMath::Abs(GroundHit.ImpactPoint.Z - ExpectedGroundZ) > GroundHeightTolerance)
 	{
 		return false;
 	}

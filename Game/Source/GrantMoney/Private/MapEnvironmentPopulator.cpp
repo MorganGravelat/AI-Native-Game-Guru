@@ -2,6 +2,8 @@
 
 #include "EnvironmentPlacer.h"
 #include "MapArrays.h"
+#include "TerrainHeightField.h"
+#include "TileMapRenderer.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -138,6 +140,12 @@ int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const FGrantMoneyM
         return 0;
     }
 
+    // On a level with terrain (SCRUM-X2) props stand on the blocks. Null on a flat level.
+    const ATileMapRenderer* Renderer = ATileMapRenderer::Find(GetWorld());
+    const TSharedPtr<const FTerrainHeightField> Terrain =
+        (Renderer && Renderer->LevelToRender == LevelToRender) ? Renderer->GetTerrain() : nullptr;
+    int32 SkippedOnSlopes = 0;
+
     // Placement logic is unchanged: where assets may go is decided entirely
     // by FEnvironmentPlacer using this rule's settings.
     TArray<FEnvironmentPlacement> Placements;
@@ -181,8 +189,20 @@ int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const FGrantMoneyM
         const float CenterX = (P.CellX + (P.FootprintCells - 1) * 0.5f) * TileSize;
         const float CenterY = (P.CellY + (P.FootprintCells - 1) * 0.5f) * TileSize;
 
+        // Terrain: the prop needs one flat height under its whole footprint (no ramp, no cliff
+        // through it), and stands at that height. Both random values above were already drawn, so
+        // skipping a placement does not change how the others look.
+        float SurfaceHeight = 0.0f;
+
+        if (Terrain.IsValid()
+            && !FEnvironmentTerrainFit::GetFootprintHeight(*Terrain, P, SurfaceHeight))
+        {
+            ++SkippedOnSlopes;
+            continue;
+        }
+
         const FRotator Rotation(0.0f, Yaw, 0.0f);
-        FVector Location(CenterX, CenterY, Rule.ZOffset);
+        FVector Location(CenterX, CenterY, Rule.ZOffset + SurfaceHeight);
 
         if (!bUseActor && Mesh)
         {
@@ -203,6 +223,12 @@ int32 AMapEnvironmentPopulator::PopulateRule(int32 RuleIndex, const FGrantMoneyM
         }
 
         Transforms.Emplace(Rotation, Location, FVector(Uniform));
+    }
+
+    if (SkippedOnSlopes > 0)
+    {
+        UE_LOG(LogTemp, Log, TEXT("MapEnvironmentPopulator: rule '%s' skipped %d placements on ramps or cliff edges."),
+            *Rule.Label, SkippedOnSlopes);
     }
 
     if (Transforms.Num() == 0)

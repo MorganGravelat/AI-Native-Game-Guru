@@ -44,4 +44,23 @@ public:
     // given level, or nullptr for tile 0 (empty), unknown levels, out-of-range
     // IDs, or missing paths.
     static const TCHAR* GetTileAsset(int32 Level, int32 TileId);
+
+    // Level number of the experimental Highlands map (SCRUM-X2). It has no TileGen export: its
+    // footprint is generated from a seed and its ground is drawn by the terrain blocks.
+    static constexpr int32 HighlandsLevel = 100;
+
+    // True for maps whose footprint is generated in code rather than exported by TileGen. They have
+    // no tile textures (GetTileAsset returns nullptr); every playable cell has ground ID 1.
+    static bool IsGeneratedMap(int32 Level);
+
+    // Regenerates a generated map's footprint from a seed. Views handed out by GetMap stay valid and
+    // see the new cells. False (and nothing changes) if Level is not a generated map.
+    static bool SetGeneratedMapSeed(int32 Level, int32 Seed);
+
+    // The seed a generated map's footprint was last built from (its default before any change).
+    // 0 if Level is not a generated map.
+    static int32 GetGeneratedMapSeed(int32 Level);
+
+    // The seed generated maps start with.
+    static constexpr int32 DefaultGeneratedSeed = 1337;
 };

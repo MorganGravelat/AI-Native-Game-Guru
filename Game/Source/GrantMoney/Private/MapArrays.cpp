@@ -1,5 +1,7 @@
 #include "MapArrays.h"
 
+#include "GeneratedFootprint.h"
+
 // TileGen generated files. Generated names must only be referenced in this file.
 
 // Level 1
@@ -41,9 +43,89 @@ namespace
     }
 }
 
+namespace
+{
+    // Storage for the one generated map. It has the same shape as a TileGen export, so the views
+    // handed out by GetMap work the same way.
+    struct FGeneratedMapStorage
+    {
+        uint16 Ground[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MapSize] = {};
+        uint8 Valid[FGrantMoneyMapData::MapSize][FGrantMoneyMapData::MapSize] = {};
+        int32 Seed = FMapArrays::DefaultGeneratedSeed;
+        bool bBuilt = false;
+
+        void Build(int32 InSeed)
+        {
+            constexpr int32 Size = FGrantMoneyMapData::MapSize;
+
+            TArray<uint8> Mask;
+            FGeneratedFootprint::GenerateIsland(InSeed, Size, Mask);
+
+            for (int32 X = 0; X < Size; ++X)
+            {
+                for (int32 Y = 0; Y < Size; ++Y)
+                {
+                    const uint8 Playable = Mask.IsValidIndex(X * Size + Y) && Mask[X * Size + Y] != 0 ? 1 : 0;
+                    Valid[X][Y] = Playable;
+                    Ground[X][Y] = Playable;
+                }
+            }
+
+            Seed = InSeed;
+            bBuilt = true;
+        }
+    };
+
+    FGeneratedMapStorage& GetHighlandsStorage()
+    {
+        static FGeneratedMapStorage Storage;
+        return Storage;
+    }
+}
+
+bool FMapArrays::IsGeneratedMap(int32 Level)
+{
+    return Level == HighlandsLevel;
+}
+
+bool FMapArrays::SetGeneratedMapSeed(int32 Level, int32 Seed)
+{
+    if (!IsGeneratedMap(Level))
+    {
+        return false;
+    }
+
+    FGeneratedMapStorage& Storage = GetHighlandsStorage();
+    if (!Storage.bBuilt || Storage.Seed != Seed)
+    {
+        Storage.Build(Seed);
+    }
+    return true;
+}
+
+int32 FMapArrays::GetGeneratedMapSeed(int32 Level)
+{
+    return IsGeneratedMap(Level) ? GetHighlandsStorage().Seed : 0;
+}
+
 bool FMapArrays::GetMap(int32 Level, FGrantMoneyMapData& OutMap)
 {
     OutMap.Reset();
+
+    if (IsGeneratedMap(Level))
+    {
+        FGeneratedMapStorage& Storage = GetHighlandsStorage();
+        if (!Storage.bBuilt)
+        {
+            Storage.Build(Storage.Seed);
+        }
+
+        OutMap.Ground = Storage.Ground;
+        OutMap.Valid = Storage.Valid;
+        OutMap.Width = FGrantMoneyMapData::MapSize;
+        OutMap.Height = FGrantMoneyMapData::MapSize;
+        return true;
+    }
 
     const FRegisteredMap* Entry = FindMap(Level);
 

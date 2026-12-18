@@ -268,7 +268,9 @@ bool UDashComponent::RequestDash(FVector MovementInput)
 		const FVector Start = OwnerCharacter->GetActorLocation();
 		if (Playable && Playable->IsLocationPlayable(Start))
 		{
-			const float SafeDistance = FBossLungeMath::ComputeSafeDistance(*Playable, Start, Direction, Settings.Distance, 0.0f);
+			// Map edge only. Hills (SCRUM-X2) are left to the swept movement: a dash may start in the air
+			// above a ledge, and one that runs off a ledge simply falls when it ends.
+			const float SafeDistance = FBossLungeMath::ComputeSafeDistance(*Playable, Start, Direction, Settings.Distance, 0.0f, 25.0f, false);
 			DurationLimit = FBossLungeMath::ComputeSafeDuration(SafeDistance, Speed, Settings.DurationSeconds);
 		}
 	}

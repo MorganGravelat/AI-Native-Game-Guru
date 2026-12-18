@@ -129,6 +129,9 @@ void AMapCameraPawn::ApplyMapBounds()
 	{
 		Level = It->LevelToRender;
 		bFoundRenderer = true;
+
+		// Also remember the map's terrain (if any) for bAvoidTerrain.
+		FSpawnArena::FromRenderer(*It, TerrainArena);
 		break;
 	}
 
@@ -202,12 +205,55 @@ void AMapCameraPawn::Tick(float DeltaTime)
 		SetActorLocation(ConstrainLocation(GetActorLocation() + Delta));
 	}
 
-	if (!FMath::IsNearlyEqual(SpringArm->TargetArmLength, DesiredArmLength, 0.01f))
+	// On terrain the arm is shortened while a hill is in its way; the zoom smoothing below eases it.
+	float TargetArmLength = DesiredArmLength;
+	if (bAvoidTerrain && TerrainArena.HasTerrain())
+	{
+		const FSpawnArena& Arena = TerrainArena;
+		TargetArmLength = ComputeTerrainArmLength(
+			SpringArm->GetComponentLocation(), -SpringArm->GetComponentRotation().Vector(), DesiredArmLength, MinTerrainArmLength, TerrainClearance,
+			[&Arena](const FVector& Location) { return Arena.GetGroundZAt(Location); });
+	}
+
+	if (!FMath::IsNearlyEqual(SpringArm->TargetArmLength, TargetArmLength, 0.01f))
 	{
 		SpringArm->TargetArmLength = (ZoomInterpSpeed > 0.0f)
-			? FMath::FInterpTo(SpringArm->TargetArmLength, DesiredArmLength, DeltaTime, ZoomInterpSpeed)
-			: DesiredArmLength;
+			? FMath::FInterpTo(SpringArm->TargetArmLength, TargetArmLength, DeltaTime, ZoomInterpSpeed)
+			: TargetArmLength;
 	}
+}
+
+float AMapCameraPawn::ComputeTerrainArmLength(const FVector& Pivot, const FVector& ArmDirection, float DesiredLength, float MinLength, float Clearance,
+	TFunctionRef<double(const FVector&)> GroundHeightAt, int32 Samples)
+{
+	const FVector Direction = ArmDirection.GetSafeNormal();
+	if (DesiredLength <= 0.0f || Direction.IsNearlyZero())
+	{
+		return FMath::Max(0.0f, DesiredLength);
+	}
+
+	const int32 Count = FMath::Max(1, Samples);
+	const float Shortest = FMath::Min(FMath::Max(0.0f, MinLength), DesiredLength);
+	float Clear = Shortest;
+
+	for (int32 Index = 1; Index <= Count; ++Index)
+	{
+		const float Length = DesiredLength * Index / Count;
+		if (Length <= Shortest)
+		{
+			continue;
+		}
+
+		const FVector Point = Pivot + Direction * Length;
+		if (Point.Z < GroundHeightAt(Point) + Clearance)
+		{
+			return Clear;
+		}
+
+		Clear = Length;
+	}
+
+	return DesiredLength;
 }
 
 // Called to bind functionality to input

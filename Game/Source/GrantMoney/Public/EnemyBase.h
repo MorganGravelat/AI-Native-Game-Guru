@@ -205,6 +205,10 @@ protected:
 	// blocks it: a surface that passes IsClimbableSurface, is not the target and is not tagged NoClimbTag.
 	bool FindClimbableObstacle(const FVector& Direction, FHitResult& OutHit) const;
 
+	// Where this enemy's pickups appear: where it died, moved onto the ground under it on a level with
+	// terrain (SCRUM-X2).
+	FVector GetPickupDropLocation() const;
+
 	// Starts or stops climbing depending on whether a climbable obstacle is directly ahead.
 	void UpdateClimbing(const FVector& Direction);
 

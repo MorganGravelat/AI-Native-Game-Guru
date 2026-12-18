@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "EnemySpawnPlacement.h"
 #include "MapCameraPawn.generated.h"
 
 class USceneComponent;
@@ -41,6 +42,13 @@ public:
 	// yaw, pitch and zoom still work.
 	void SetFollowTarget(AActor* NewTarget);
 	AActor* GetFollowTarget() const { return FollowTarget; }
+
+	// How long the camera arm may be so the camera stays Clearance above the ground (SCRUM-X2): the arm
+	// runs from Pivot along the unit ArmDirection, and is cut just before the first of Samples evenly
+	// spaced points along DesiredLength that is lower than GroundHeightAt + Clearance. Never shorter
+	// than MinLength (or DesiredLength, if that is smaller). Pure, so it can be unit-tested.
+	static float ComputeTerrainArmLength(const FVector& Pivot, const FVector& ArmDirection, float DesiredLength, float MinLength, float Clearance,
+		TFunctionRef<double(const FVector&)> GroundHeightAt, int32 Samples = 12);
 
 	// Camera controls. Used by the input handlers below and by the PlayerController
 	// when this pawn is the view target but is not possessed.
@@ -179,6 +187,19 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Camera|Movement", meta = (EditCondition = "bClampToBounds"))
 	FVector2D MovementBoundsMax = FVector2D(6300.0, 6300.0);
 
+	// On a level with terrain, shortens the arm while a hill is in the way, so the camera never ends up
+	// inside a block. No effect on flat levels.
+	UPROPERTY(EditAnywhere, Category = "Camera|Terrain")
+	bool bAvoidTerrain = true;
+
+	// How far above the ground the camera stays.
+	UPROPERTY(EditAnywhere, Category = "Camera|Terrain", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bAvoidTerrain"))
+	float TerrainClearance = 60.0f;
+
+	// The arm is never shortened below this by terrain.
+	UPROPERTY(EditAnywhere, Category = "Camera|Terrain", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bAvoidTerrain"))
+	float MinTerrainArmLength = 150.0f;
+
 	// Perspective field of view in degrees.
 	UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "5.0", ClampMax = "170.0"))
 	float FieldOfView = 90.0f;
@@ -207,6 +228,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCameraComponent> Camera;
+
+	// The map the camera is over, with its terrain if it has any. Filled by ApplyMapBounds.
+	FSpawnArena TerrainArena;
 
 	// Latest move input (X = right, Y = forward), held between input events.
 	FVector2D MoveInput = FVector2D::ZeroVector;

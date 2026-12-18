@@ -2,6 +2,7 @@
 
 #include "EnemySpawnPlacement.h"
 
+#include "TerrainHeightField.h"
 #include "TileMapRenderer.h"
 
 bool FSpawnArena::IsPlayableCell(const FIntPoint& Cell) const
@@ -52,6 +53,45 @@ bool FSpawnArena::IsFootprintPlayable(const FVector& Centre, float Radius) const
 	return true;
 }
 
+bool FSpawnArena::HasTerrain() const
+{
+	return Terrain.IsValid() && Terrain->IsValid();
+}
+
+double FSpawnArena::GetGroundZAt(const FVector& WorldLocation) const
+{
+	if (!HasTerrain() || !IsValid())
+	{
+		return GetGroundZ();
+	}
+
+	const FVector Local = MapToWorld.InverseTransformPosition(WorldLocation);
+	const double Height = Terrain->GetSurfaceHeight(Local.X, Local.Y, CellSize);
+	return MapToWorld.TransformPosition(FVector(Local.X, Local.Y, Height)).Z;
+}
+
+FVector FSpawnArena::GetCellSurfaceLocation(const FIntPoint& Cell) const
+{
+	const double Height = HasTerrain() ? Terrain->GetCellSurfaceHeight(Cell) : 0.0;
+	return MapToWorld.TransformPosition(FVector(Cell.X * CellSize, Cell.Y * CellSize, Height));
+}
+
+bool FSpawnArena::IsLevelGround(const FVector& WorldLocation) const
+{
+	FIntPoint Cell;
+	if (!WorldToCell(WorldLocation, Cell) || !IsPlayableCell(Cell))
+	{
+		return false;
+	}
+
+	return !HasTerrain() || Terrain->IsLevelGround(Cell);
+}
+
+float FSpawnArena::GetTerrainStepHeight() const
+{
+	return HasTerrain() ? Terrain->GetStepHeight() : 0.0f;
+}
+
 bool FSpawnArena::FromRenderer(const ATileMapRenderer* Renderer, FSpawnArena& OutArena)
 {
 	OutArena = FSpawnArena();
@@ -63,6 +103,7 @@ bool FSpawnArena::FromRenderer(const ATileMapRenderer* Renderer, FSpawnArena& Ou
 
 	OutArena.MapToWorld = Renderer->GetActorTransform();
 	OutArena.CellSize = ATileMapRenderer::GetCellSize();
+	OutArena.Terrain = Renderer->GetTerrain();
 	return true;
 }
 

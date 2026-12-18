@@ -1,0 +1,107 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "TerrainTypes.generated.h"
+
+class UMaterialInterface;
+
+/**
+ * How a level's blocky terrain is generated (SCRUM-X2). Heights are whole steps per map cell, so the
+ * result is plateaus, cliffs and ramps rather than a smooth surface. The same seed, settings and map
+ * always give the same terrain.
+ */
+USTRUCT(BlueprintType)
+struct GRANTMONEY_API FTerrainSettings
+{
+	GENERATED_BODY()
+
+	// Same seed + same settings + same map = identical hills. Generated maps (Highlands) also shape
+	// their playable footprint from it.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain")
+	int32 Seed = 1337;
+
+	// Height of one step in Unreal units. The player's jump clears 160, so one 100 step can be jumped
+	// and two cannot.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "10.0", Units = "cm"))
+	float StepHeight = 100.0f;
+
+	// Tallest ground, in steps above the lowest. 0 gives a flat map.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "0", ClampMax = "12"))
+	int32 MaxHeightSteps = 4;
+
+	// Rough width of one hill, in cells. Small = many small bumps, large = a few broad hills.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "2.0", ClampMax = "64.0"))
+	float FeatureScaleCells = 14.0f;
+
+	// How much fine detail is mixed into the broad hills. 0 = smooth outlines, 1 = ragged.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float Roughness = 0.35f;
+
+	// 0 = gentle terraces that rise one step at a time. Towards 1, more of the map becomes raised
+	// flat-topped plateaus with cliffs CliffHeightSteps tall.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float PlateauBias = 0.6f;
+
+	// Height of a plateau's cliff, in steps. Two or more cannot be jumped: the player needs a ramp.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "1", ClampMax = "6"))
+	int32 CliffHeightSteps = 2;
+
+	// Cells around the player start that stay flat, so the run never begins on a cliff edge.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "0", ClampMax = "16"))
+	int32 SafeZoneRadiusCells = 4;
+
+	// Adds sloped ramps until every part of the map can be walked to from the start. Off = the map is
+	// only guaranteed reachable by jumping one step at a time.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain|Ramps")
+	bool bGenerateRamps = true;
+
+	// Cells a ramp takes to rise one step. 2 = about 27 degrees with 100 cm cells and steps; 1 is too
+	// steep to walk.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain|Ramps", meta = (ClampMin = "1", ClampMax = "4", EditCondition = "bGenerateRamps"))
+	int32 RampLengthCells = 2;
+
+	// Ramp width in cells (narrower where the wider one does not fit).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain|Ramps", meta = (ClampMin = "1", ClampMax = "4", EditCondition = "bGenerateRamps"))
+	int32 RampWidthCells = 2;
+};
+
+/**
+ * Colours of a level's terrain blocks. Placeholder colours go through the engine's BasicShapeMaterial;
+ * assign real materials later and the colours for that part are ignored.
+ */
+USTRUCT(BlueprintType)
+struct GRANTMONEY_API FTerrainTheme
+{
+	GENERATED_BODY()
+
+	// Block tops (the ground the player walks on).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FLinearColor TopColor = FLinearColor(0.16f, 0.42f, 0.10f);
+
+	// Block sides (cliff faces), below the top band.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FLinearColor SideColor = FLinearColor(0.23f, 0.13f, 0.06f);
+
+	// How much lighter the top gets per step of height (0 = one flat colour). Makes elevation readable
+	// from the top-down camera.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float HeightTint = 0.10f;
+
+	// Brightness difference between the two shades of the checker pattern on the tops (0 = no checker).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float CheckerTint = 0.06f;
+
+	// Thickness of the coloured top band on each block (the grass over the dirt).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme", meta = (ClampMin = "1.0", ClampMax = "100.0", Units = "cm"))
+	float TopBandThickness = 20.0f;
+
+	// Optional real material for the tops. Replaces TopColor and the tints. Must enable
+	// "Used with Instanced Static Meshes".
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	TObjectPtr<UMaterialInterface> TopMaterial;
+
+	// Optional real material for the sides. Replaces SideColor. Must enable
+	// "Used with Instanced Static Meshes".
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	TObjectPtr<UMaterialInterface> SideMaterial;
+};

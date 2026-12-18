@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "GrantMoneyAudio.h"
 #include "GrantMoneyAudioSubsystem.h"
+#include "GrantMoneyLevelSelection.h"
 #include "EnemySpawner.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -51,6 +52,17 @@ AGrantMoneyGameMode::AGrantMoneyGameMode()
 	GameOverSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/GameOver.GameOver"));
 	DefaultPawnClass = PlayerCharacterClass;
 	HUDClass = ARunHUD::StaticClass();
+}
+
+void AGrantMoneyGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	// With nothing selected this changes nothing and the level plays as set up in the Editor.
+	if (const UGrantMoneyLevelSelection* Selection = UGrantMoneyLevelSelection::Get(this))
+	{
+		Selection->ApplyToWorld(GetWorld());
+	}
 }
 
 void AGrantMoneyGameMode::BeginPlay()
@@ -175,7 +187,8 @@ bool AGrantMoneyGameMode::FindSafeSpawnLocation(UClass* PawnClass, FVector& OutL
 	for (int32 Index = 0; Index < SafeCells.Num(); ++Index)
 	{
 		const FIntPoint& Cell = SafeCells[Index];
-		const FVector Location = Renderer->GetCellWorldLocation(Cell) + FVector(0.0, 0.0, CapsuleHalfHeight + SpawnGroundClearance);
+		// The surface, not the tile plane: on terrain (SCRUM-X2) the start cell can be raised.
+		const FVector Location = Renderer->GetCellSurfaceLocation(Cell) + FVector(0.0, 0.0, CapsuleHalfHeight + SpawnGroundClearance);
 
 		if (World->OverlapBlockingTestByChannel(Location, FQuat::Identity, ECC_Pawn, Capsule, QueryParams))
 		{

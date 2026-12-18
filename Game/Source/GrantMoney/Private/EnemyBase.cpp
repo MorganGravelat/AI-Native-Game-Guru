@@ -16,6 +16,7 @@
 #include "HealthComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "StatsComponent.h"
+#include "TileMapRenderer.h"
 #include "XpOrbPickup.h"
 
 namespace
@@ -188,6 +189,23 @@ void AEnemyBase::HandleDeath(AActor* Killer)
 	}
 }
 
+FVector AEnemyBase::GetPickupDropLocation() const
+{
+	FVector Location = DeathTransform.GetLocation();
+
+	// On terrain (SCRUM-X2) an enemy can die part-way up a cliff or in the air. Its drops then go to the
+	// ground under it, at the height above the ground the enemy's centre normally has, so a pickup never
+	// hangs in mid-air. Flat levels keep the death location exactly.
+	const ATileMapRenderer* Renderer = ATileMapRenderer::Find(GetWorld());
+	if (Renderer && Renderer->HasTerrain())
+	{
+		const double GroundZ = Renderer->GetGroundHeightAt(FVector2D(Location.X, Location.Y));
+		Location.Z = GroundZ + GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+
+	return Location;
+}
+
 void AEnemyBase::SpawnPickupDrops()
 {
 	UWorld* World = GetWorld();
@@ -198,7 +216,7 @@ void AEnemyBase::SpawnPickupDrops()
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	const FTransform SpawnTransform(FRotator::ZeroRotator, DeathTransform.GetLocation());
+	const FTransform SpawnTransform(FRotator::ZeroRotator, GetPickupDropLocation());
 
 	if (bDropsXpOrb && XpOrbClass)
 	{

@@ -103,7 +103,13 @@ public:
 	// How far (cm) a charge from Start along the flat unit Direction may go, up to DesiredDistance, while a
 	// circle of Radius stays on playable cells of Arena (checked every StepSize cm). 0 if even the first step
 	// is not playable. Also 0 for an invalid arena or a zero direction, so a lunge never starts without bounds.
-	static float ComputeSafeDistance(const FSpawnArena& Arena, const FVector& Start, const FVector& Direction, float DesiredDistance, float Radius, float StepSize = 25.0f);
+	// On terrain (SCRUM-X2), with bStopAtCliffs the charge also stops at the foot of a cliff: a rise of more
+	// than MaxRiseSteps of one terrain step between two checks. Ramps and drops do not stop it. The
+	// player's dash passes false: it can start in the air above a ledge, and its swept movement already
+	// stops at anything solid.
+	static constexpr float MaxRiseSteps = 0.5f;
+
+	static float ComputeSafeDistance(const FSpawnArena& Arena, const FVector& Start, const FVector& Direction, float DesiredDistance, float Radius, float StepSize = 25.0f, bool bStopAtCliffs = true);
 
 	// Charge length in seconds for a safe distance at Speed, never above MaxDuration.
 	static float ComputeSafeDuration(float SafeDistance, float Speed, float MaxDuration);

@@ -4,6 +4,7 @@
 #include "EnvironmentTypes.h"
 
 struct FGrantMoneyMapData;
+class FTerrainHeightField;
 
 // One placed block, in grid cells. (CellX, CellY) is the min corner of the
 // footprint; the block covers [CellX, CellX+FootprintCells) x [CellY, CellY+FootprintCells).
@@ -26,4 +27,14 @@ public:
         const FGrantMoneyMapData& Map,
         const FEnvironmentSettings& Settings,
         TArray<FEnvironmentPlacement>& OutPlacements);
+};
+
+// Fits a placement onto blocky terrain (SCRUM-X2). Pure, so it can be unit-tested.
+class GRANTMONEY_API FEnvironmentTerrainFit
+{
+public:
+    // True if every cell under the placement's footprint is playable, flat (no ramp) and at one
+    // height, so a prop can stand there. OutHeight is that surface height in Unreal units above the
+    // tile plane.
+    static bool GetFootprintHeight(const FTerrainHeightField& Terrain, const FEnvironmentPlacement& Placement, float& OutHeight);
 };
