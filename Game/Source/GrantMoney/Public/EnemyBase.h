@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "EnemyPickupDrop.h"
+#include "EnemySpawnPlacement.h"
 #include "GameFramework/Character.h"
 #include "EnemyBase.generated.h"
 
@@ -100,6 +101,23 @@ public:
 	// The current target, or null if none has been found yet.
 	AActor* GetTarget() const { return Target; }
 
+	// Chases this actor instead of the first player's pawn (a decoy, a test stand-in). Null goes back to
+	// the player. Takes effect straight away.
+	void SetTargetOverride(AActor* InTarget);
+
+	// Uses this arena instead of the level's TileMapRenderer for everything that must stay on the map or
+	// needs the ground height (the boss lunge, the Brute's leap, the Spitter's aim, the Flyer's hover).
+	// For tests and custom setups.
+	void SetArenaOverride(const FSpawnArena& InArena);
+
+	// True if Actor is something an enemy attack may hurt: it has a living UHealthComponent and is not an
+	// enemy itself. Every enemy projectile and area attack uses this one rule, so enemies never hurt each
+	// other.
+	static bool CanEnemyAttackHurt(const AActor* Actor);
+
+	// True once the run has been won or lost. Enemy projectiles and telegraphs remove themselves then.
+	static bool IsRunOver(const UWorld* World);
+
 	// Where the enemy died (world transform), captured at the start of death handling, before it
 	// stops and is removed. A drop system reads it from UCombatEventsSubsystem::OnEnemyKilled to
 	// spawn items at this spot. Identity until the enemy dies.
@@ -134,6 +152,15 @@ public:
 	// The guaranteed orb. Its XpValue says how much XP it gives. Defaults to AXpOrbPickup.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Drops")
 	TSubclassOf<AXpOrbPickup> XpOrbClass;
+
+	// XP the guaranteed orb gives. 0 keeps the orb class's own XpValue (5 on AXpOrbPickup).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Drops", meta = (ClampMin = "0.0"))
+	float XpOrbValue = 0.0f;
+
+	// When true, drops always appear on the ground under the enemy, on flat levels too. For enemies that
+	// die in the air (the Flyer), so a pickup never hangs out of reach.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Drops")
+	bool bDropPickupsOnGround = false;
 
 	// Extra pickups with their own drop chances (for example a rare power-up). Each entry is rolled
 	// on its own and never affects the guaranteed XP orb above.
@@ -175,8 +202,27 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Combat")
 	TObjectPtr<UContactDamageComponent> ContactDamage;
 
-	// Returns the actor to chase, or null if there is none. Defaults to the first player's pawn.
+	// Returns the actor to chase, or null if there is none. Defaults to the first player's pawn (or the
+	// actor given to SetTargetOverride).
 	virtual AActor* FindTarget() const;
+
+	// The target's velocity on the ground plane (cm/s), for attacks that aim ahead of it. Zero with no target.
+	virtual FVector GetTargetVelocity() const;
+
+	// False while this enemy's touch should not hurt (the Brute in mid-leap, a Flyer still overhead).
+	// Checked every tick before contact damage is tried.
+	virtual bool CanDealContactDamage() const { return true; }
+
+	// Finds the playable area (the override, else the level's built map) and remembers it. False, with one
+	// logged warning, while there is no built map.
+	bool ResolveArena();
+
+	// The arena found by ResolveArena. Only valid after it returned true.
+	const FSpawnArena& GetArena() const { return Arena; }
+
+	// World height of the ground under a location: from the arena (hills included) when there is one,
+	// else a downward trace against the level, else FallbackZ.
+	double FindGroundZ(const FVector& Location, double FallbackZ);
 
 	// The component that rises out of the ground during emergence, or null for no visual (emergence then
 	// takes no time). Enemy types return their mesh here; a replacement mesh only needs to be returned from here.
@@ -241,8 +287,16 @@ private:
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "Enemy|Debug")
 	TObjectPtr<AActor> Target;
 
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> TargetOverride;
+
 	// Stops the "no target" warning from repeating every frame.
 	bool bLoggedMissingTarget = false;
+
+	FSpawnArena Arena;
+	bool bArenaOverridden = false;
+	bool bArenaResolved = false;
+	bool bLoggedNoArena = false;
 
 	// Set once, when the enemy dies.
 	FTransform DeathTransform;

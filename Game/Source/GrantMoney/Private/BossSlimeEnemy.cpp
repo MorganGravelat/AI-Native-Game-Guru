@@ -117,12 +117,6 @@ float ABossSlimeEnemy::GetDebugMaxHealthOverride()
 	return GDebugMaxHealthOverride;
 }
 
-void ABossSlimeEnemy::SetArenaOverride(const FSpawnArena& InArena)
-{
-	Arena = InArena;
-	bArenaOverridden = true;
-}
-
 void ABossSlimeEnemy::Tick(float DeltaTime)
 {
 	if (!IsEmerging() && !GetHealth()->IsDead())
@@ -131,34 +125,6 @@ void ABossSlimeEnemy::Tick(float DeltaTime)
 	}
 
 	Super::Tick(DeltaTime);
-}
-
-bool ABossSlimeEnemy::ResolveArena()
-{
-	if (bArenaOverridden)
-	{
-		return Arena.IsValid();
-	}
-
-	const ATileMapRenderer* Renderer = nullptr;
-	for (TActorIterator<ATileMapRenderer> It(GetWorld()); It; ++It)
-	{
-		Renderer = *It;
-		break;
-	}
-
-	if (!Renderer || !Renderer->IsMapReady() || !FSpawnArena::FromRenderer(Renderer, Arena))
-	{
-		if (!bLoggedNoArena)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("BossSlimeEnemy: %s has no built map to keep its lunge inside, so it will not lunge."), *GetName());
-			bLoggedNoArena = true;
-		}
-
-		return false;
-	}
-
-	return true;
 }
 
 bool ABossSlimeEnemy::PlanLunge(const FBossLungeSettings& Settings, FVector& OutDirection, float& OutSafeDistance)
@@ -203,21 +169,8 @@ bool ABossSlimeEnemy::PlanLunge(const FBossLungeSettings& Settings, FVector& Out
 
 	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius() + LungeBoundsPadding;
 	OutDirection = Direction;
-	OutSafeDistance = FBossLungeMath::ComputeSafeDistance(Arena, GetActorLocation(), Direction, LungeSpeed * LungeDurationSeconds, Radius);
+	OutSafeDistance = FBossLungeMath::ComputeSafeDistance(GetArena(), GetActorLocation(), Direction, LungeSpeed * LungeDurationSeconds, Radius);
 	return true;
-}
-
-FVector ABossSlimeEnemy::GetTargetVelocity() const
-{
-	const AActor* TargetActor = GetTarget();
-	if (!IsValid(TargetActor))
-	{
-		return FVector::ZeroVector;
-	}
-
-	FVector Velocity = TargetActor->GetVelocity();
-	Velocity.Z = 0.0;
-	return Velocity;
 }
 
 void ABossSlimeEnemy::BeginDashWindup(const FVector& Direction, float SafeDistance, const FBossLungeSettings& Settings)

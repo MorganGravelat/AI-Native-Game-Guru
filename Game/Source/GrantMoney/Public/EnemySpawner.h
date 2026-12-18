@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EnemyRoster.h"
 #include "EnemySpawnPlacement.h"
 #include "GameFramework/Actor.h"
 #include "EnemySpawner.generated.h"
@@ -48,6 +49,15 @@ struct FEnemySpawnBatchResult
  *    batch replaces it.
  *  - The enemy's collision capsule is placed on the ground and it starts emerging (AEnemyBase::BeginEmergence).
  *
+ * What it spawns (SCRUM-X3): each slot of a batch picks one entry of Roster at random by weight, among the
+ * entries whose StartSeconds the run has reached and whose MaxAlive is not used up (FEnemyRoster). An
+ * entry with a PackSize above 1 brings that many at once, close together. The default roster is slimes
+ * from the start, then flyers, archers, spitters and brutes phasing in (MakeDefaultRoster); an entry with
+ * no class means "EnemyClass", so the slime Blueprint set on BP_EnemySpawner is still the basic enemy.
+ * An empty Roster is the Module 3 behaviour: only EnemyClass. SetRoster swaps the roster at runtime (per
+ * level), SetSwarmMode forces full pressure regardless of the run state (the portal charge), and
+ * SetSpawningEnabled(false) stops the timer without touching anything else.
+ *
  * It spawns only while the ARunController in the level is Active, so it stops in BossPhase, and it
  * does nothing while the game is paused. Without a run controller it stays idle unless
  * bRequireActiveRun is turned off (difficulty then stays at the "AtStart" values unless
@@ -66,6 +76,24 @@ public:
 	// The enemy to spawn. Defaults to ASlimeEnemy.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning")
 	TSubclassOf<AEnemyBase> EnemyClass;
+
+	// The enemy mix. Each batch slot picks one entry by weight among those available at the current
+	// survival time. An entry with no class uses EnemyClass above. Empty = only EnemyClass, as in Module 3.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning|Roster")
+	TArray<FEnemyRosterEntry> Roster;
+
+	// Members of a pack spawn within this distance of the first one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning|Roster", meta = (ClampMin = "0.0", Units = "cm"))
+	float PackSpreadRadius = 250.0f;
+
+	// Off = the spawn timer does nothing (GrantMoney.SpawnerEnabled 0). SpawnBatch and SpawnEnemyOfClass
+	// still work when called directly.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning")
+	bool bSpawningEnabled = true;
+
+	// In swarm mode the spawn interval is multiplied by this (below 1 = even faster than the end of the run).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float SwarmIntervalScale = 0.7f;
 
 	// Closest an enemy may spawn to the player, measured on the ground plane.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning", meta = (ClampMin = "0.0", Units = "cm"))
@@ -167,6 +195,38 @@ public:
 	// settings and its bounded MaxPlacementAttempts. Does not check the run state or the enemy cap.
 	bool FindSpawnLocationForClass(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance, FVector& OutCapsuleCentre);
 
+	// The roster this class starts with: slimes (EnemyClass) from the start, flyer packs from 0:30, archers
+	// from 1:10, spitters from 1:40 and brutes from 2:10, each with a small MaxAlive.
+	static TArray<FEnemyRosterEntry> MakeDefaultRoster();
+
+	// Replaces the roster (per-level enemy mixes). An empty array goes back to spawning only EnemyClass.
+	void SetRoster(const TArray<FEnemyRosterEntry>& InRoster);
+
+	// The class an entry spawns: its own, or EnemyClass when it has none.
+	TSubclassOf<AEnemyBase> ResolveEntryClass(const FEnemyRosterEntry& Entry) const;
+
+	// Swarm mode (for the portal charge in SCRUM-X5): while on, the spawner behaves as if the difficulty
+	// ramp were complete (fastest interval x SwarmIntervalScale, largest batches, highest cap), every roster
+	// entry counts as unlocked, and it spawns whatever the run state is (still not while paused, and still
+	// not if SetSpawningEnabled(false)).
+	void SetSwarmMode(bool bEnabled);
+	bool IsSwarmMode() const { return bSwarmMode; }
+
+	// Turns the spawn timer on or off without changing the run.
+	void SetSpawningEnabled(bool bEnabled) { bSpawningEnabled = bEnabled; }
+
+	// Spawns one enemy of a given class in a ring around the player with the usual placement checks, and
+	// starts its emergence. Ignores the run state, the roster and the cap, and the enemy does not count
+	// toward the cap. For debug commands and scripted encounters. Null if no valid position was found.
+	AEnemyBase* SpawnEnemyOfClass(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance);
+
+	// The built-in enemy type with this name (Slime, Brute, Flyer, Spitter, Archer; case does not matter),
+	// or null. "Slime" gives SlimeClass when one is passed (a spawner passes its EnemyClass).
+	static TSubclassOf<AEnemyBase> FindEnemyClassByName(const FString& Name, TSubclassOf<AEnemyBase> SlimeClass = nullptr);
+
+	// Alive enemies from this spawner that are exactly of this class.
+	int32 GetActiveEnemyCountOfClass(TSubclassOf<AEnemyBase> InEnemyClass) const;
+
 	// Enemies from this spawner that are alive and not being removed. Dead or removed ones are not counted.
 	UFUNCTION(BlueprintPure, Category = "Spawning")
 	int32 GetActiveEnemyCount() const;
@@ -227,6 +287,16 @@ private:
 	// map is not there or not built yet.
 	bool ResolveArena();
 
+	// The validated search of FindSpawnLocationForClass around any point instead of around the player.
+	bool FindSpawnLocationAround(TSubclassOf<AEnemyBase> InEnemyClass, const FVector& CentreLocation, float MinDistance, float MaxDistance, FVector& OutCapsuleCentre);
+
+	// Spawns InEnemyClass at a validated spot (around the player, or around PackCentre when given), facing
+	// the player, and starts its emergence. bTrack adds it to the enemies counted toward the cap.
+	AEnemyBase* SpawnEnemyInternal(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance, const FVector* PackCentre, bool bTrack);
+
+	// Rolls the roster. Returns the class to spawn (null if nothing is available) and how many of it.
+	TSubclassOf<AEnemyBase> PickSpawn(int32 FreeSlots, int32& OutPackCount);
+
 	// One placement try at a ground-plane position. On success fills the capsule centre.
 	bool TryPlaceAt(const FVector2D& GroundPlanePosition, float CapsuleRadius, float CapsuleHalfHeight, const AActor* Centre, FVector& OutCapsuleCentre) const;
 
@@ -257,6 +327,7 @@ private:
 	float SpawnTimer = 0.0f;
 	int32 PlacementAttemptCount = 0;
 	TOptional<float> ElapsedSecondsOverride;
+	bool bSwarmMode = false;
 	mutable double NextRunLookupTime = 0.0;
 	mutable bool bLoggedNoRunController = false;
 	bool bLoggedMapNotReady = false;

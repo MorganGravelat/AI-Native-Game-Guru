@@ -15,6 +15,8 @@
 #include "HAL/IConsoleManager.h"
 #include "HealthComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "RunController.h"
+#include "RunUiPolicy.h"
 #include "StatsComponent.h"
 #include "TileMapRenderer.h"
 #include "XpOrbPickup.h"
@@ -37,6 +39,30 @@ namespace
 	constexpr float ClimbMinNormalZ = -0.1f;
 	// While climbing, this much of the input pushes into the obstacle to stay against it; the rest is up.
 	constexpr float ClimbPushIntoWall = 0.25f;
+
+	// How far above and below a point the floor is looked for when there is no map to ask (cm).
+	constexpr double GroundTraceUp = 100.0;
+	constexpr double GroundTraceDown = 5000.0;
+
+	// The floor under Location, by a downward trace against static level geometry. False if nothing is there.
+	bool TraceGroundZ(const UWorld* World, const AActor* Ignored, const FVector& Location, double& OutGroundZ)
+	{
+		if (!World)
+		{
+			return false;
+		}
+
+		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(EnemyGroundTrace), false, Ignored);
+		FHitResult Hit;
+		if (!World->LineTraceSingleByObjectType(Hit, Location + FVector(0.0, 0.0, GroundTraceUp), Location - FVector(0.0, 0.0, GroundTraceDown),
+			FCollisionObjectQueryParams(ECC_WorldStatic), QueryParams))
+		{
+			return false;
+		}
+
+		OutGroundZ = Hit.ImpactPoint.Z;
+		return true;
+	}
 
 #if !UE_BUILD_SHIPPING
 	// Dev-only way to hurt enemies before weapons exist: "GrantMoney.DamageEnemies 10" in the PIE console.
@@ -195,15 +221,106 @@ FVector AEnemyBase::GetPickupDropLocation() const
 
 	// On terrain (SCRUM-X2) an enemy can die part-way up a cliff or in the air. Its drops then go to the
 	// ground under it, at the height above the ground the enemy's centre normally has, so a pickup never
-	// hangs in mid-air. Flat levels keep the death location exactly.
+	// hangs in mid-air. Flat levels keep the death location exactly, unless the enemy type asks for the
+	// ground everywhere (bDropPickupsOnGround, SCRUM-X3: the Flyer dies in the air on flat levels too).
 	const ATileMapRenderer* Renderer = ATileMapRenderer::Find(GetWorld());
-	if (Renderer && Renderer->HasTerrain())
+	if (Renderer && (Renderer->HasTerrain() || bDropPickupsOnGround))
 	{
 		const double GroundZ = Renderer->GetGroundHeightAt(FVector2D(Location.X, Location.Y));
 		Location.Z = GroundZ + GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	}
+	else if (bDropPickupsOnGround)
+	{
+		// No map renderer (a test level, a hand-built level): look for the floor instead.
+		double GroundZ = 0.0;
+		if (TraceGroundZ(GetWorld(), this, Location, GroundZ))
+		{
+			Location.Z = GroundZ + GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		}
+	}
 
 	return Location;
+}
+
+void AEnemyBase::SetTargetOverride(AActor* InTarget)
+{
+	TargetOverride = InTarget;
+	Target = nullptr;
+}
+
+void AEnemyBase::SetArenaOverride(const FSpawnArena& InArena)
+{
+	Arena = InArena;
+	bArenaOverridden = true;
+	bArenaResolved = false;
+}
+
+bool AEnemyBase::ResolveArena()
+{
+	if (bArenaOverridden)
+	{
+		return Arena.IsValid();
+	}
+
+	if (bArenaResolved)
+	{
+		return true;
+	}
+
+	const ATileMapRenderer* Renderer = ATileMapRenderer::Find(GetWorld());
+	if (!Renderer || !Renderer->IsMapReady() || !FSpawnArena::FromRenderer(Renderer, Arena))
+	{
+		if (!bLoggedNoArena)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("EnemyBase: %s has no built map to keep its attacks inside."), *GetName());
+			bLoggedNoArena = true;
+		}
+
+		return false;
+	}
+
+	bArenaResolved = true;
+	return true;
+}
+
+double AEnemyBase::FindGroundZ(const FVector& Location, double FallbackZ)
+{
+	if (ResolveArena())
+	{
+		return Arena.GetGroundZAt(Location);
+	}
+
+	double GroundZ = FallbackZ;
+	return TraceGroundZ(GetWorld(), this, Location, GroundZ) ? GroundZ : FallbackZ;
+}
+
+bool AEnemyBase::CanEnemyAttackHurt(const AActor* Actor)
+{
+	if (!IsValid(Actor) || Actor->IsA<AEnemyBase>())
+	{
+		return false;
+	}
+
+	const UHealthComponent* TargetHealth = Actor->FindComponentByClass<UHealthComponent>();
+	return TargetHealth && !TargetHealth->IsDead();
+}
+
+bool AEnemyBase::IsRunOver(const UWorld* World)
+{
+	const ARunController* Run = ARunController::Find(World);
+	return Run && FRunUiPolicy::IsTerminal(Run->GetState());
+}
+
+FVector AEnemyBase::GetTargetVelocity() const
+{
+	if (!IsValid(Target))
+	{
+		return FVector::ZeroVector;
+	}
+
+	FVector Velocity = Target->GetVelocity();
+	Velocity.Z = 0.0;
+	return Velocity;
 }
 
 void AEnemyBase::SpawnPickupDrops()
@@ -220,7 +337,11 @@ void AEnemyBase::SpawnPickupDrops()
 
 	if (bDropsXpOrb && XpOrbClass)
 	{
-		World->SpawnActor<AXpOrbPickup>(XpOrbClass, SpawnTransform, SpawnParams);
+		AXpOrbPickup* Orb = World->SpawnActor<AXpOrbPickup>(XpOrbClass, SpawnTransform, SpawnParams);
+		if (Orb && XpOrbValue > 0.0f)
+		{
+			Orb->XpValue = XpOrbValue;
+		}
 	}
 
 	// Each entry rolls on its own, so no bonus drop can take the place of the XP orb.
@@ -257,11 +378,19 @@ void AEnemyBase::Tick(float DeltaTime)
 	MoveTowardTarget();
 
 	// The component checks reach and its own hit interval; most ticks it does nothing.
-	ContactDamage->TryApplyContactDamage(Target);
+	if (CanDealContactDamage())
+	{
+		ContactDamage->TryApplyContactDamage(Target);
+	}
 }
 
 AActor* AEnemyBase::FindTarget() const
 {
+	if (AActor* Override = TargetOverride.Get())
+	{
+		return Override;
+	}
+
 	return UGameplayStatics::GetPlayerPawn(this, 0);
 }
 

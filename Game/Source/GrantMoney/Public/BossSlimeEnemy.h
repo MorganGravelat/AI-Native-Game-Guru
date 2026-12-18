@@ -126,9 +126,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss", meta = (ClampMin = "1.0"))
 	float BossMaxHealth = 3000.0f;
 
-	// Uses this arena for lunge bounds instead of the level's TileMapRenderer. For tests and custom setups.
-	void SetArenaOverride(const FSpawnArena& InArena);
-
 	// Dev/test hook: bosses spawned from now on get this max health instead of the class default. 0 or less
 	// turns it off. The GrantMoney.BossHealth console command sets it.
 	static void SetDebugMaxHealthOverride(float MaxHealth);
@@ -151,15 +148,7 @@ protected:
 	virtual void HandleDeath(AActor* Killer) override;
 	virtual bool GetSquishOverride(float& OutSwing) const override;
 
-	// Flat (no vertical part) velocity of the current target, used to lead a dash. Defaults to the target
-	// actor's own GetVelocity() (zero for a stationary target); a test double overrides this to supply a
-	// velocity directly, without needing real movement.
-	virtual FVector GetTargetVelocity() const;
-
 private:
-	// Fills Arena from the override or the level's TileMapRenderer. False if no valid arena exists.
-	bool ResolveArena();
-
 	// The flat direction toward the target and how far a lunge along it may safely go (leading the target's
 	// velocity if bLungeLeadsTarget is on). False if there is no target or no arena.
 	bool PlanLunge(const FBossLungeSettings& Settings, FVector& OutDirection, float& OutSafeDistance);
@@ -173,9 +162,8 @@ private:
 	FBossLungeState LungeState;
 	FVector LungeDirection = FVector::ForwardVector;
 
-	FSpawnArena Arena;
-	bool bArenaOverridden = false;
-	bool bLoggedNoArena = false;
+	// The arena the lunge stays inside, its override (SetArenaOverride) and the target's velocity
+	// (GetTargetVelocity, which a test double overrides) all live on AEnemyBase since SCRUM-X3.
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;

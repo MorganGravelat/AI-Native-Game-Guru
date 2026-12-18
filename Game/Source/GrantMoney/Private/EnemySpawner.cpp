@@ -4,14 +4,18 @@
 
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
+#include "ArcherEnemy.h"
+#include "BruteEnemy.h"
 #include "Curves/CurveFloat.h"
 #include "EnemyBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FlyerEnemy.h"
 #include "HealthComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "RunController.h"
 #include "SlimeEnemy.h"
+#include "SpitterEnemy.h"
 #include "TileMapRenderer.h"
 
 namespace
@@ -33,6 +37,80 @@ AEnemySpawner::AEnemySpawner()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
 	EnemyClass = ASlimeEnemy::StaticClass();
+	Roster = MakeDefaultRoster();
+}
+
+TArray<FEnemyRosterEntry> AEnemySpawner::MakeDefaultRoster()
+{
+	// Tuned for the default 180 s run with a 150 s difficulty ramp: one new threat roughly every half
+	// minute, each capped low so the slimes stay the bulk of the crowd.
+	TArray<FEnemyRosterEntry> Entries;
+
+	// No class = the spawner's EnemyClass (the slime, or the slime Blueprint on BP_EnemySpawner).
+	Entries.Emplace(nullptr, 10.0f, 0.0f, 0, 1);
+	Entries.Emplace(AFlyerEnemy::StaticClass(), 2.0f, 30.0f, 6, 3);
+	Entries.Emplace(AArcherEnemy::StaticClass(), 2.0f, 70.0f, 3, 1);
+	Entries.Emplace(ASpitterEnemy::StaticClass(), 1.5f, 100.0f, 2, 1);
+	Entries.Emplace(ABruteEnemy::StaticClass(), 1.0f, 130.0f, 2, 1);
+	return Entries;
+}
+
+void AEnemySpawner::SetRoster(const TArray<FEnemyRosterEntry>& InRoster)
+{
+	Roster = InRoster;
+}
+
+TSubclassOf<AEnemyBase> AEnemySpawner::ResolveEntryClass(const FEnemyRosterEntry& Entry) const
+{
+	return Entry.EnemyClass ? Entry.EnemyClass : EnemyClass;
+}
+
+void AEnemySpawner::SetSwarmMode(bool bEnabled)
+{
+	if (bSwarmMode != bEnabled)
+	{
+		bSwarmMode = bEnabled;
+		UE_LOG(LogTemp, Log, TEXT("EnemySpawner: %s swarm mode %s."), *GetName(), bEnabled ? TEXT("on") : TEXT("off"));
+	}
+}
+
+TSubclassOf<AEnemyBase> AEnemySpawner::FindEnemyClassByName(const FString& Name, TSubclassOf<AEnemyBase> SlimeClass)
+{
+	const FString Wanted = Name.TrimStartAndEnd();
+	if (Wanted.Equals(TEXT("Slime"), ESearchCase::IgnoreCase))
+	{
+		return SlimeClass ? SlimeClass : TSubclassOf<AEnemyBase>(ASlimeEnemy::StaticClass());
+	}
+	if (Wanted.Equals(TEXT("Brute"), ESearchCase::IgnoreCase))
+	{
+		return ABruteEnemy::StaticClass();
+	}
+	if (Wanted.Equals(TEXT("Flyer"), ESearchCase::IgnoreCase))
+	{
+		return AFlyerEnemy::StaticClass();
+	}
+	if (Wanted.Equals(TEXT("Spitter"), ESearchCase::IgnoreCase))
+	{
+		return ASpitterEnemy::StaticClass();
+	}
+	if (Wanted.Equals(TEXT("Archer"), ESearchCase::IgnoreCase))
+	{
+		return AArcherEnemy::StaticClass();
+	}
+
+	return nullptr;
+}
+
+int32 AEnemySpawner::GetActiveEnemyCountOfClass(TSubclassOf<AEnemyBase> InEnemyClass) const
+{
+	int32 Count = 0;
+	for (const TWeakObjectPtr<AEnemyBase>& Enemy : SpawnedEnemies)
+	{
+		const AEnemyBase* Alive = Enemy.Get();
+		Count += (IsActiveEnemy(Alive) && Alive->GetClass() == InEnemyClass.Get()) ? 1 : 0;
+	}
+
+	return Count;
 }
 
 void AEnemySpawner::BeginPlay()
@@ -84,7 +162,13 @@ void AEnemySpawner::AdvanceSpawning(float DeltaSeconds)
 
 bool AEnemySpawner::IsSpawningAllowed() const
 {
-	if (!bRequireActiveRun)
+	if (!bSpawningEnabled)
+	{
+		return false;
+	}
+
+	// Swarm mode (the portal charge) keeps spawning whatever state the run is in.
+	if (bSwarmMode || !bRequireActiveRun)
 	{
 		return true;
 	}
@@ -152,6 +236,11 @@ double AEnemySpawner::GetEffectiveElapsedSeconds() const
 
 float AEnemySpawner::GetDifficultyAlpha() const
 {
+	if (bSwarmMode)
+	{
+		return 1.0f;
+	}
+
 	const float RampSeconds = FMath::Max(0.01f, DifficultyRampSeconds);
 	const float Linear = FMath::Clamp(static_cast<float>(GetEffectiveElapsedSeconds()) / RampSeconds, 0.0f, 1.0f);
 
@@ -168,7 +257,8 @@ float AEnemySpawner::GetDifficultyAlpha() const
 
 float AEnemySpawner::GetCurrentSpawnInterval() const
 {
-	return FMath::Max(0.05f, FMath::Lerp(SpawnIntervalAtStart, SpawnIntervalAtEnd, GetDifficultyAlpha()));
+	const float Interval = FMath::Lerp(SpawnIntervalAtStart, SpawnIntervalAtEnd, GetDifficultyAlpha());
+	return FMath::Max(0.05f, bSwarmMode ? Interval * SwarmIntervalScale : Interval);
 }
 
 int32 AEnemySpawner::GetCurrentBatchSize() const
@@ -316,11 +406,18 @@ bool AEnemySpawner::FindSpawnLocation(FVector& OutCapsuleCentre)
 
 bool AEnemySpawner::FindSpawnLocationForClass(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance, FVector& OutCapsuleCentre)
 {
+	const AActor* Centre = FindCentreActor();
+	return Centre && FindSpawnLocationAround(InEnemyClass, Centre->GetActorLocation(), MinDistance, MaxDistance, OutCapsuleCentre);
+}
+
+bool AEnemySpawner::FindSpawnLocationAround(TSubclassOf<AEnemyBase> InEnemyClass, const FVector& CentreLocation, float MinDistance, float MaxDistance, FVector& OutCapsuleCentre)
+{
 	if (!InEnemyClass || !ResolveArena())
 	{
 		return false;
 	}
 
+	// The player is ignored by the placement queries wherever the search is centred.
 	const AActor* Centre = FindCentreActor();
 	if (!Centre)
 	{
@@ -331,7 +428,6 @@ bool AEnemySpawner::FindSpawnLocationForClass(TSubclassOf<AEnemyBase> InEnemyCla
 	float CapsuleHalfHeight = 0.0f;
 	InEnemyClass->GetDefaultObject<AEnemyBase>()->GetCapsuleComponent()->GetScaledCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
 
-	const FVector CentreLocation = Centre->GetActorLocation();
 	const int32 Attempts = FMath::Max(1, MaxPlacementAttempts);
 
 	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
@@ -349,22 +445,49 @@ bool AEnemySpawner::FindSpawnLocationForClass(TSubclassOf<AEnemyBase> InEnemyCla
 	return false;
 }
 
-AEnemyBase* AEnemySpawner::TrySpawnEnemy()
+TSubclassOf<AEnemyBase> AEnemySpawner::PickSpawn(int32 FreeSlots, int32& OutPackCount)
 {
-	UWorld* World = GetWorld();
-	if (!World || !EnemyClass)
+	OutPackCount = FreeSlots > 0 ? 1 : 0;
+
+	// No roster: the Module 3 behaviour, one EnemyClass at a time.
+	if (Roster.IsEmpty())
+	{
+		return EnemyClass;
+	}
+
+	TArray<int32> AliveCounts;
+	AliveCounts.Reserve(Roster.Num());
+	for (const FEnemyRosterEntry& Entry : Roster)
+	{
+		const TSubclassOf<AEnemyBase> EntryClass = ResolveEntryClass(Entry);
+		AliveCounts.Add(EntryClass ? GetActiveEnemyCountOfClass(EntryClass) : 0);
+	}
+
+	// In swarm mode every entry counts as unlocked.
+	const float Elapsed = bSwarmMode ? TNumericLimits<float>::Max() : static_cast<float>(GetEffectiveElapsedSeconds());
+	const int32 Index = FEnemyRoster::SelectIndex(Roster, Elapsed, AliveCounts, RandomStream.FRand());
+	if (!Roster.IsValidIndex(Index))
 	{
 		return nullptr;
 	}
 
-	PurgeInactiveEnemies();
-	if (SpawnedEnemies.Num() >= GetCurrentMaxActiveEnemies())
+	OutPackCount = FEnemyRoster::ComputePackCount(Roster[Index], AliveCounts[Index], FreeSlots);
+	return ResolveEntryClass(Roster[Index]);
+}
+
+AEnemyBase* AEnemySpawner::SpawnEnemyInternal(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance, const FVector* PackCentre, bool bTrack)
+{
+	UWorld* World = GetWorld();
+	if (!World || !InEnemyClass)
 	{
 		return nullptr;
 	}
 
 	FVector CapsuleCentre;
-	if (!FindSpawnLocation(CapsuleCentre))
+	const bool bFound = PackCentre
+		? FindSpawnLocationAround(InEnemyClass, *PackCentre, MinDistance, MaxDistance, CapsuleCentre)
+		: FindSpawnLocationForClass(InEnemyClass, MinDistance, MaxDistance, CapsuleCentre);
+	if (!bFound)
 	{
 		return nullptr;
 	}
@@ -376,40 +499,82 @@ AEnemyBase* AEnemySpawner::TrySpawnEnemy()
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AEnemyBase* Enemy = World->SpawnActor<AEnemyBase>(EnemyClass, FTransform(Facing, CapsuleCentre), SpawnParams);
+	AEnemyBase* Enemy = World->SpawnActor<AEnemyBase>(InEnemyClass, FTransform(Facing, CapsuleCentre), SpawnParams);
 	if (!Enemy)
 	{
 		return nullptr;
 	}
 
-	SpawnedEnemies.Add(Enemy);
+	if (bTrack)
+	{
+		SpawnedEnemies.Add(Enemy);
+	}
+
 	Enemy->BeginEmergence();
 	return Enemy;
+}
+
+AEnemyBase* AEnemySpawner::SpawnEnemyOfClass(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance)
+{
+	return SpawnEnemyInternal(InEnemyClass, MinDistance, MaxDistance, nullptr, false);
+}
+
+AEnemyBase* AEnemySpawner::TrySpawnEnemy()
+{
+	PurgeInactiveEnemies();
+	const int32 FreeSlots = GetCurrentMaxActiveEnemies() - SpawnedEnemies.Num();
+	if (FreeSlots <= 0)
+	{
+		return nullptr;
+	}
+
+	int32 PackCount = 0;
+	const TSubclassOf<AEnemyBase> PickedClass = PickSpawn(FreeSlots, PackCount);
+	return SpawnEnemyInternal(PickedClass, MinSpawnDistance, MaxSpawnDistance, nullptr, true);
 }
 
 FEnemySpawnBatchResult AEnemySpawner::SpawnBatch()
 {
 	FEnemySpawnBatchResult Result;
-	Result.Requested = GetCurrentBatchSize();
+	const int32 Slots = GetCurrentBatchSize();
+	Result.Requested = Slots;
 
 	PurgeInactiveEnemies();
 
 	const int32 Cap = GetCurrentMaxActiveEnemies();
-	for (int32 Index = 0; Index < Result.Requested; ++Index)
+	for (int32 Index = 0; Index < Slots; ++Index)
 	{
 		if (SpawnedEnemies.Num() >= Cap)
 		{
-			Result.SkippedByCap = Result.Requested - Index;
+			Result.SkippedByCap += Slots - Index;
 			break;
 		}
 
-		if (TrySpawnEnemy())
-		{
-			++Result.Spawned;
-		}
-		else
+		// One slot is one roll of the roster. A pack entry brings its extra members along in the same slot;
+		// they are added to Requested so the counts still add up.
+		int32 PackCount = 0;
+		const TSubclassOf<AEnemyBase> PickedClass = PickSpawn(Cap - SpawnedEnemies.Num(), PackCount);
+		AEnemyBase* First = SpawnEnemyInternal(PickedClass, MinSpawnDistance, MaxSpawnDistance, nullptr, true);
+		if (!First)
 		{
 			++Result.SkippedNoPosition;
+			continue;
+		}
+
+		++Result.Spawned;
+
+		const FVector PackCentre = First->GetActorLocation();
+		for (int32 Member = 1; Member < PackCount; ++Member)
+		{
+			++Result.Requested;
+			if (SpawnEnemyInternal(PickedClass, 0.0f, PackSpreadRadius, &PackCentre, true))
+			{
+				++Result.Spawned;
+			}
+			else
+			{
+				++Result.SkippedNoPosition;
+			}
 		}
 	}
 

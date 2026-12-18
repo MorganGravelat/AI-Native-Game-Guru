@@ -5,9 +5,13 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "ArcherEnemy.h"
+#include "BruteEnemy.h"
 #include "EnemyBase.h"
 #include "EnemyEmergenceComponent.h"
 #include "EnemySpawner.h"
+#include "FlyerEnemy.h"
+#include "SpitterEnemy.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -79,6 +83,10 @@ namespace SpawnerTest
             Spawner->SetArenaOverride(Arena);
             Spawner->SetCentreActor(Player);
             Spawner->SetRandomSeed(2026);
+
+            // These tests are about timing, placement and the cap with one enemy type, as in Module 3: an
+            // empty roster means "only EnemyClass". The roster tests at the end of the file set their own.
+            Spawner->SetRoster({});
             return true;
         }
 
@@ -691,6 +699,269 @@ bool FEnemySpawnerEmergenceTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Normal scale"), Mesh->GetRelativeScale3D().Equals(FVector(0.6), 0.001));
     TestEqual(TEXT("Mesh bottom at the ground at the end"), MeshBottomAboveGround(), 2.0f, 1.0f);
     TestTrue(TEXT("Capsule centre is one half-height above the ground"), FMath::IsNearlyEqual(static_cast<float>(Enemy->GetActorLocation().Z), HalfHeight + Spawner->GroundClearance, 0.5f));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerDefaultRosterTest,
+    "GrantMoney.Run.EnemySpawner.DefaultRosterPhasesIn",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerDefaultRosterTest::RunTest(const FString& Parameters)
+{
+    // The class defaults: slimes first (through EnemyClass), then the four new types, each later than the last.
+    const AEnemySpawner* Defaults = GetDefault<AEnemySpawner>();
+    const TArray<FEnemyRosterEntry>& Roster = Defaults->Roster;
+    if (!TestEqual(TEXT("Five roster entries by default"), Roster.Num(), 5))
+    {
+        return false;
+    }
+
+    TestTrue(TEXT("The first entry has no class of its own"), Roster[0].EnemyClass == nullptr);
+    TestTrue(TEXT("So it spawns the spawner's EnemyClass (the slime)"), Defaults->ResolveEntryClass(Roster[0]) == ASlimeEnemy::StaticClass());
+    TestEqual(TEXT("Slimes from the very start"), Roster[0].StartSeconds, 0.0f);
+    TestTrue(TEXT("Then flyers, in packs"), Roster[1].EnemyClass == AFlyerEnemy::StaticClass() && Roster[1].PackSize > 1);
+    TestTrue(TEXT("Then archers"), Roster[2].EnemyClass == AArcherEnemy::StaticClass());
+    TestTrue(TEXT("Then spitters"), Roster[3].EnemyClass == ASpitterEnemy::StaticClass());
+    TestTrue(TEXT("Brutes last"), Roster[4].EnemyClass == ABruteEnemy::StaticClass());
+    for (int32 Index = 1; Index < Roster.Num(); ++Index)
+    {
+        TestTrue(FString::Printf(TEXT("Entry %d starts later than entry %d"), Index, Index - 1), Roster[Index].StartSeconds > Roster[Index - 1].StartSeconds);
+        TestTrue(FString::Printf(TEXT("Entry %d is rarer than the slime"), Index), Roster[Index].Weight < Roster[0].Weight);
+        TestTrue(FString::Printf(TEXT("Entry %d has a cap of its own"), Index), Roster[Index].MaxAlive > 0);
+    }
+    TestTrue(TEXT("Everything is in before the default 180 s run ends"), Roster.Last().StartSeconds < 180.0f);
+
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(39, 39), FVector(2000.0, 2000.0, 100.0)))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->SetRoster(AEnemySpawner::MakeDefaultRoster());
+    Spawner->MinSpawnDistance = 300.0f;
+    Spawner->MaxSpawnDistance = 1800.0f;
+    Spawner->MaxActiveEnemiesAtStart = 120;
+    Spawner->MaxActiveEnemiesAtEnd = 120;
+
+    // Start of the run: only slimes, however many batches.
+    Spawner->SetElapsedSecondsOverride(0.0f);
+    for (int32 Batch = 0; Batch < 20; ++Batch)
+    {
+        Spawner->SpawnBatch();
+    }
+    const TArray<AEnemyBase*> Early = Scene.Enemies();
+    TestTrue(TEXT("Enemies spawned at the start"), Early.Num() >= 10);
+    for (const AEnemyBase* Enemy : Early)
+    {
+        TestTrue(TEXT("Only slimes at the start of the run"), Enemy->GetClass() == ASlimeEnemy::StaticClass());
+    }
+
+    // Clear the field, then the end of the run: the whole roster shows up, each type within its cap.
+    for (AEnemyBase* Enemy : Early)
+    {
+        Enemy->Destroy();
+    }
+
+    Spawner->SetElapsedSecondsOverride(170.0f);
+    for (int32 Batch = 0; Batch < 30; ++Batch)
+    {
+        Spawner->SpawnBatch();
+    }
+
+    TMap<UClass*, int32> Counts;
+    for (const AEnemyBase* Enemy : Scene.Enemies())
+    {
+        ++Counts.FindOrAdd(Enemy->GetClass());
+    }
+
+    TestTrue(TEXT("Slimes still spawn late"), Counts.FindRef(ASlimeEnemy::StaticClass()) > 0);
+    for (int32 Index = 1; Index < Roster.Num(); ++Index)
+    {
+        const int32 Count = Counts.FindRef(Roster[Index].EnemyClass.Get());
+        TestTrue(FString::Printf(TEXT("%s appears late in the run (%d)"), *Roster[Index].EnemyClass->GetName(), Count), Count > 0);
+        TestTrue(FString::Printf(TEXT("%s stays within its cap of %d (%d)"), *Roster[Index].EnemyClass->GetName(), Roster[Index].MaxAlive, Count), Count <= Roster[Index].MaxAlive);
+        TestEqual(TEXT("The spawner's own count agrees"), Spawner->GetActiveEnemyCountOfClass(Roster[Index].EnemyClass), Count);
+    }
+    TestTrue(TEXT("Slimes are still the bulk of the crowd"), Counts.FindRef(ASlimeEnemy::StaticClass()) > Scene.Enemies().Num() / 2);
+    TestTrue(TEXT("The overall cap still holds"), Scene.Enemies().Num() <= 120);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerRosterPackTest,
+    "GrantMoney.Run.EnemySpawner.SetRosterAndPacks",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerRosterPackTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(39, 39), FVector(2000.0, 2000.0, 100.0)))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 600.0f;
+    Spawner->MaxSpawnDistance = 1200.0f;
+    Spawner->BatchSizeAtStart = 1;
+    Spawner->MaxActiveEnemiesAtStart = 20;
+    Spawner->PackSpreadRadius = 250.0f;
+
+    // An empty roster (what the scene sets) is the Module 3 behaviour: EnemyClass only.
+    FEnemySpawnBatchResult Result = Spawner->SpawnBatch();
+    TestEqual(TEXT("Empty roster: one enemy for a batch of one"), Result.Spawned, 1);
+    TestTrue(TEXT("Empty roster: it is the spawner's EnemyClass"), Scene.Enemies().Num() == 1 && Scene.Enemies()[0]->GetClass() == Spawner->EnemyClass.Get());
+    Scene.Enemies()[0]->Destroy();
+
+    // A per-level roster: nothing but flyers, four at a time, at most six alive.
+    TArray<FEnemyRosterEntry> FlyersOnly;
+    FlyersOnly.Emplace(AFlyerEnemy::StaticClass(), 1.0f, 0.0f, 6, 4);
+    Spawner->SetRoster(FlyersOnly);
+
+    Result = Spawner->SpawnBatch();
+    TestEqual(TEXT("One batch slot brings the whole pack"), Result.Spawned, 4);
+    TestEqual(TEXT("The pack's extra members are counted as requested"), Result.Requested, 4);
+    TestEqual(TEXT("The counts add up"), Result.Requested, Result.Spawned + Result.SkippedNoPosition + Result.SkippedByCap);
+
+    TArray<AEnemyBase*> Pack = Scene.Enemies();
+    TestEqual(TEXT("Four enemies in the world"), Pack.Num(), 4);
+    for (const AEnemyBase* Member : Pack)
+    {
+        TestTrue(TEXT("All flyers"), Member->GetClass() == AFlyerEnemy::StaticClass());
+        TestTrue(TEXT("Each one emerges like any spawned enemy"), Member->IsEmerging());
+    }
+
+    // The pack arrives together: everyone within the spread radius of the first.
+    for (int32 Index = 1; Index < Pack.Num(); ++Index)
+    {
+        bool bNearSomeone = false;
+        for (int32 Other = 0; Other < Pack.Num(); ++Other)
+        {
+            bNearSomeone |= Other != Index && SpawnerTest::GroundDistance(Pack[Index], Pack[Other]) <= Spawner->PackSpreadRadius + 1.0f;
+        }
+        TestTrue(TEXT("Pack members spawn close together"), bNearSomeone);
+    }
+
+    // MaxAlive (6) cuts the next pack to two, and after that the entry is unavailable.
+    Result = Spawner->SpawnBatch();
+    TestEqual(TEXT("The second pack is cut down to the type's cap"), Result.Spawned, 2);
+    TestEqual(TEXT("Six flyers alive"), Spawner->GetActiveEnemyCountOfClass(AFlyerEnemy::StaticClass()), 6);
+
+    Result = Spawner->SpawnBatch();
+    TestEqual(TEXT("At the cap nothing more of that type spawns"), Result.Spawned, 0);
+    TestEqual(TEXT("Still six"), Scene.Enemies().Num(), 6);
+
+    // An entry with no class uses EnemyClass, so the slime Blueprint on BP_EnemySpawner stays the basic enemy.
+    for (AEnemyBase* Enemy : Scene.Enemies())
+    {
+        Enemy->Destroy();
+    }
+    TArray<FEnemyRosterEntry> BasicOnly;
+    BasicOnly.Emplace(nullptr, 1.0f, 0.0f, 0, 1);
+    Spawner->SetRoster(BasicOnly);
+    Spawner->EnemyClass = ABruteEnemy::StaticClass();
+    Spawner->SpawnBatch();
+    TestTrue(TEXT("A classless entry spawns whatever EnemyClass is"), Scene.Enemies().Num() == 1 && Scene.Enemies()[0]->GetClass() == ABruteEnemy::StaticClass());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerSwarmAndSwitchTest,
+    "GrantMoney.Run.EnemySpawner.SwarmModeAndOnOffSwitch",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerSwarmAndSwitchTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(39, 39), FVector(2000.0, 2000.0, 100.0)))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 300.0f;
+    Spawner->MaxSpawnDistance = 1500.0f;
+    Spawner->SpawnIntervalAtStart = 4.0f;
+    Spawner->SpawnIntervalAtEnd = 1.0f;
+    Spawner->BatchSizeAtStart = 1;
+    Spawner->BatchSizeAtEnd = 4;
+    Spawner->MaxActiveEnemiesAtStart = 5;
+    Spawner->MaxActiveEnemiesAtEnd = 30;
+    Spawner->SwarmIntervalScale = 0.5f;
+
+    // The on/off switch (GrantMoney.SpawnerEnabled): the timer does nothing while off.
+    Spawner->SetSpawningEnabled(false);
+    TestFalse(TEXT("Switched off: spawning is not allowed"), Spawner->IsSpawningAllowed());
+    Spawner->AdvanceSpawning(10.0f);
+    TestEqual(TEXT("Switched off: nothing spawns"), Scene.Enemies().Num(), 0);
+
+    // SpawnEnemyOfClass (GrantMoney.SpawnEnemy) still works, and its enemies do not use up the cap.
+    AEnemyBase* Manual = Spawner->SpawnEnemyOfClass(AArcherEnemy::StaticClass(), 500.0f, 700.0f);
+    if (TestNotNull(TEXT("A hand-spawned archer"), Manual))
+    {
+        TestTrue(TEXT("It is an archer"), Manual->GetClass() == AArcherEnemy::StaticClass());
+        TestTrue(TEXT("At the distance asked for"), FEnemySpawnPlacement::IsInRing(Scene.Player->GetActorLocation(), Manual->GetActorLocation(), 500.0f, 700.0f));
+        TestTrue(TEXT("It emerges"), Manual->IsEmerging());
+    }
+    TestEqual(TEXT("Hand-spawned enemies are not counted toward the cap"), Spawner->GetActiveEnemyCount(), 0);
+
+    Spawner->SetSpawningEnabled(true);
+    TestTrue(TEXT("Switched back on"), Spawner->IsSpawningAllowed());
+
+    // Now a spawner that waits for a run, with no run in the level: idle, at the start-of-run values.
+    Spawner->bRequireActiveRun = true;
+    TestFalse(TEXT("No active run: no spawning"), Spawner->IsSpawningAllowed());
+    TestEqual(TEXT("Start-of-run interval"), Spawner->GetCurrentSpawnInterval(), 4.0f);
+
+    // Swarm mode: full pressure whatever the run is doing, with the whole roster unlocked.
+    TArray<FEnemyRosterEntry> LateRoster;
+    LateRoster.Emplace(ASpitterEnemy::StaticClass(), 1.0f, 9999.0f, 0, 1);
+    Spawner->SetRoster(LateRoster);
+    Spawner->SpawnBatch();
+    TestEqual(TEXT("A locked roster entry does not spawn outside swarm mode"), Spawner->GetActiveEnemyCount(), 0);
+
+    Spawner->SetSwarmMode(true);
+    TestTrue(TEXT("Swarm mode is on"), Spawner->IsSwarmMode());
+    TestTrue(TEXT("Swarm mode spawns without an active run"), Spawner->IsSpawningAllowed());
+    TestEqual(TEXT("Difficulty is forced to the maximum"), Spawner->GetDifficultyAlpha(), 1.0f);
+    TestEqual(TEXT("End-of-run interval, scaled"), Spawner->GetCurrentSpawnInterval(), 0.5f, 0.001f);
+    TestEqual(TEXT("End-of-run batch"), Spawner->GetCurrentBatchSize(), 4);
+    TestEqual(TEXT("End-of-run cap"), Spawner->GetCurrentMaxActiveEnemies(), 30);
+
+    Spawner->AdvanceSpawning(0.5f);
+    TestTrue(TEXT("The swarm spawns on its fast timer, and unlocks every roster entry"), Spawner->GetActiveEnemyCountOfClass(ASpitterEnemy::StaticClass()) > 0);
+
+    Spawner->SetSpawningEnabled(false);
+    TestFalse(TEXT("The off switch beats swarm mode"), Spawner->IsSpawningAllowed());
+    Spawner->SetSpawningEnabled(true);
+
+    Spawner->SetSwarmMode(false);
+    TestFalse(TEXT("Back to waiting for the run"), Spawner->IsSpawningAllowed());
+    TestEqual(TEXT("And to the run's own difficulty"), Spawner->GetDifficultyAlpha(), 0.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerClassByNameTest,
+    "GrantMoney.Run.EnemySpawner.FindEnemyClassByName",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerClassByNameTest::RunTest(const FString& Parameters)
+{
+    TestTrue(TEXT("Slime"), AEnemySpawner::FindEnemyClassByName(TEXT("Slime")) == ASlimeEnemy::StaticClass());
+    TestTrue(TEXT("Brute"), AEnemySpawner::FindEnemyClassByName(TEXT("Brute")) == ABruteEnemy::StaticClass());
+    TestTrue(TEXT("Flyer"), AEnemySpawner::FindEnemyClassByName(TEXT("Flyer")) == AFlyerEnemy::StaticClass());
+    TestTrue(TEXT("Spitter"), AEnemySpawner::FindEnemyClassByName(TEXT("Spitter")) == ASpitterEnemy::StaticClass());
+    TestTrue(TEXT("Archer"), AEnemySpawner::FindEnemyClassByName(TEXT("Archer")) == AArcherEnemy::StaticClass());
+    TestTrue(TEXT("Case and spaces do not matter"), AEnemySpawner::FindEnemyClassByName(TEXT("  bRuTe ")) == ABruteEnemy::StaticClass());
+    TestTrue(TEXT("Unknown names give nothing"), AEnemySpawner::FindEnemyClassByName(TEXT("Dragon")) == nullptr);
+    TestTrue(TEXT("An empty name gives nothing"), AEnemySpawner::FindEnemyClassByName(FString()) == nullptr);
+
+    // "Slime" can be redirected to the spawner's own basic enemy (a Blueprint child in the real level).
+    TestTrue(TEXT("Slime uses the class passed in"), AEnemySpawner::FindEnemyClassByName(TEXT("slime"), ABruteEnemy::StaticClass()) == ABruteEnemy::StaticClass());
+    TestTrue(TEXT("Other names ignore it"), AEnemySpawner::FindEnemyClassByName(TEXT("Flyer"), ABruteEnemy::StaticClass()) == AFlyerEnemy::StaticClass());
     return true;
 }
 
