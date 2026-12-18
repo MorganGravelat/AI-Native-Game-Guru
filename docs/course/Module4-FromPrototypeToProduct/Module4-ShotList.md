@@ -1,6 +1,8 @@
 # Module 4: shot list
 
-Every shot from the seven Module 4 guides' `| File | What to record |` tables, in one checklist (150 items: SCRUM-X1 15, SCRUM-X2 20, SCRUM-X3 22, SCRUM-X4 27, SCRUM-X5 31, SCRUM-X6 16, SCRUM-X7 19). Each item is the guide's own text; the guide has the full context, the tunable values and the yes/no play checks. Only record; the voice-over is written later.
+Every shot from the seven Module 4 guides' `| File | What to record |` tables, in one checklist. Each item is the guide's own text; the guide has the full context, the tunable values and the yes/no play checks. Only record; the voice-over is written later.
+
+The 43 code screenshots (the `02a`, `02b` … items) are already rendered and saved in their folders, so they are not listed here. 107 items remain.
 
 The Jira keys are placeholders (`SCRUM-X1` … `SCRUM-X7`) until the real issues exist. **Save to** is relative to `C:\Dev\Media\Module4\`.
 
@@ -57,9 +59,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — The **Plan**, **Jump** and **Dash** prompts from §8 in the AI chat.
 - [ ] `01b-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — The AI's reply listing the files it will touch and the pure-struct plan, if you have it.
-- [ ] `02a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — `Public/DashLogic.h`: the `EDashPhase` enum and the `FDashState` comment (Ready → Dashing → Cooldown).
-- [ ] `02b-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — `Private/DashComponent.cpp`, `RequestDash`: the block that builds the `FRootMotionSource_ConstantForce`, with its comment.
-- [ ] `02c-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — `Private/GrantMoneyPlayerCharacter.cpp`, `BuildAbilityMappingContext` and `AddAbilityMappingContext`: the input made with `NewObject` and `MapKey`.
 - [ ] `03a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — During Play, F8, select the player: Details panel, **Movement → Jump** category (Jump Height 160, Jump Gravity Scale 2.5, Jump Air Control 0.7, Coyote Time 0.12, Jump Buffer 0.12).
 - [ ] `03b-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — Same selection, click the **Dash** component in the component list: its **Dash** category (Dash Distance 450, Duration 0.18, Cooldown 1.5, Max Charges 1, Max Air Dashes 1, Invulnerability).
 - [ ] `03c-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — Same selection, the player's **Input** category showing `Jump Keys` and `Dash Keys`.
@@ -86,11 +85,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X2-Terrain-ScriptDocumentation.png` — The **Plan**, **Heights** and **Reachability** prompts from §8 in the AI chat.
 - [ ] `01b-SCRUM-X2-Terrain-ScriptDocumentation.png` — The AI's reply saying where the heights live (`FSpawnArena`) and which files it will touch, if you have it.
-- [ ] `02a-SCRUM-X2-Terrain-ScriptDocumentation.png` — `Public/TerrainHeightField.h`: the `FTerrainCell` struct and the class comment above `FTerrainHeightField`.
-- [ ] `02b-SCRUM-X2-Terrain-ScriptDocumentation.png` — `Private/TerrainHeightField.cpp`, `GenerateFromMask`: the "1. Heights from noise" block with the rolling ground and the plateau lines.
-- [ ] `02c-SCRUM-X2-Terrain-ScriptDocumentation.png` — `Private/TerrainHeightField.cpp`, `MakeReachable`: from the "1. A ramp up a one-step rise" comment to the end of the "2. No ramp fits" block.
-- [ ] `02d-SCRUM-X2-Terrain-ScriptDocumentation.png` — `Public/EnemySpawnPlacement.h`: `FSpawnArena` with `Terrain`, `GetGroundZAt` and `IsLevelGround`.
-- [ ] `02e-SCRUM-X2-Terrain-ScriptDocumentation.png` — `Private/TerrainBuilder.cpp`, `ComputeInstances`: the loop body from "Solid from under the map" to the side-column `if`.
 - [ ] `03a-SCRUM-X2-Terrain-ScriptDocumentation.png` — Not playing. Select **TileMapRenderer** in `PlayGame1`: Details panel, **Terrain** category with **Terrain Settings** expanded.
 - [ ] `03b-SCRUM-X2-Terrain-ScriptDocumentation.png` — Same selection, **Terrain Theme** expanded (Top Color, Side Color, Height Tint, Checker Tint, Top Band Thickness, the two material slots).
 - [ ] `03c-SCRUM-X2-Terrain-ScriptDocumentation.png` — Same selection with **Generate Terrain** ticked: the Editor viewport showing level 1 with hills from above. Untick it afterwards and don't save.
@@ -126,13 +120,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — The **Plan** prompt from §8 in the AI chat.
 - [ ] `01b-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — The AI's reply listing what is shared (ranged base, ground telegraph, enemy projectile) and the files it will add, if you have it.
-- [ ] `02a-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Public/EnemyAttackMath.h`: `EBruteLeapPhase` and `FBruteLeapState`.
-- [ ] `02b-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Private/BruteEnemy.cpp`: `PlanLeap` (the landing spot: stand-off, then the clamp to the map).
-- [ ] `02c-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Private/EnemyAttackMath.cpp`: `FLeadAimMath::PredictPosition` and `ClampToArena`.
-- [ ] `02d-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Private/GroundTelegraphAttack.cpp`, `Detonate`: the loop over targets, from the `IsInside` check to the damage call.
-- [ ] `02e-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Private/EnemyProjectile.cpp`, `Advance`: the loop over hits (enemies skipped, target hit, wall blocked).
-- [ ] `02f-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Private/FlyerEnemy.cpp`: `ComputeDesiredZ` and `CanDealContactDamage`.
-- [ ] `02g-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — `Private/EnemyRoster.cpp`: `FEnemyRoster::SelectIndex`.
 - [ ] `03-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — Not playing. Content Browser → open `BP_EnemySpawner` → **Class Defaults** → **Spawning → Roster** with all five entries expanded (Enemy Class, Weight, Start Seconds, Max Alive, Pack Size).
 - [ ] `04a-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — Playing, clean arena. `GrantMoney.SpawnEnemy Brute`, **F8**, select the Brute: Details panel, **Brute → Leap** and **Brute → Slam** categories.
 - [ ] `04b-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` — Same for `GrantMoney.SpawnEnemy Flyer`: **Flyer → Hover** and **Flyer → Combat**.
@@ -166,13 +153,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — The **Plan** prompt from §8 in the AI chat.
 - [ ] `01b-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — The AI's reply saying what the attacks share (the abstract component, the level stat, the one damage path) and the files it will add, if you have it.
-- [ ] `02a-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/CombatDamageSubsystem.cpp`, `UCombatDamageSubsystem::DealDamage`: from the crit roll through `UGameplayStatics::ApplyDamage` to the `OnDamageDealt` broadcast.
-- [ ] `02b-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/AutoAttackComponent.cpp`: `RefreshLevel` (the level read from the stat) and `IsAttackBlocked`.
-- [ ] `02c-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/OrbitBladesComponent.cpp`, `TickAttack`: the loop over targets and blades, from the cooldown check to `DealDamageTo`.
-- [ ] `02d-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/ShockwaveComponent.cpp`, `HitEnemiesInside`: `HasReached`, the knockback, then the damage.
-- [ ] `02e-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/PlayerAttackMath.cpp`, `FChainLightningMath::SelectChain`.
-- [ ] `02f-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/DashStrikeComponent.cpp`, `SweepToCurrentLocation`.
-- [ ] `02g-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — `Private/UpgradeComponent.cpp`: `MakeAttackUpgrade` and `MakeOrbitBladesUpgrade` (an attack upgrade is "+1 to a level stat").
 - [ ] `03a-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — During Play, **F8**, select the player, click **OrbitBlades** in the component list: Details, **Attack** and **Orbit Blades** categories (Base Level 0, Max Level 5, Damage Bonus Share 0.5, Orbit Radius 160, Rotation Speed 170, Blade Damage 6, Blade Hit Radius 60, Hit Cooldown 0.5).
 - [ ] `03b-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — Same selection, **Shockwave** component: **Shockwave** category (Interval 4, Max Radius 420, Expand Seconds 0.35, Damage 14, Knockback Speed 650, Wait For Target).
 - [ ] `03c-SCRUM-X4-CombatVariety-ScriptDocumentation.png` — Same selection, **ChainLightning** component: **Chain Lightning** category (Interval 2.5, Damage 12, Falloff 0.85, Target Range 700, Jump Range 380, Base Jumps 2).
@@ -213,16 +193,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — The **Plan** prompt from §8 in the AI chat.
 - [ ] `01b-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — The AI's reply saying what lives on the game instance (the campaign and the snapshot), the two new run states and the files it will add, if you have it.
-- [ ] `02a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/GrantMoneyLevelSelection.cpp`, `MakeDefaultDefinitions`: the whole **Desert** block, from `FGrantMoneyLevelDefinition Desert;` to `Result.Add(Desert);`.
-- [ ] `02b-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — Same function: the whole **Hell** block.
-- [ ] `02c-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/GeneratedFootprint.cpp`, `GenerateShards`: from the lobe loop to the end of the cell loop.
-- [ ] `02d-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Public/CampaignProgress.h`: the class comment and the functions down to `BossDefeatOpensPortal`.
-- [ ] `02e-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/RunController.cpp`: `RequestBossDefeated`, `RequestPortalPhase`, `RequestLevelComplete` and the `switch` in `TryTransition`.
-- [ ] `02f-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/PortalLogic.cpp`: `FPortalCharge::Advance` and `SetProgress`.
-- [ ] `02g-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/Portal.cpp`, `AdvanceCharge`: from the occupied check to the `OnEntered` broadcast.
-- [ ] `02h-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/PlayerRunSnapshot.cpp`, `FPlayerRunSnapshotter::Apply`: steps 1 to 7.
-- [ ] `02i-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/GrantMoneyGameMode.cpp`: `HandlePortalEntered` and `TravelToNextLevel`.
-- [ ] `02j-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/EnemyBase.cpp`, `ApplyDifficultyScaling`.
 - [ ] `03a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — During Play, `GrantMoney.SpawnPortal`, **F8**, select **Portal** in the Outliner: Details, **Portal → Charge** and **Portal → Swarm** (Charge Radius 350, Charge Seconds 20, Drain Per Second 0.02, Enter Radius 120, Swarm While Active).
 - [ ] `03b-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — Same selection: **Portal → Visual** (the vortex sizes, the two spin speeds, the two colours, Beacon Height, the empty Vortex Effect and Vortex Material slots) and **Portal → Audio** (three empty sound slots).
 - [ ] `03c-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `GrantMoney.SetLevel Hell`, **F8**, select **EnemySpawner**: Details, **Difficulty** (Enemy Health Multiplier 2.4, Enemy Damage Multiplier 1.7, Max Active Enemies 8 and 42), **Spawning → Roster** expanded (five entries) and **Placement** (Require Clear Path To Player ticked).
@@ -255,12 +225,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X6-MainMenu-ScriptDocumentation.png` — The **Plan** prompt from §8 in the AI chat.
 - [ ] `01b-SCRUM-X6-MainMenu-ScriptDocumentation.png` — The AI's reply saying where the "shown once" flag lives and that the run is held by not starting it (no pause), if you have it.
-- [ ] `02a-SCRUM-X6-MainMenu-ScriptDocumentation.png` — `Private/MainMenuLogic.cpp`: `FMainMenuLogic::ShouldShowOnStart` and `NeedsTravel`, both whole.
-- [ ] `02b-SCRUM-X6-MainMenu-ScriptDocumentation.png` — Same file: `BuildLevelEntries`, from the campaign loop to the end of the experimental loop.
-- [ ] `02c-SCRUM-X6-MainMenu-ScriptDocumentation.png` — `Private/MainMenuWidget.cpp`, `EnsureLayout`: from `// Panel 1: Play, Level Select, Quit.` to the `Place(Column, ...)` line.
-- [ ] `02d-SCRUM-X6-MainMenu-ScriptDocumentation.png` — `Private/GrantMoneyGameMode.cpp`, `CheckRunReady`: from the top of the function to the `if (IsRunReady(Reason))` line, so the early return for the menu shows.
-- [ ] `02e-SCRUM-X6-MainMenu-ScriptDocumentation.png` — Same file: `ApplyMainMenuChoice`, whole.
-- [ ] `02f-SCRUM-X6-MainMenu-ScriptDocumentation.png` — `Private/MapCameraPlayerController.cpp`: `ShowMainMenu` from `bMainMenuShowing = true;` to the end, and `TickMainMenu`.
 - [ ] `03a-SCRUM-X6-MainMenu-ScriptDocumentation.png` — Not playing. Open **BP_GrantMoneyGameMode** → **Class Defaults**: the **Main Menu** category (Show Main Menu On Start ticked) and, under **Audio**, the empty **Menu Music** slot.
 - [ ] `04a-SCRUM-X6-MainMenu-ScriptDocumentation.png` — Press Play. The main menu as it first appears: title, Play / Level Select / Quit, the controls line, the version line, the level visible behind.
 - [ ] `04-SCRUM-X6-MainMenu-ScriptDocumentation.mp4` — The menu and Play. Press Play and hold on the menu for about 10 seconds so the camera's slow circle shows and nothing spawns. Press W, Space and Left Shift (nothing moves). Move the mouse over each button (highlight). Move the mouse off the buttons and use the Down and Up arrow keys (the highlight moves). Click **Play**: the menu closes, the HUD appears, the level toast shows, the clock starts counting and the first enemies arrive.
@@ -284,11 +248,6 @@ Setup:
 
 - [ ] `01a-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — The **Plan** prompt from §8 in the AI chat.
 - [ ] `01b-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — The AI's reply listing the two routes (rigged, unrigged) and saying it cannot import the model, if you have it.
-- [ ] `02a-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — `Private/PlayerMovementLogic.cpp`: the whole of `FPlayerLocomotion::SelectPose(const FPlayerLocomotionInput&, const FPlayerAnimationSlots&)`.
-- [ ] `02b-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — `Private/StaticCharacterMotion.cpp`: the whole of `ComputeTargetPose`.
-- [ ] `02c-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — `Private/GrantMoneyPlayerCharacter.cpp`, `ApplyVisualDataAsset`: from the top of the function to the end of the `Resolve` lambda.
-- [ ] `02d-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — Same file: `ApplyStaticMeshVisual`, from the pivot's creation to `AddInstanceComponent(StaticVisualMesh)`.
-- [ ] `02e-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — Same file: `HandleHealthDepleted` and `FinishDeath`.
 - [ ] `03a-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — The import dialog for your model's file, with the Skeletal Mesh (route B) or Static Mesh (route D) settings of §6A visible, before clicking Import.
 - [ ] `03b-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — The imported mesh open in its editor with **Approx Size** readable in the viewport.
 - [ ] `03c-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — Route C1 only: the **Retarget Animations** dialog with Manny as the source, your mesh as the target and the preview showing both.
