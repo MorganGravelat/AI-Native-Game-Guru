@@ -223,8 +223,8 @@ Nothing is required: `GrantMoney.Highlands` works on the existing `PlayGame1` ma
 |---|---|---|---|
 | `Seed` | 1337 | 1337 | Same seed, same hills (and, on Highlands, the same island). |
 | `StepHeight` | 100 cm | 100 | Height of one step. |
-| `MaxHeightSteps` | 4 | 8 | Tallest ground. 0 = flat. |
-| `FeatureScaleCells` | 14 | 24 | Width of a hill in cells. |
+| `MaxHeightSteps` | 4 | 9 | Tallest ground. 0 = flat. |
+| `FeatureScaleCells` | 14 | not used | Width of a hill in cells (Terraces style only; Highlands uses Regions, §14). |
 | `Roughness` | 0.35 | 0.4 | Fine detail on the hills' outlines. |
 | `PlateauBias` | 0.6 | 0.7 | 0 = terraces only; towards 1, more cliff-edged plateaus. |
 | `CliffHeightSteps` | 2 | 2 | Height of a plateau's cliff. |
@@ -372,6 +372,7 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 | 6 | Fixed the ramp bug the tests found (§9.1); 17 of 17. | None needed. |
 | 7 | Ran the whole suite once; fixed one wrong test expectation (§9.2). | Play checks left to the developer (§10 Pending). |
 | 8 | After the developer played Highlands and asked for a much larger level: let generated maps be up to 192 x 192 cells and enlarged Highlands (§13). | Developer asked for the larger map. |
+| 9 | The developer compared the map with Megabonk's forest and asked for large sprawling areas instead of many small rises and dips: added the Regions style and a top-down preview picture to check layouts without playing (§14). | Developer chose the look from screenshots. |
 
 ---
 
@@ -406,6 +407,56 @@ After playing the first version, the developer asked for the experimental level 
 3. Does the game still run smoothly while looking across the map?
 4. Can you find reward totems without a long search?
 5. Do enemies still reach you everywhere, including on the highest ground?
+
+---
+
+## 14. Update: large flat areas instead of small bumps (December 2026)
+
+After playing the enlarged map, the developer compared it with the first forest of Megabonk: there, the ground is a few large, sprawling areas at different heights, not many small rises and dips. Highlands now generates that way.
+
+**Prompt:** "The random map generation in megabonk for their main first forest the elevation of their map seed seems a lot more wide for each chunk, our level has many up and down pieces of ground but theirs is much more sprawling for each area and vast... there aren't small up and down areas with bumps like minecraft, it's more like the seed fits these large chunks of map and that is what I want you to do for our map creator."
+
+**The new style.** `FTerrainSettings::Style` chooses between `Terraces` (the first version, still the default, still used by Desert and Hell) and `Regions`:
+
+1. **Areas.** The map is covered by a grid `RegionSizeCells` wide with one site somewhere in each square. Every cell belongs to its nearest site, and the borders are bent by a slow noise, so the cliffs curve.
+2. **Levels.** Each area gets a tier: half from a broad noise (the ground rises and falls across the map in a few sweeps) and half its own luck. Its height is tier x `CliffHeightSteps`, so every area is a whole number of cliffs high.
+3. **Clean-up.** Two smoothing passes remove one-cell teeth from the cliffs, and any area smaller than about an eighth of a region is folded into the ground beside it.
+4. **Slopes.** Every pair of neighbouring areas at different heights is joined by one to three wide slopes, spaced apart. A slope straddles the border: half laid on the lower ground, half cut into the higher.
+5. **Backstop.** The original reachability pass still runs last, so every cell is guaranteed walkable even if no slope could be fitted somewhere.
+
+**Files**
+
+| File | Change |
+|---|---|
+| `Public/TerrainTypes.h` | `ETerrainStyle`; `FTerrainSettings::Style`, `RegionSizeCells` (12 to 96, default 40), `SlopeWidthCells` (2 to 16, default 6). |
+| `Public/TerrainHeightField.h`, `Private/TerrainHeightField.cpp` | `GenerateRegionHeights`, `PlaceRegionSlopes`, `TryPlaceSlope`, `LabelFlatAreas`, public `GetFlatAreaSizes`. The old noise code moved unchanged into `GenerateTerraceHeights`. |
+| `Public/TerrainPreview.h`, `Private/TerrainPreview.cpp` (new) | `FTerrainPreview`: a top-down picture of a height field, saved as a BMP. |
+| `Private/GrantMoneyLevelSelection.cpp` | Highlands uses Regions. New console command `GrantMoney.TerrainPreview`. |
+| `Private/TerrainHeightFieldTests.cpp`, `Private/TerrainPreviewTests.cpp` (new) | Five new tests. |
+
+**Highlands values**
+
+| Setting | Value | Effect |
+|---|---|---|
+| `Style` | Regions | Large flat areas. |
+| `RegionSizeCells` | 32 | About eight to ten areas on the 192 x 192 island. Larger = fewer, bigger areas. |
+| `CliffHeightSteps` | 3 | Every cliff is 3 m: cannot be jumped, enemies climb it in about 4 s. |
+| `MaxHeightSteps` | 9 | Four levels of ground: 0, 3, 6 and 9 m. |
+| `SlopeWidthCells` | 8 | Slopes are 8 m wide. |
+| `RampLengthCells` | 3 | Slopes rise 1 m per 3 m (about 18 degrees), so a slope between two levels is 9 m long. |
+| `Roughness` | 0.25 | How ragged the cliff lines are. 0 = smooth curves. |
+
+**Checking a layout without playing.** `GrantMoney.TerrainPreview` (in Play) saves a top-down picture of the current level's terrain to `Game/Saved/TerrainPreview/`: lighter green is higher, dark lines are cliffs, sand is a slope, the white dot is the start. The test `Terrain.Preview.WritesHighlandsPictures` writes the same pictures for seeds 1337, 7 and 42 on every run. The AI used these to choose the values above: the first try (`RegionSizeCells` 44, tier mostly from the broad noise) gave only about five areas, with one covering half the island.
+
+**Verification.** Whole `GrantMoney` suite: 407 of 407. The new tests check, over five seeds on a 192 x 192 map, that at least 95% of the flat ground lies in areas of 400 cells or more, that there are at least three levels, that every cell can be walked to, that the terrain is the same for the same seed, that no slope has a break in it and none is single-file, and that Regions has at most a third as many separate areas as Terraces. Not verified in the Editor: how it looks and plays.
+
+**Yes/no checks for the developer**
+1. Does `GrantMoney.Highlands` now show a few large flat areas at clearly different heights?
+2. Are the cliffs long curving lines rather than scattered blocks?
+3. Can you walk between every area by the wide slopes, without jumping?
+4. Do enemies reach you on every level (up slopes or climbing cliffs)?
+5. Does `GrantMoney.Highlands 7` give a clearly different layout?
+6. Does `GrantMoney.TerrainPreview` write a picture that matches what you see from above?
 
 ---
 

@@ -4,6 +4,8 @@
 #include "BruteEnemy.h"
 #include "FlyerEnemy.h"
 #include "GeneratedFootprint.h"
+#include "Misc/Paths.h"
+#include "TerrainPreview.h"
 #include "SpitterEnemy.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/GameInstance.h"
@@ -150,13 +152,15 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Highlands.Footprint.GridSize = FMapArrays::HighlandsGridSize;
 	Highlands.bGenerateTerrain = true;
 	Highlands.Terrain.Seed = FMapArrays::DefaultGeneratedSeed;
-	// Taller and broader hills than the small version had, so the extra room reads as several levels
-	// of ground rather than the same bumps repeated.
-	Highlands.Terrain.MaxHeightSteps = 8;
-	Highlands.Terrain.FeatureScaleCells = 24.0f;
-	Highlands.Terrain.Roughness = 0.4f;
-	Highlands.Terrain.PlateauBias = 0.7f;
-	Highlands.Terrain.CliffHeightSteps = 2;
+	// Large flat areas, each a 3 m cliff above or below the next and joined by wide slopes: sprawling
+	// ground on four levels (0, 3, 6 and 9 m) instead of many small rises and dips.
+	Highlands.Terrain.Style = ETerrainStyle::Regions;
+	Highlands.Terrain.RegionSizeCells = 32.0f;
+	Highlands.Terrain.SlopeWidthCells = 8;
+	Highlands.Terrain.MaxHeightSteps = 9;
+	Highlands.Terrain.CliffHeightSteps = 3;
+	Highlands.Terrain.Roughness = 0.25f;
+	Highlands.Terrain.RampLengthCells = 3;
 	Highlands.Terrain.SafeZoneRadiusCells = 5;
 	// Three totems would be lost on a map this size.
 	Highlands.RewardTotemCount = 12;
@@ -440,6 +444,31 @@ namespace
 			EnsureSelection(Selection, World);
 			Selection->SetTerrainEnabledOverride(FCString::Atoi(*Args[0]) != 0);
 			UGrantMoneyLevelSelection::ReloadCurrentMap(World);
+		}));
+
+	// "GrantMoney.TerrainPreview": saves a top-down picture of the current level's terrain.
+	FAutoConsoleCommandWithWorldAndArgs GTerrainPreviewCommand(
+		TEXT("GrantMoney.TerrainPreview"),
+		TEXT("Dev only. Saves a top-down picture of this level's terrain to Saved/TerrainPreview (lighter = higher, dark = cliff, sand = slope, white = start)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
+		{
+			FSpawnArena Arena;
+			const ATileMapRenderer* Renderer = ATileMapRenderer::Find(World);
+			if (!Renderer || !FSpawnArena::FromRenderer(Renderer, Arena) || !Arena.HasTerrain())
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.TerrainPreview: this level has no terrain."));
+				return;
+			}
+
+			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("TerrainPreview/Level%d_%s.bmp"), Renderer->LevelToRender, *FDateTime::Now().ToString(TEXT("%H%M%S"))));
+			if (FTerrainPreview::SaveBmp(*Arena.Terrain, Path, 4))
+			{
+				UE_LOG(LogTemp, Display, TEXT("GrantMoney.TerrainPreview: saved %s"), *Path);
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.TerrainPreview: could not write %s"), *Path);
+			}
 		}));
 
 	// "GrantMoney.TerrainHeights 10": numbers each cell near the player with its height in steps.

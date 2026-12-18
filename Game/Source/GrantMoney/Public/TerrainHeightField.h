@@ -112,12 +112,31 @@ public:
 	// Largest rise between two side-by-side playable cells, in steps (how tall the tallest cliff is).
 	float GetMaxCliffSteps() const;
 
+	// Sizes, in cells, of every flat area: side-by-side flat cells at the same height. Ramp cells are
+	// not counted. A map of a few large areas reads as sprawling; many small ones as bumpy.
+	void GetFlatAreaSizes(TArray<int32>& OutSizes) const;
+
 	int32 Index(const FIntPoint& Cell) const { return Cell.X * Height + Cell.Y; }
 
 	// The four side-by-side neighbour offsets, in the order of ETerrainRamp (PlusX, MinusX, PlusY, MinusY).
 	static FIntPoint RampOffset(ETerrainRamp Direction);
 
 private:
+	// ETerrainStyle::Terraces: heights from noise, a step at a time, plus raised plateaus.
+	void GenerateTerraceHeights(const FTerrainSettings& Settings, int32 MaxSteps);
+
+	// ETerrainStyle::Regions: a few large flat areas, each a whole number of cliffs high.
+	void GenerateRegionHeights(const FTerrainSettings& Settings, int32 MaxSteps);
+
+	// Regions: joins every pair of neighbouring areas with one or more wide slopes.
+	void PlaceRegionSlopes(const FTerrainSettings& Settings);
+
+	// One slope across the border between LowCell and the higher cell next to it in Direction.
+	bool TryPlaceSlope(const FIntPoint& LowCell, ETerrainRamp Direction, int32 WidthCells, int32 LengthPerStep);
+
+	// Labels every flat area (see GetFlatAreaSizes). OutLabels is indexed like the cells, -1 = none.
+	int32 LabelFlatAreas(TArray<int32>& OutLabels, TArray<int32>* OutSizes = nullptr) const;
+
 	// Lowers cells or adds ramps until every playable cell joined to Start is reachable.
 	void MakeReachable(const FTerrainSettings& Settings);
 

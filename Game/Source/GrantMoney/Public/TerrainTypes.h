@@ -5,6 +5,17 @@
 
 class UMaterialInterface;
 
+// The overall shape of generated terrain.
+UENUM(BlueprintType)
+enum class ETerrainStyle : uint8
+{
+	// Noise terraces: many small rises and dips, with raised plateaus on top (the first version).
+	Terraces,
+	// A few large flat areas at different heights, separated by long cliffs and joined by wide slopes.
+	// Sprawling ground with room to fight on each level.
+	Regions,
+};
+
 /**
  * How a level's blocky terrain is generated (SCRUM-X2). Heights are whole steps per map cell, so the
  * result is plateaus, cliffs and ramps rather than a smooth surface. The same seed, settings and map
@@ -19,6 +30,10 @@ struct GRANTMONEY_API FTerrainSettings
 	// their playable footprint from it.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain")
 	int32 Seed = 1337;
+
+	// Terraces = many small rises and dips. Regions = a few large flat areas joined by wide slopes.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain")
+	ETerrainStyle Style = ETerrainStyle::Terraces;
 
 	// Height of one step in Unreal units. The player's jump clears 160, so one 100 step can be jumped
 	// and two cannot.
@@ -45,6 +60,15 @@ struct GRANTMONEY_API FTerrainSettings
 	// Height of a plateau's cliff, in steps. Two or more cannot be jumped: the player needs a ramp.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "1", ClampMax = "6"))
 	int32 CliffHeightSteps = 2;
+
+	// Regions only: rough width of one flat area, in cells. Each area sits CliffHeightSteps above or
+	// below its neighbours (or level with them).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain|Regions", meta = (ClampMin = "12.0", ClampMax = "96.0", EditCondition = "Style == ETerrainStyle::Regions"))
+	float RegionSizeCells = 40.0f;
+
+	// Regions only: width in cells of the slopes that join two areas.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain|Regions", meta = (ClampMin = "2", ClampMax = "16", EditCondition = "Style == ETerrainStyle::Regions"))
+	int32 SlopeWidthCells = 6;
 
 	// Cells around the player start that stay flat, so the run never begins on a cliff edge.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Terrain", meta = (ClampMin = "0", ClampMax = "16"))

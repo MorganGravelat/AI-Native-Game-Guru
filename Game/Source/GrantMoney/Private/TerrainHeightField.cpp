@@ -570,6 +570,482 @@ FTerrainHeightField FTerrainHeightField::Generate(const FGrantMoneyMapData& Map,
 	return GenerateFromMask(Map.Width, Map.Height, Mask, Settings, Start);
 }
 
+void FTerrainHeightField::GenerateTerraceHeights(const FTerrainSettings& Settings, int32 MaxSteps)
+{
+	// Heights from noise. Rolling ground rises a step at a time; on top of it, plateaus add a cliff.
+	const uint32 Seed = static_cast<uint32>(Settings.Seed);
+	const float Scale = 1.0f / FMath::Clamp(Settings.FeatureScaleCells, 2.0f, 64.0f);
+	const float Roughness = FMath::Clamp(Settings.Roughness, 0.0f, 1.0f);
+	const float PlateauBias = FMath::Clamp(Settings.PlateauBias, 0.0f, 1.0f);
+	const int32 CliffSteps = FMath::Clamp(Settings.CliffHeightSteps, 1, 6);
+	const bool bPlateaus = PlateauBias > 0.0f && CliffSteps <= MaxSteps;
+	const int32 RollingMax = bPlateaus ? MaxSteps - CliffSteps : MaxSteps;
+	const float PlateauThreshold = 1.0f - 0.6f * PlateauBias;
+
+	for (int32 X = 0; X < Width; ++X)
+	{
+		for (int32 Y = 0; Y < Height; ++Y)
+		{
+			FTerrainCell& Data = Cells[Index(FIntPoint(X, Y))];
+			if (!Data.bPlayable)
+			{
+				continue;
+			}
+
+			const float Broad = ValueNoise(Seed, X * Scale, Y * Scale);
+			const float Fine = ValueNoise(Seed ^ 0x9E3779B9u, X * Scale * 2.7f + 31.4f, Y * Scale * 2.7f + 15.9f);
+			const float Rolling = Stretch((Broad + Fine * Roughness) / (1.0f + Roughness));
+
+			int32 Steps = FMath::Min(RollingMax, FMath::FloorToInt32(Rolling * (RollingMax + 1)));
+			if (bPlateaus)
+			{
+				// A separate, broader noise decides where the plateaus are, so their edges are cliffs
+				// rather than following the rolling ground's contours.
+				const float Plateau = Stretch(ValueNoise(Seed ^ 0x51ED270Bu, X * Scale * 0.8f + 7.7f, Y * Scale * 0.8f + 3.3f));
+				if (Plateau > PlateauThreshold)
+				{
+					Steps += CliffSteps;
+				}
+			}
+
+			Data.Height = static_cast<uint8>(FMath::Clamp(Steps, 0, MaxSteps));
+		}
+	}
+}
+
+void FTerrainHeightField::GenerateRegionHeights(const FTerrainSettings& Settings, int32 MaxSteps)
+{
+	const uint32 Seed = static_cast<uint32>(Settings.Seed);
+	const float RegionSize = FMath::Clamp(Settings.RegionSizeCells, 12.0f, 96.0f);
+	const float Roughness = FMath::Clamp(Settings.Roughness, 0.0f, 1.0f);
+	const int32 Rise = FMath::Clamp(Settings.CliffHeightSteps, 1, 6);
+
+	// Every area is a whole number of cliffs high: tier 0 is the lowest ground.
+	const int32 TopTier = MaxSteps / Rise;
+	if (TopTier <= 0)
+	{
+		return;
+	}
+
+	// One area per square of a grid RegionSize wide, around a site placed somewhere inside the square.
+	auto SitePosition = [Seed, RegionSize](int32 GridX, int32 GridY)
+	{
+		const float OffsetX = 0.5f + (HashToUnit(Seed ^ 0x1B873593u, GridX, GridY) - 0.5f) * 0.7f;
+		const float OffsetY = 0.5f + (HashToUnit(Seed ^ 0xE6546B64u, GridX, GridY) - 0.5f) * 0.7f;
+		return FVector2f((GridX + OffsetX) * RegionSize, (GridY + OffsetY) * RegionSize);
+	};
+
+	// An area's tier: half a broad noise, so the ground rises and falls across the map in a few big
+	// sweeps, and half the area's own luck, so neighbours often differ and same-height areas rarely merge.
+	auto SiteTier = [Seed, RegionSize, TopTier, &SitePosition](int32 GridX, int32 GridY)
+	{
+		const FVector2f Position = SitePosition(GridX, GridY);
+		const float Broad = Stretch(ValueNoise(Seed ^ 0x2545F491u, Position.X / (RegionSize * 2.2f) + 13.7f, Position.Y / (RegionSize * 2.2f) + 4.1f));
+		const float Own = HashToUnit(Seed ^ 0x6C8E9CF5u, GridX, GridY);
+		const float Value = FMath::Clamp(Broad * 0.5f + Own * 0.5f, 0.0f, 0.9999f);
+		return FMath::Min(TopTier, FMath::FloorToInt32(Value * (TopTier + 1)));
+	};
+
+	// Borders are bent by a slow noise (long curving cliffs) and, with Roughness, a faster one.
+	const float BendScale = 1.0f / (RegionSize * 0.9f);
+	const float BendAmount = RegionSize * 0.28f;
+	const float RaggedScale = 1.0f / (RegionSize * 0.22f);
+	const float RaggedAmount = RegionSize * 0.08f * Roughness;
+
+	for (int32 X = 0; X < Width; ++X)
+	{
+		for (int32 Y = 0; Y < Height; ++Y)
+		{
+			FTerrainCell& Data = Cells[Index(FIntPoint(X, Y))];
+			if (!Data.bPlayable)
+			{
+				continue;
+			}
+
+			const float BentX = X
+				+ (ValueNoise(Seed ^ 0x3C6EF372u, X * BendScale, Y * BendScale) - 0.5f) * 2.0f * BendAmount
+				+ (ValueNoise(Seed ^ 0x510E527Fu, X * RaggedScale, Y * RaggedScale) - 0.5f) * 2.0f * RaggedAmount;
+			const float BentY = Y
+				+ (ValueNoise(Seed ^ 0xA54FF53Au, X * BendScale + 9.2f, Y * BendScale + 2.6f) - 0.5f) * 2.0f * BendAmount
+				+ (ValueNoise(Seed ^ 0x9B05688Cu, X * RaggedScale + 5.5f, Y * RaggedScale + 8.8f) - 0.5f) * 2.0f * RaggedAmount;
+
+			const int32 GridX = FMath::FloorToInt32(BentX / RegionSize);
+			const int32 GridY = FMath::FloorToInt32(BentY / RegionSize);
+
+			// The nearest site owns the cell.
+			float BestDistance = TNumericLimits<float>::Max();
+			int32 BestTier = 0;
+			for (int32 DX = -1; DX <= 1; ++DX)
+			{
+				for (int32 DY = -1; DY <= 1; ++DY)
+				{
+					const FVector2f Site = SitePosition(GridX + DX, GridY + DY);
+					const float Distance = FMath::Square(Site.X - BentX) + FMath::Square(Site.Y - BentY);
+					if (Distance < BestDistance)
+					{
+						BestDistance = Distance;
+						BestTier = SiteTier(GridX + DX, GridY + DY);
+					}
+				}
+			}
+
+			Data.Height = static_cast<uint8>(FMath::Clamp(BestTier * Rise, 0, MaxSteps));
+		}
+	}
+
+	// Straighten the cliffs: a cell takes the height most of its neighbourhood has, so a border has no
+	// one-cell teeth.
+	TArray<uint8> Smoothed;
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		Smoothed.SetNumUninitialized(Cells.Num());
+		for (int32 X = 0; X < Width; ++X)
+		{
+			for (int32 Y = 0; Y < Height; ++Y)
+			{
+				const int32 CellIndex = Index(FIntPoint(X, Y));
+				Smoothed[CellIndex] = Cells[CellIndex].Height;
+				if (!Cells[CellIndex].bPlayable)
+				{
+					continue;
+				}
+
+				int32 Counts[256] = {};
+				for (int32 DX = -1; DX <= 1; ++DX)
+				{
+					for (int32 DY = -1; DY <= 1; ++DY)
+					{
+						const FIntPoint Near(X + DX, Y + DY);
+						if (IsPlayable(Near))
+						{
+							++Counts[Cells[Index(Near)].Height];
+						}
+					}
+				}
+
+				int32 BestCount = Counts[Cells[CellIndex].Height];
+				for (int32 HeightValue = 0; HeightValue <= MaxSteps; ++HeightValue)
+				{
+					if (Counts[HeightValue] > BestCount)
+					{
+						BestCount = Counts[HeightValue];
+						Smoothed[CellIndex] = static_cast<uint8>(HeightValue);
+					}
+				}
+			}
+		}
+
+		for (int32 CellIndex = 0; CellIndex < Cells.Num(); ++CellIndex)
+		{
+			Cells[CellIndex].Height = Smoothed[CellIndex];
+		}
+	}
+
+	// Fold slivers into the ground beside them: an area too small to fight on is not worth a cliff.
+	const int32 MinAreaCells = FMath::Max(16, FMath::RoundToInt32(RegionSize * RegionSize * 0.12f));
+	for (int32 Pass = 0; Pass < 4; ++Pass)
+	{
+		TArray<int32> Labels;
+		TArray<int32> Sizes;
+		const int32 AreaCount = LabelFlatAreas(Labels, &Sizes);
+
+		// For each small area, the height it shares the longest border with.
+		TArray<TMap<uint8, int32>> BorderHeights;
+		BorderHeights.SetNum(AreaCount);
+		bool bAnySmall = false;
+		for (int32 X = 0; X < Width; ++X)
+		{
+			for (int32 Y = 0; Y < Height; ++Y)
+			{
+				const FIntPoint Cell(X, Y);
+				const int32 Label = Labels[Index(Cell)];
+				if (Label < 0 || Sizes[Label] >= MinAreaCells)
+				{
+					continue;
+				}
+
+				bAnySmall = true;
+				for (const ETerrainRamp Direction : AllDirections)
+				{
+					const FIntPoint Next = Cell + RampOffset(Direction);
+					if (IsPlayable(Next) && Labels[Index(Next)] != Label)
+					{
+						++BorderHeights[Label].FindOrAdd(Cells[Index(Next)].Height);
+					}
+				}
+			}
+		}
+
+		if (!bAnySmall)
+		{
+			break;
+		}
+
+		TArray<int32> NewHeight;
+		NewHeight.Init(-1, AreaCount);
+		for (int32 Label = 0; Label < AreaCount; ++Label)
+		{
+			int32 BestCount = 0;
+			for (const TPair<uint8, int32>& Pair : BorderHeights[Label])
+			{
+				// Ties go to the lower ground, so the result does not depend on the map's order.
+				if (Pair.Value > BestCount || (Pair.Value == BestCount && NewHeight[Label] >= 0 && Pair.Key < NewHeight[Label]))
+				{
+					BestCount = Pair.Value;
+					NewHeight[Label] = Pair.Key;
+				}
+			}
+		}
+
+		for (int32 CellIndex = 0; CellIndex < Cells.Num(); ++CellIndex)
+		{
+			const int32 Label = Labels[CellIndex];
+			if (Label >= 0 && NewHeight[Label] >= 0)
+			{
+				Cells[CellIndex].Height = static_cast<uint8>(NewHeight[Label]);
+			}
+		}
+	}
+}
+
+int32 FTerrainHeightField::LabelFlatAreas(TArray<int32>& OutLabels, TArray<int32>* OutSizes) const
+{
+	OutLabels.Init(-1, Cells.Num());
+	if (OutSizes)
+	{
+		OutSizes->Reset();
+	}
+
+	int32 AreaCount = 0;
+	TArray<FIntPoint> Queue;
+	for (int32 X = 0; X < Width; ++X)
+	{
+		for (int32 Y = 0; Y < Height; ++Y)
+		{
+			const FIntPoint First(X, Y);
+			if (!IsFlat(First) || OutLabels[Index(First)] >= 0)
+			{
+				continue;
+			}
+
+			const uint8 AreaHeight = Cells[Index(First)].Height;
+			int32 Size = 0;
+			Queue.Reset();
+			Queue.Add(First);
+			OutLabels[Index(First)] = AreaCount;
+
+			while (Queue.Num() > 0)
+			{
+				const FIntPoint Cell = Queue.Pop(EAllowShrinking::No);
+				++Size;
+				for (const ETerrainRamp Direction : AllDirections)
+				{
+					const FIntPoint Next = Cell + RampOffset(Direction);
+					if (IsFlat(Next) && OutLabels[Index(Next)] < 0 && Cells[Index(Next)].Height == AreaHeight)
+					{
+						OutLabels[Index(Next)] = AreaCount;
+						Queue.Add(Next);
+					}
+				}
+			}
+
+			if (OutSizes)
+			{
+				OutSizes->Add(Size);
+			}
+			++AreaCount;
+		}
+	}
+
+	return AreaCount;
+}
+
+void FTerrainHeightField::GetFlatAreaSizes(TArray<int32>& OutSizes) const
+{
+	TArray<int32> Labels;
+	LabelFlatAreas(Labels, &OutSizes);
+}
+
+bool FTerrainHeightField::TryPlaceSlope(const FIntPoint& LowCell, ETerrainRamp Direction, int32 WidthCells, int32 LengthPerStep)
+{
+	const FIntPoint Step = RampOffset(Direction);
+	const FIntPoint Sideways(Step.Y, Step.X);
+	const FIntPoint HighCell = LowCell + Step;
+	if (!IsFlat(LowCell) || !IsFlat(HighCell))
+	{
+		return false;
+	}
+
+	const int32 LowHeight = GetHeightSteps(LowCell);
+	const int32 HighHeight = GetHeightSteps(HighCell);
+	const int32 Rise = HighHeight - LowHeight;
+	if (Rise <= 0 || WidthCells <= 0 || LengthPerStep <= 0)
+	{
+		return false;
+	}
+
+	// The slope straddles the border: about half of it is laid on the lower ground and half is cut into
+	// the higher, so a border that wanders a few cells does not matter. A flat row at the foot and at
+	// the top stays as it is.
+	const int32 Length = Rise * LengthPerStep;
+	const FIntPoint First = LowCell - Step * (Length / 2 - 1);
+	const int32 FirstLane = -(WidthCells / 2);
+
+	for (int32 Lane = FirstLane; Lane < FirstLane + WidthCells; ++Lane)
+	{
+		const FIntPoint LaneFirst = First + Sideways * Lane;
+
+		const FIntPoint Foot = LaneFirst - Step;
+		const FIntPoint Head = LaneFirst + Step * Length;
+		if (!IsFlat(Foot) || GetHeightSteps(Foot) != LowHeight || !IsFlat(Head) || GetHeightSteps(Head) != HighHeight)
+		{
+			return false;
+		}
+
+		for (int32 Offset = 0; Offset < Length; ++Offset)
+		{
+			const FIntPoint Cell = LaneFirst + Step * Offset;
+			const FTerrainCell& Data = GetCell(Cell);
+			if (!IsFlat(Cell) || Data.bSafeZone || Data.bRampLanding || (Data.Height != LowHeight && Data.Height != HighHeight))
+			{
+				return false;
+			}
+		}
+	}
+
+	for (int32 Lane = FirstLane; Lane < FirstLane + WidthCells; ++Lane)
+	{
+		const FIntPoint LaneFirst = First + Sideways * Lane;
+		for (int32 Offset = 0; Offset < Length; ++Offset)
+		{
+			const FIntPoint Cell = LaneFirst + Step * Offset;
+			SetCellHeight(Cell, LowHeight + Offset / LengthPerStep);
+			SetCellRamp(Cell, Direction, Offset % LengthPerStep, LengthPerStep);
+		}
+
+		Cells[Index(LaneFirst - Step)].bRampLanding = true;
+		Cells[Index(LaneFirst + Step * Length)].bRampLanding = true;
+	}
+
+	return true;
+}
+
+void FTerrainHeightField::PlaceRegionSlopes(const FTerrainSettings& Settings)
+{
+	const uint32 Seed = static_cast<uint32>(Settings.Seed);
+	const int32 LengthPerStep = FMath::Clamp(Settings.RampLengthCells, 1, 4);
+	const int32 WantedWidth = FMath::Clamp(Settings.SlopeWidthCells, 2, 16);
+	const float RegionSize = FMath::Clamp(Settings.RegionSizeCells, 12.0f, 96.0f);
+
+	TArray<int32> Labels;
+	const int32 AreaCount = LabelFlatAreas(Labels);
+	if (AreaCount <= 1)
+	{
+		return;
+	}
+
+	// Every place a lower area meets a higher one, grouped by the pair of areas.
+	struct FBorderEdge
+	{
+		FIntPoint LowCell = FIntPoint::ZeroValue;
+		ETerrainRamp Direction = ETerrainRamp::None;
+	};
+
+	TMap<int64, TArray<FBorderEdge>> Borders;
+	for (int32 X = 0; X < Width; ++X)
+	{
+		for (int32 Y = 0; Y < Height; ++Y)
+		{
+			const FIntPoint Cell(X, Y);
+			const int32 Label = Labels[Index(Cell)];
+			if (Label < 0)
+			{
+				continue;
+			}
+
+			for (const ETerrainRamp Direction : AllDirections)
+			{
+				const FIntPoint Next = Cell + RampOffset(Direction);
+				if (!IsInside(Next))
+				{
+					continue;
+				}
+
+				const int32 NextLabel = Labels[Index(Next)];
+				if (NextLabel >= 0 && NextLabel != Label && Cells[Index(Next)].Height > Cells[Index(Cell)].Height)
+				{
+					FBorderEdge Edge;
+					Edge.LowCell = Cell;
+					Edge.Direction = Direction;
+					Borders.FindOrAdd(static_cast<int64>(Label) * AreaCount + NextLabel).Add(Edge);
+				}
+			}
+		}
+	}
+
+	// A fixed order, so a seed always gives the same slopes.
+	TArray<int64> Pairs;
+	Borders.GetKeys(Pairs);
+	Pairs.Sort();
+
+	// Long borders get more than one way up, spaced apart.
+	const float MinSpacing = RegionSize * 0.6f;
+	const int32 EdgesPerSlope = FMath::Max(8, FMath::RoundToInt32(RegionSize * 1.2f));
+
+	for (const int64 Pair : Pairs)
+	{
+		const TArray<FBorderEdge>& Edges = Borders[Pair];
+		const int32 Wanted = FMath::Clamp(Edges.Num() / EdgesPerSlope + 1, 1, 3);
+
+		// Try the border's edges in a seeded shuffle.
+		TArray<int32> Order;
+		Order.Reserve(Edges.Num());
+		for (int32 EdgeIndex = 0; EdgeIndex < Edges.Num(); ++EdgeIndex)
+		{
+			Order.Add(EdgeIndex);
+		}
+		const uint32 PairSeed = Seed ^ (static_cast<uint32>(Pair) * 0x9E3779B1u) ^ static_cast<uint32>(Pair >> 32);
+		Order.Sort([&Edges, PairSeed](int32 A, int32 B)
+		{
+			const float HashA = HashToUnit(PairSeed, Edges[A].LowCell.X * 4 + static_cast<int32>(Edges[A].Direction), Edges[A].LowCell.Y);
+			const float HashB = HashToUnit(PairSeed, Edges[B].LowCell.X * 4 + static_cast<int32>(Edges[B].Direction), Edges[B].LowCell.Y);
+			return HashA != HashB ? HashA < HashB : A < B;
+		});
+
+		TArray<FIntPoint> Placed;
+
+		// The full width first; a narrower slope only if the wide one fits nowhere on this border.
+		for (const int32 SlopeWidth : { WantedWidth, FMath::Max(2, WantedWidth / 2), 2 })
+		{
+			for (const int32 EdgeIndex : Order)
+			{
+				if (Placed.Num() >= Wanted)
+				{
+					break;
+				}
+
+				const FBorderEdge& Edge = Edges[EdgeIndex];
+				bool bTooClose = false;
+				for (const FIntPoint& Other : Placed)
+				{
+					const FIntPoint Delta = Edge.LowCell - Other;
+					bTooClose |= Delta.X * Delta.X + Delta.Y * Delta.Y < MinSpacing * MinSpacing;
+				}
+
+				if (!bTooClose && TryPlaceSlope(Edge.LowCell, Edge.Direction, SlopeWidth, LengthPerStep))
+				{
+					Placed.Add(Edge.LowCell);
+				}
+			}
+
+			if (Placed.Num() > 0)
+			{
+				break;
+			}
+		}
+	}
+}
+
 FTerrainHeightField FTerrainHeightField::GenerateFromMask(int32 InWidth, int32 InHeight, const TArray<uint8>& PlayableMask, const FTerrainSettings& Settings, const FIntPoint& Start)
 {
 	FTerrainHeightField Field;
@@ -600,44 +1076,15 @@ FTerrainHeightField FTerrainHeightField::GenerateFromMask(int32 InWidth, int32 I
 		return Field;
 	}
 
-	// 1. Heights from noise. Rolling ground rises a step at a time; on top of it, plateaus add a cliff.
-	const uint32 Seed = static_cast<uint32>(Settings.Seed);
-	const float Scale = 1.0f / FMath::Clamp(Settings.FeatureScaleCells, 2.0f, 64.0f);
-	const float Roughness = FMath::Clamp(Settings.Roughness, 0.0f, 1.0f);
-	const float PlateauBias = FMath::Clamp(Settings.PlateauBias, 0.0f, 1.0f);
-	const int32 CliffSteps = FMath::Clamp(Settings.CliffHeightSteps, 1, 6);
-	const bool bPlateaus = PlateauBias > 0.0f && CliffSteps <= MaxSteps;
-	const int32 RollingMax = bPlateaus ? MaxSteps - CliffSteps : MaxSteps;
-	const float PlateauThreshold = 1.0f - 0.6f * PlateauBias;
-
-	for (int32 X = 0; X < Field.Width; ++X)
+	// 1. Heights, in the level's style.
+	const bool bRegions = Settings.Style == ETerrainStyle::Regions;
+	if (bRegions)
 	{
-		for (int32 Y = 0; Y < Field.Height; ++Y)
-		{
-			FTerrainCell& Data = Field.Cells[Field.Index(FIntPoint(X, Y))];
-			if (!Data.bPlayable)
-			{
-				continue;
-			}
-
-			const float Broad = ValueNoise(Seed, X * Scale, Y * Scale);
-			const float Fine = ValueNoise(Seed ^ 0x9E3779B9u, X * Scale * 2.7f + 31.4f, Y * Scale * 2.7f + 15.9f);
-			const float Rolling = Stretch((Broad + Fine * Roughness) / (1.0f + Roughness));
-
-			int32 Steps = FMath::Min(RollingMax, FMath::FloorToInt32(Rolling * (RollingMax + 1)));
-			if (bPlateaus)
-			{
-				// A separate, broader noise decides where the plateaus are, so their edges are cliffs
-				// rather than following the rolling ground's contours.
-				const float Plateau = Stretch(ValueNoise(Seed ^ 0x51ED270Bu, X * Scale * 0.8f + 7.7f, Y * Scale * 0.8f + 3.3f));
-				if (Plateau > PlateauThreshold)
-				{
-					Steps += CliffSteps;
-				}
-			}
-
-			Data.Height = static_cast<uint8>(FMath::Clamp(Steps, 0, MaxSteps));
-		}
+		Field.GenerateRegionHeights(Settings, MaxSteps);
+	}
+	else
+	{
+		Field.GenerateTerraceHeights(Settings, MaxSteps);
 	}
 
 	// 2. The safe zone: playable cells joined to the start within the radius, levelled to its height.
@@ -667,7 +1114,14 @@ FTerrainHeightField FTerrainHeightField::GenerateFromMask(int32 InWidth, int32 I
 		}
 	}
 
-	// 3. Reachability: ramps and notches until the player can get everywhere.
+	// 3. Regions: wide slopes between neighbouring areas.
+	if (bRegions && Settings.bGenerateRamps)
+	{
+		Field.PlaceRegionSlopes(Settings);
+	}
+
+	// 4. Reachability: ramps and notches until the player can get everywhere. For Regions this is only
+	// a backstop for an area no slope could be fitted to.
 	Field.MakeReachable(Settings);
 	return Field;
 }

@@ -299,4 +299,192 @@ bool FTerrainHeightFieldSurfaceTest::RunTest(const FString& Parameters)
     return true;
 }
 
+namespace TerrainTest
+{
+    // The settings Highlands uses, on a full square map of the size given.
+    FTerrainSettings RegionSettings(int32 Seed)
+    {
+        FTerrainSettings Result;
+        Result.Seed = Seed;
+        Result.Style = ETerrainStyle::Regions;
+        Result.RegionSizeCells = 32.0f;
+        Result.SlopeWidthCells = 8;
+        Result.MaxHeightSteps = 9;
+        Result.CliffHeightSteps = 3;
+        Result.Roughness = 0.25f;
+        Result.RampLengthCells = 3;
+        Result.SafeZoneRadiusCells = 5;
+        return Result;
+    }
+
+    // Share of the flat ground that lies in areas of at least MinCells.
+    float ShareInLargeAreas(const FTerrainHeightField& Field, int32 MinCells, int32& OutAreaCount, int32& OutLargest)
+    {
+        TArray<int32> Sizes;
+        Field.GetFlatAreaSizes(Sizes);
+
+        int32 Total = 0;
+        int32 Large = 0;
+        OutLargest = 0;
+        for (const int32 Size : Sizes)
+        {
+            Total += Size;
+            Large += Size >= MinCells ? Size : 0;
+            OutLargest = FMath::Max(OutLargest, Size);
+        }
+        OutAreaCount = Sizes.Num();
+        return Total > 0 ? static_cast<float>(Large) / Total : 0.0f;
+    }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FTerrainRegionsAreLargeTest,
+    "GrantMoney.Terrain.HeightField.RegionsAreLargeFlatAreas",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FTerrainRegionsAreLargeTest::RunTest(const FString& Parameters)
+{
+    constexpr int32 Size = 192;
+    const FIntPoint Start(Size / 2, Size / 2);
+
+    for (const int32 Seed : { 1337, 7, 21, 42, 2024 })
+    {
+        const FTerrainSettings Regions = TerrainTest::RegionSettings(Seed);
+        const FTerrainHeightField Field = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), Regions, Start);
+        if (!TestTrue(TEXT("Generated"), Field.IsValid()))
+        {
+            return false;
+        }
+
+        // Sprawling: nearly all the flat ground is in areas hundreds of cells large.
+        int32 AreaCount = 0;
+        int32 Largest = 0;
+        const float Share = TerrainTest::ShareInLargeAreas(Field, 400, AreaCount, Largest);
+        TestTrue(*FString::Printf(TEXT("Seed %d: at least 95%% of flat ground is in areas of 400+ cells (%.3f)"), Seed, Share), Share >= 0.95f);
+        TestTrue(*FString::Printf(TEXT("Seed %d: a handful of areas, not hundreds (%d)"), Seed, AreaCount), AreaCount >= 4 && AreaCount <= 80);
+        TestTrue(*FString::Printf(TEXT("Seed %d: no single area swallows the map (%d)"), Seed, Largest), Largest < Size * Size * 3 / 4);
+
+        // More than one level of ground, each a whole number of cliffs high.
+        TSet<int32> Levels;
+        int32 OffTier = 0;
+        int32 Flat = 0;
+        for (int32 X = 0; X < Size; ++X)
+        {
+            for (int32 Y = 0; Y < Size; ++Y)
+            {
+                const FIntPoint Cell(X, Y);
+                if (Field.IsFlat(Cell))
+                {
+                    ++Flat;
+                    Levels.Add(Field.GetHeightSteps(Cell));
+                    OffTier += (Field.GetHeightSteps(Cell) % Regions.CliffHeightSteps) != 0 ? 1 : 0;
+                }
+            }
+        }
+        TestTrue(*FString::Printf(TEXT("Seed %d: at least three levels of ground (%d)"), Seed, Levels.Num()), Levels.Num() >= 3);
+        TestTrue(*FString::Printf(TEXT("Seed %d: flat ground sits on whole cliff heights (%d of %d off)"), Seed, OffTier, Flat), OffTier <= Flat / 100);
+        TestTrue(*FString::Printf(TEXT("Seed %d: heights stay in bounds"), Seed), Field.GetMaxHeightSteps() <= Regions.MaxHeightSteps);
+
+        // Walkable everywhere, by slopes: wide ones, not single-file ramps.
+        TestEqual(*FString::Printf(TEXT("Seed %d: every cell can be walked to"), Seed), Field.CountUnreachable(Start, 0.0f), 0);
+        TestTrue(*FString::Printf(TEXT("Seed %d: it has slopes (%d ramp cells)"), Seed, Field.CountRampCells()), Field.CountRampCells() >= 2 * Regions.SlopeWidthCells * Regions.CliffHeightSteps * Regions.RampLengthCells);
+        TestTrue(*FString::Printf(TEXT("Seed %d: the start stands on flat ground"), Seed), Field.IsFlat(Start));
+
+        // The same seed gives the same ground.
+        const FTerrainHeightField Again = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), Regions, Start);
+        TestTrue(*FString::Printf(TEXT("Seed %d: deterministic"), Seed), TerrainTest::SameHeights(Field, Again));
+    }
+
+    // A different seed gives different ground.
+    const FTerrainHeightField A = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), TerrainTest::RegionSettings(7), Start);
+    const FTerrainHeightField B = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), TerrainTest::RegionSettings(8), Start);
+    TestFalse(TEXT("Different seeds differ"), TerrainTest::SameHeights(A, B));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FTerrainRegionsVersusTerracesTest,
+    "GrantMoney.Terrain.HeightField.RegionsAreFarLessBumpyThanTerraces",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FTerrainRegionsVersusTerracesTest::RunTest(const FString& Parameters)
+{
+    constexpr int32 Size = 192;
+    const FIntPoint Start(Size / 2, Size / 2);
+
+    // The first version of Highlands: noise terraces.
+    FTerrainSettings Terraces;
+    Terraces.Seed = 1337;
+    Terraces.MaxHeightSteps = 8;
+    Terraces.FeatureScaleCells = 24.0f;
+    Terraces.Roughness = 0.4f;
+    Terraces.PlateauBias = 0.7f;
+    Terraces.CliffHeightSteps = 2;
+
+    const FTerrainHeightField Bumpy = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), Terraces, Start);
+    const FTerrainHeightField Sprawling = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), TerrainTest::RegionSettings(1337), Start);
+
+    int32 BumpyAreas = 0;
+    int32 SprawlingAreas = 0;
+    int32 Unused = 0;
+    TerrainTest::ShareInLargeAreas(Bumpy, 400, BumpyAreas, Unused);
+    TerrainTest::ShareInLargeAreas(Sprawling, 400, SprawlingAreas, Unused);
+    TestTrue(*FString::Printf(TEXT("Regions has far fewer separate areas (%d) than terraces (%d)"), SprawlingAreas, BumpyAreas), SprawlingAreas * 3 <= BumpyAreas);
+
+    // Terraces is still the default style, so levels that do not ask for regions are unchanged.
+    TestTrue(TEXT("Default style is terraces"), FTerrainSettings().Style == ETerrainStyle::Terraces);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FTerrainRegionSlopeTest,
+    "GrantMoney.Terrain.HeightField.RegionSlopesAreWideAndWalkable",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FTerrainRegionSlopeTest::RunTest(const FString& Parameters)
+{
+    // A small map, so a slope narrower than asked for is also exercised.
+    constexpr int32 Size = 96;
+    const FIntPoint Start(Size / 2, Size / 2);
+    FTerrainSettings Regions = TerrainTest::RegionSettings(99);
+    Regions.RegionSizeCells = 28.0f;
+
+    const FTerrainHeightField Field = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), Regions, Start);
+    TestEqual(TEXT("Every cell can be walked to"), Field.CountUnreachable(Start, 0.0f), 0);
+
+    // Every ramp cell rises along its direction and never jumps: walking up a slope is one continuous
+    // surface from the cell before it to the cell after it.
+    int32 RampCells = 0;
+    int32 Broken = 0;
+    int32 WithRampBeside = 0;
+    for (int32 X = 0; X < Size; ++X)
+    {
+        for (int32 Y = 0; Y < Size; ++Y)
+        {
+            const FIntPoint Cell(X, Y);
+            if (!Field.IsRamp(Cell))
+            {
+                continue;
+            }
+
+            ++RampCells;
+            const FTerrainCell& Data = Field.GetCell(Cell);
+            const FIntPoint Step = FTerrainHeightField::RampOffset(Data.Ramp);
+            const FIntPoint Before = Cell - Step;
+            const FIntPoint After = Cell + Step;
+            const bool bJoinsBelow = Field.IsPlayable(Before) && FMath::IsNearlyEqual(Field.GetHighSteps(Before), Field.GetLowSteps(Cell), 0.01f);
+            const bool bJoinsAbove = Field.IsPlayable(After) && FMath::IsNearlyEqual(Field.GetLowSteps(After), Field.GetHighSteps(Cell), 0.01f);
+            Broken += (bJoinsBelow && bJoinsAbove) ? 0 : 1;
+
+            const FIntPoint Sideways(Step.Y, Step.X);
+            WithRampBeside += (Field.IsRamp(Cell + Sideways) || Field.IsRamp(Cell - Sideways)) ? 1 : 0;
+        }
+    }
+
+    TestTrue(TEXT("It has slopes"), RampCells > 0);
+    TestEqual(TEXT("No slope has a break in it"), Broken, 0);
+    TestEqual(TEXT("No single-file ramps: every ramp cell has another beside it"), WithRampBeside, RampCells);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
