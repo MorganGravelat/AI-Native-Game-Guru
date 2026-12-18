@@ -6,22 +6,54 @@
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Components/Button.h"
 #include "GameOverWidget.h"
+#include "GrantMoneyCampaign.h"
+#include "GrantMoneyGameMode.h"
+#include "GrantMoneyLevelSelection.h"
+#include "GrantMoneyPlayerCharacter.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputActionValue.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "LevelUpWidget.h"
+#include "MainMenuLogic.h"
+#include "MainMenuWidget.h"
 #include "MapCameraPawn.h"
 #include "PauseMenuWidget.h"
 #include "RunController.h"
+#include "RunHUD.h"
 #include "RunHudFormat.h"
 #include "RunUiPolicy.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UpgradeComponent.h"
 
+namespace
+{
+	// The keys Context maps to Action, in mapping order. Read from the context itself, so it works before
+	// the input system has rebuilt its mappings (which happens a frame after the context is added).
+	TArray<FKey> KeysMappedIn(const UInputMappingContext* Context, const UInputAction* Action)
+	{
+		TArray<FKey> Keys;
+		if (Context && Action)
+		{
+			for (const FEnhancedActionKeyMapping& Mapping : Context->GetMappings())
+			{
+				if (Mapping.Action == Action)
+				{
+					Keys.AddUnique(Mapping.Key);
+				}
+			}
+		}
+		return Keys;
+	}
+}
+
 AMapCameraPlayerController::AMapCameraPlayerController()
 {
+	MainMenuKeys = { EKeys::M, EKeys::Gamepad_Special_Left };
+
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> ContextFinder(TEXT("/Game/Input/IMC_MapCamera.IMC_MapCamera"));
 
 	if (ContextFinder.Succeeded())
@@ -71,6 +103,26 @@ void AMapCameraPlayerController::BeginPlay()
 		// Mouse drives yaw/pitch, so capture it and hide the cursor.
 		bShowMouseCursor = false;
 		SetInputMode(FInputModeGameOnly());
+
+		// The game mode decided, when this player joined, whether the run waits for the main menu
+		// (SCRUM-X6). The menu is shown from here rather than from there because this BeginPlay would
+		// otherwise put the input mode straight back to game-only.
+		const UWorld* World = GetWorld();
+		const AGrantMoneyGameMode* GameMode = World ? World->GetAuthGameMode<AGrantMoneyGameMode>() : nullptr;
+		if (GameMode && GameMode->IsMainMenuBlocking())
+		{
+			ShowMainMenu();
+		}
+	}
+}
+
+void AMapCameraPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	if (bMainMenuShowing)
+	{
+		TickMainMenu(DeltaTime);
 	}
 }
 
@@ -140,6 +192,37 @@ void AMapCameraPlayerController::SetupInputComponent()
 	{
 		UE_LOG(LogTemp, Error, TEXT("MapCameraPlayerController: IA_CameraZoom is not set."));
 	}
+
+	// "Back to the main menu" (SCRUM-X6): a runtime action, like the player's jump and dash, so no input
+	// asset is needed. It must trigger while paused: both screens it works on pause the game.
+	if (!MainMenuShortcutAction)
+	{
+		MainMenuShortcutAction = NewObject<UInputAction>(this, TEXT("IA_MainMenu_Runtime"), RF_Transient);
+		MainMenuShortcutAction->bTriggerWhenPaused = true;
+	}
+
+	if (!MainMenuShortcutContext)
+	{
+		MainMenuShortcutContext = NewObject<UInputMappingContext>(this, NAME_None, RF_Transient);
+		for (const FKey& Key : MainMenuKeys)
+		{
+			if (Key.IsValid())
+			{
+				MainMenuShortcutContext->MapKey(MainMenuShortcutAction, Key);
+			}
+		}
+	}
+
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	{
+		if (!Subsystem->HasMappingContext(MainMenuShortcutContext))
+		{
+			Subsystem->AddMappingContext(MainMenuShortcutContext, MappingContextPriority + 2);
+		}
+	}
+
+	EnhancedInput->BindAction(MainMenuShortcutAction, ETriggerEvent::Started, this, &AMapCameraPlayerController::HandleMainMenuShortcut);
 }
 
 AMapCameraPawn* AMapCameraPlayerController::GetForwardedCameraPawn() const
@@ -152,6 +235,12 @@ AMapCameraPawn* AMapCameraPlayerController::GetForwardedCameraPawn() const
 
 void AMapCameraPlayerController::HandleCameraTurn(const FInputActionValue& Value)
 {
+	// The menu owns the mouse, and the camera is circling by itself.
+	if (bMainMenuShowing)
+	{
+		return;
+	}
+
 	if (AMapCameraPawn* CameraPawn = GetForwardedCameraPawn())
 	{
 		CameraPawn->AddCameraYaw(Value.Get<float>());
@@ -160,6 +249,12 @@ void AMapCameraPlayerController::HandleCameraTurn(const FInputActionValue& Value
 
 void AMapCameraPlayerController::HandleCameraLookUp(const FInputActionValue& Value)
 {
+	// The menu owns the mouse, and the camera is circling by itself.
+	if (bMainMenuShowing)
+	{
+		return;
+	}
+
 	if (AMapCameraPawn* CameraPawn = GetForwardedCameraPawn())
 	{
 		CameraPawn->AddCameraPitch(Value.Get<float>());
@@ -168,6 +263,12 @@ void AMapCameraPlayerController::HandleCameraLookUp(const FInputActionValue& Val
 
 void AMapCameraPlayerController::HandleCameraZoom(const FInputActionValue& Value)
 {
+	// The menu owns the mouse, and the camera is circling by itself.
+	if (bMainMenuShowing)
+	{
+		return;
+	}
+
 	if (AMapCameraPawn* CameraPawn = GetForwardedCameraPawn())
 	{
 		CameraPawn->AddCameraZoom(Value.Get<float>());
@@ -183,7 +284,7 @@ void AMapCameraPlayerController::TogglePauseMenu()
 	{
 		ResumeFromPauseMenu();
 	}
-	else if (FRunUiPolicy::CanOpenPauseMenu(IsRunFinished(), bLevelUpShowing))
+	else if (FRunUiPolicy::CanOpenPauseMenu(IsRunFinished(), bLevelUpShowing, bMainMenuShowing))
 	{
 		OpenPauseMenu();
 	}
@@ -279,6 +380,8 @@ void AMapCameraPlayerController::ShowRunResult(TSubclassOf<UGameOverWidget> Widg
 	InputMode.SetWidgetToFocus(GameOverWidget->TakeWidget());
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
+
+	UpdateMainMenuHint();
 }
 
 void AMapCameraPlayerController::ShowLevelUpChoice(UUpgradeComponent* InUpgrades)
@@ -378,6 +481,8 @@ void AMapCameraPlayerController::OpenPauseMenu()
 	InputMode.SetWidgetToFocus(PauseMenuWidget->TakeWidget());
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
+
+	UpdateMainMenuHint();
 }
 
 void AMapCameraPlayerController::ClosePauseMenu()
@@ -393,4 +498,240 @@ void AMapCameraPlayerController::ClosePauseMenu()
 	UGameplayStatics::SetGamePaused(this, false);
 	bShowMouseCursor = false;
 	SetInputMode(FInputModeGameOnly());
+
+	UpdateMainMenuHint();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Main menu (SCRUM-X6)
+// ---------------------------------------------------------------------------------------------------------------
+
+void AMapCameraPlayerController::ShowMainMenu()
+{
+	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+
+	// Nothing else may be open under the menu.
+	ClosePauseMenu();
+
+	if (!IsValid(MainMenuWidget))
+	{
+		MainMenuWidget = CreateWidget<UMainMenuWidget>(this, MainMenuWidgetClass ? MainMenuWidgetClass.Get() : UMainMenuWidget::StaticClass());
+		if (!MainMenuWidget)
+		{
+			return;
+		}
+
+		MainMenuWidget->OnLevelChosen.AddUObject(this, &AMapCameraPlayerController::HandleMainMenuLevelChosen);
+		MainMenuWidget->OnQuitChosen.AddUObject(this, &AMapCameraPlayerController::HandleMainMenuQuitChosen);
+	}
+
+	// The level list comes from the level definitions, in the campaign's order.
+	TArray<FMainMenuLevelEntry> Entries;
+	if (const UGrantMoneyLevelSelection* Selection = UGrantMoneyLevelSelection::Get(this))
+	{
+		const UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this);
+		Entries = FMainMenuLogic::BuildLevelEntries(Selection->GetDefinitions(), Campaign ? Campaign->GetLevelOrder() : UGrantMoneyCampaign::MakeDefaultLevelOrder());
+	}
+
+	MainMenuWidget->SetLevelEntries(Entries);
+	MainMenuWidget->SetControlsHint(BuildControlsHint());
+	MainMenuWidget->SetIsEnabled(true);
+
+	if (!MainMenuWidget->IsInViewport())
+	{
+		MainMenuWidget->AddToViewport(MainMenuZOrder);
+	}
+
+	MainMenuWidget->ShowRootPanel();
+	bMainMenuShowing = true;
+
+	// The same state TickMainMenu keeps: applied at once so not even one frame of play slips through.
+	TickMainMenu(0.0f);
+
+	bShowMouseCursor = true;
+
+	// Game and UI, like the other screens: the buttons get the keyboard and gamepad, and the console key
+	// still reaches the game. Focus starts on Play.
+	FInputModeGameAndUI InputMode;
+	const UButton* DefaultButton = MainMenuWidget->GetDefaultButton();
+	const TSharedPtr<SWidget> ButtonWidget = DefaultButton ? DefaultButton->GetCachedWidget() : nullptr;
+	InputMode.SetWidgetToFocus(ButtonWidget.IsValid() ? ButtonWidget : TSharedPtr<SWidget>(MainMenuWidget->TakeWidget()));
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	InputMode.SetHideCursorDuringCapture(false);
+	SetInputMode(InputMode);
+
+	UpdateMainMenuHint();
+}
+
+void AMapCameraPlayerController::HideMainMenu()
+{
+	if (!bMainMenuShowing)
+	{
+		return;
+	}
+
+	bMainMenuShowing = false;
+
+	if (IsValid(MainMenuWidget))
+	{
+		MainMenuWidget->RemoveFromParent();
+	}
+
+	if (APawn* ControlledPawn = GetPawn())
+	{
+		ControlledPawn->EnableInput(this);
+	}
+
+	if (ARunHUD* RunHud = Cast<ARunHUD>(GetHUD()))
+	{
+		RunHud->SetGameplayHudVisible(true);
+	}
+
+	// The camera goes back to where the player left it, so the run always starts from the same view.
+	if (bHasCameraRotationBeforeMenu)
+	{
+		if (AMapCameraPawn* CameraPawn = GetForwardedCameraPawn())
+		{
+			CameraPawn->SetActorRotation(CameraRotationBeforeMenu);
+		}
+
+		bHasCameraRotationBeforeMenu = false;
+	}
+
+	bShowMouseCursor = false;
+	SetInputMode(FInputModeGameOnly());
+}
+
+void AMapCameraPlayerController::TickMainMenu(float DeltaTime)
+{
+	// The player stands still behind the menu: no moving, jumping or dashing.
+	APawn* ControlledPawn = GetPawn();
+	if (ControlledPawn && ControlledPawn->InputEnabled())
+	{
+		ControlledPawn->DisableInput(this);
+	}
+
+	ARunHUD* RunHud = Cast<ARunHUD>(GetHUD());
+	if (RunHud && RunHud->IsGameplayHudVisible())
+	{
+		RunHud->SetGameplayHudVisible(false);
+	}
+
+	if (AMapCameraPawn* CameraPawn = GetForwardedCameraPawn())
+	{
+		if (!bHasCameraRotationBeforeMenu)
+		{
+			CameraRotationBeforeMenu = CameraPawn->GetActorRotation();
+			bHasCameraRotationBeforeMenu = true;
+		}
+
+		if (!FMath::IsNearlyZero(MainMenuOrbitDegreesPerSecond) && DeltaTime > 0.0f)
+		{
+			CameraPawn->AddActorWorldRotation(FRotator(0.0f, MainMenuOrbitDegreesPerSecond * DeltaTime, 0.0f));
+		}
+	}
+}
+
+FString AMapCameraPlayerController::BuildControlsHint() const
+{
+	TArray<FKey> MoveKeys;
+	TArray<FKey> JumpKeys;
+	TArray<FKey> DashKeys;
+
+	// The live player if there is one, else the class defaults: the keys are the same.
+	const AGrantMoneyPlayerCharacter* PlayerCharacter = Cast<AGrantMoneyPlayerCharacter>(GetPawn());
+	if (!PlayerCharacter)
+	{
+		PlayerCharacter = GetDefault<AGrantMoneyPlayerCharacter>();
+	}
+
+	if (PlayerCharacter)
+	{
+		MoveKeys = KeysMappedIn(MapCameraMappingContext, PlayerCharacter->GetMoveAction());
+		JumpKeys = PlayerCharacter->GetJumpKeys();
+		DashKeys = PlayerCharacter->GetDashKeys();
+	}
+
+	return FMainMenuLogic::FormatControlsHint(MoveKeys, JumpKeys, DashKeys, KeysMappedIn(MapCameraMappingContext, PauseAction));
+}
+
+void AMapCameraPlayerController::HandleMainMenuLevelChosen(const FMainMenuLevelEntry& Entry)
+{
+	UWorld* World = GetWorld();
+	AGrantMoneyGameMode* GameMode = World ? World->GetAuthGameMode<AGrantMoneyGameMode>() : nullptr;
+	if (!GameMode)
+	{
+		// No game mode to hold a run back (a custom setup): the menu just goes away.
+		HideMainMenu();
+		return;
+	}
+
+	// StartedHere closes the menu through the game mode. NeedsTravel leaves it up for the moment the map
+	// takes to reload, but dead, so a second click cannot choose again.
+	if (GameMode->StartRunFromMainMenu(Entry.LevelId, Entry.bCampaign) == EMainMenuStartResult::NeedsTravel && IsValid(MainMenuWidget))
+	{
+		MainMenuWidget->SetIsEnabled(false);
+	}
+}
+
+void AMapCameraPlayerController::HandleMainMenuQuitChosen()
+{
+	UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+}
+
+bool AMapCameraPlayerController::CanReturnToMainMenu() const
+{
+	const bool bPauseMenuOpen = IsValid(PauseMenuWidget) && PauseMenuWidget->IsInViewport();
+	return FRunUiPolicy::CanReturnToMainMenu(bPauseMenuOpen, bResultShown, bMainMenuShowing);
+}
+
+void AMapCameraPlayerController::ReturnToMainMenu()
+{
+	if (!CanReturnToMainMenu())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (AGrantMoneyGameMode* GameMode = World ? World->GetAuthGameMode<AGrantMoneyGameMode>() : nullptr)
+	{
+		GameMode->ReturnToMainMenu();
+	}
+}
+
+void AMapCameraPlayerController::HandleMainMenuShortcut()
+{
+	ReturnToMainMenu();
+}
+
+void AMapCameraPlayerController::UpdateMainMenuHint()
+{
+	const FString Hint = FMainMenuLogic::FormatReturnHint(MainMenuKeys);
+	const bool bWanted = bShowMainMenuHint && !Hint.IsEmpty() && CanReturnToMainMenu() && IsLocalPlayerController();
+
+	if (!bWanted)
+	{
+		if (IsValid(MainMenuHintWidget))
+		{
+			MainMenuHintWidget->RemoveFromParent();
+		}
+		return;
+	}
+
+	if (!IsValid(MainMenuHintWidget))
+	{
+		MainMenuHintWidget = CreateWidget<UMainMenuHintWidget>(this, UMainMenuHintWidget::StaticClass());
+	}
+
+	if (MainMenuHintWidget)
+	{
+		MainMenuHintWidget->SetHint(Hint);
+		if (!MainMenuHintWidget->IsInViewport())
+		{
+			MainMenuHintWidget->AddToViewport(MainMenuHintZOrder);
+		}
+	}
 }

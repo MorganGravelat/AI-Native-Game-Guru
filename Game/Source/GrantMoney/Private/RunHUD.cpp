@@ -34,6 +34,17 @@ void ARunHUD::BeginPlay()
 	{
 		// Layer 0: every screen that takes input (pause 50, level-up 60, result 70) is drawn above it.
 		GameplayHud->AddToViewport(0);
+		SetGameplayHudVisible(bGameplayHudVisible);
+	}
+}
+
+void ARunHUD::SetGameplayHudVisible(bool bVisible)
+{
+	bGameplayHudVisible = bVisible;
+	if (IsValid(GameplayHud))
+	{
+		// HitTestInvisible is the HUD's normal state: it never takes the mouse.
+		GameplayHud->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 }
 

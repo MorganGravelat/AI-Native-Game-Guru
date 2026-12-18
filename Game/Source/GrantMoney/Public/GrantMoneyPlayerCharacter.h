@@ -127,6 +127,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Movement|Jump")
 	float GetJumpDistance() const;
 
+	const UInputAction* GetMoveAction() const { return MoveAction; }
 	const TArray<FKey>& GetJumpKeys() const { return JumpKeys; }
 	const TArray<FKey>& GetDashKeys() const { return DashKeys; }
 

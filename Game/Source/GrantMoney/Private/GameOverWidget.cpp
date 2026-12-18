@@ -15,6 +15,7 @@
 #include "RunHudFormat.h"
 #include "GrantMoneyAudio.h"
 #include "GrantMoneyCampaign.h"
+#include "MapCameraPlayerController.h"
 
 UGameOverWidget::UGameOverWidget(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -35,6 +36,22 @@ void UGameOverWidget::NativeConstruct()
     if (QuitButton)
     {
         QuitButton->OnClicked.AddUniqueDynamic(this, &UGameOverWidget::HandleQuit);
+    }
+
+    if (MainMenuButton)
+    {
+        MainMenuButton->OnClicked.AddUniqueDynamic(this, &UGameOverWidget::HandleMainMenu);
+    }
+}
+
+void UGameOverWidget::HandleMainMenu()
+{
+    GrantMoneyAudio::Play2D(this, ClickSound);
+
+    // The controller checks that going back is allowed and the game mode does it (SCRUM-X6).
+    if (AMapCameraPlayerController* MapPC = Cast<AMapCameraPlayerController>(GetOwningPlayer()))
+    {
+        MapPC->ReturnToMainMenu();
     }
 }
 

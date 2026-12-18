@@ -16,7 +16,7 @@
 namespace
 {
 	// The engine cylinder is 100 cm across and 100 cm tall at scale 1.
-	constexpr double EngineShapeSize = 100.0;
+	constexpr double TelegraphShapeSize = 100.0;
 
 	// Thickness of the discs, and how far each floats above the ground so they do not flicker against it
 	// or each other (cm).
@@ -39,10 +39,10 @@ AGroundTelegraphAttack::AGroundTelegraphAttack()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 
-	const FVector DiscScale(1.0, 1.0, DiscThickness / EngineShapeSize);
+	const FVector DiscScale(1.0, 1.0, DiscThickness / TelegraphShapeSize);
 	RingMesh = EnemyPlaceholder::AddShape(this, Root, TEXT("RingMesh"), EnemyPlaceholder::CylinderPath, DiscScale, FVector(0.0, 0.0, RingLift));
 	FillMesh = EnemyPlaceholder::AddShape(this, Root, TEXT("FillMesh"), EnemyPlaceholder::CylinderPath, DiscScale, FVector(0.0, 0.0, FillLift));
-	LobMesh = EnemyPlaceholder::AddShape(this, Root, TEXT("LobMesh"), EnemyPlaceholder::SpherePath, FVector(LobVisualDiameter / EngineShapeSize));
+	LobMesh = EnemyPlaceholder::AddShape(this, Root, TEXT("LobMesh"), EnemyPlaceholder::SpherePath, FVector(LobVisualDiameter / TelegraphShapeSize));
 
 	for (UStaticMeshComponent* Mesh : { RingMesh.Get(), FillMesh.Get(), LobMesh.Get() })
 	{
@@ -149,7 +149,7 @@ int32 AGroundTelegraphAttack::Detonate()
 	GrantMoneyAudio::PlayAtLocation(this, ImpactSound, GroundPoint);
 
 	// The landing look: the whole circle in the impact colour, the shot gone.
-	FillMesh->SetRelativeScale3D(FVector(Radius * 2.0 / EngineShapeSize, Radius * 2.0 / EngineShapeSize, DiscThickness / EngineShapeSize));
+	FillMesh->SetRelativeScale3D(FVector(Radius * 2.0 / TelegraphShapeSize, Radius * 2.0 / TelegraphShapeSize, DiscThickness / TelegraphShapeSize));
 	if (FillMaterial)
 	{
 		FillMaterial->SetVectorParameterValue(EnemyPlaceholder::ColorParameterName, ImpactColor);
@@ -259,8 +259,8 @@ bool AGroundTelegraphAttack::ApplyKnockbackTo(AActor* Target) const
 
 void AGroundTelegraphAttack::UpdateVisual()
 {
-	const double FullScale = Radius * 2.0 / EngineShapeSize;
-	const double ThicknessScale = DiscThickness / EngineShapeSize;
+	const double FullScale = Radius * 2.0 / TelegraphShapeSize;
+	const double ThicknessScale = DiscThickness / TelegraphShapeSize;
 	RingMesh->SetRelativeScale3D(FVector(FullScale, FullScale, ThicknessScale));
 
 	const float Alpha = State.GetFillAlpha();

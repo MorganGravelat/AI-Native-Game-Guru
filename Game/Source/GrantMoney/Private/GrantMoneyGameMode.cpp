@@ -26,7 +26,9 @@
 #include "GrantMoneyPlayerCharacter.h"
 #include "HealthComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "MainMenuLogic.h"
 #include "MapArrays.h"
+#include "Misc/App.h"
 #include "MapCameraPawn.h"
 #include "MapCameraPlayerController.h"
 #include "PlayerSpawnResolver.h"
@@ -98,7 +100,7 @@ void AGrantMoneyGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SwitchMusic(GetLevelMusic());
+	SwitchMusic(GetCurrentMusic());
 
 	// The level's sky colours (SCRUM-X5), for whichever sky lighting actor the level ends up with.
 	FGrantMoneyLevelDefinition Definition;
@@ -292,6 +294,21 @@ void AGrantMoneyGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 	if (!NewPlayer->GetHUD() || !NewPlayer->GetHUD()->IsA<ARunHUD>())
 	{
 		NewPlayer->ClientSetHUD(ARunHUD::StaticClass());
+	}
+
+	// The main menu (SCRUM-X6) is decided before the run is prepared, because PrepareRun starts the run
+	// at once when the map is already built.
+	if (!IsValid(RunController) && ShouldShowMainMenuFor(NewPlayer))
+	{
+		BeginMainMenuGate();
+
+		// Normally the player controller has not begun play yet and shows the menu from its own
+		// BeginPlay. A player who joins a world that is already playing is shown it from here.
+		AMapCameraPlayerController* MenuPlayer = Cast<AMapCameraPlayerController>(NewPlayer);
+		if (MenuPlayer && MenuPlayer->HasActorBegunPlay())
+		{
+			MenuPlayer->ShowMainMenu();
+		}
 	}
 
 	PrepareRun();
@@ -526,6 +543,24 @@ void AGrantMoneyGameMode::CheckRunReady()
 		return;
 	}
 
+	// The main menu holds the run back (SCRUM-X6). The timer keeps polling, without counting towards the
+	// give-up limit, so the run starts on the first check after the menu is dismissed.
+	if (!FRunUiPolicy::CanStartRun(bMainMenuBlocking))
+	{
+		// GrantMoney.SkipMainMenu 1 typed while the menu is up: the same as pressing Play. A menu that
+		// was asked for while the variable was already 1 (GrantMoney.MainMenu) is not closed by it.
+		const bool bSkip = FMainMenuLogic::IsSkipRequested();
+		if (!bSkip)
+		{
+			bMenuGateIgnoresSkip = false;
+		}
+		else if (!bMenuGateIgnoresSkip)
+		{
+			ApplyMainMenuChoice(NAME_None, true);
+		}
+		return;
+	}
+
 	FString Reason;
 	if (IsRunReady(Reason))
 	{
@@ -561,6 +596,197 @@ void AGrantMoneyGameMode::CheckRunReady()
 		World->GetTimerManager().ClearTimer(RunReadyTimer);
 		UE_LOG(LogTemp, Error, TEXT("GrantMoneyGameMode: the run was not started: %s after %.0f s."), *Reason, RunReadyChecks * RunReadyPollSeconds);
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Main menu (SCRUM-X6)
+// ---------------------------------------------------------------------------------------------------------------
+
+namespace
+{
+	// The name the menu's "cannot be hurt" goes under on the player's health component.
+	const FName MainMenuInvulnerability(TEXT("MainMenu"));
+}
+
+UGrantMoneyCampaign* AGrantMoneyGameMode::GetMenuCampaign() const
+{
+	return MenuCampaignOverride ? MenuCampaignOverride.Get() : UGrantMoneyCampaign::Get(this);
+}
+
+bool AGrantMoneyGameMode::ShouldShowMainMenuFor(const APlayerController* Player) const
+{
+	FMainMenuStartContext Context;
+	Context.bEnabledOnGameMode = bShowMainMenuOnStart;
+	Context.bSkipRequested = FMainMenuLogic::IsSkipRequested();
+
+	// The "already dismissed" flag lives on the game instance. A world without one has no session and
+	// nothing to return the menu's choice to, so it gets no menu.
+	const UGrantMoneyCampaign* Campaign = GetMenuCampaign();
+	if (Campaign)
+	{
+		Context.Session = Campaign->GetMenuSession();
+	}
+
+	Context.bHasMenuCapablePlayer = Campaign && Player && Player->IsLocalController() && Player->IsA<AMapCameraPlayerController>();
+
+	// Tests and headless runs must go straight into the run: there is nobody to press Play.
+	Context.bHeadless = GIsAutomationTesting || IsRunningCommandlet() || IsRunningDedicatedServer() || !FApp::CanEverRender();
+
+	return FMainMenuLogic::ShouldShowOnStart(Context);
+}
+
+void AGrantMoneyGameMode::BeginMainMenuGate()
+{
+	if (bMainMenuBlocking)
+	{
+		return;
+	}
+
+	bMainMenuBlocking = true;
+	bMenuGateIgnoresSkip = FMainMenuLogic::IsSkipRequested();
+
+	// Nothing spawns before the run starts, but a developer command could still hurt the player.
+	if (const AActor* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		if (UHealthComponent* Health = PlayerPawn->FindComponentByClass<UHealthComponent>())
+		{
+			Health->AddInvulnerability(MainMenuInvulnerability);
+		}
+	}
+
+	// If the world is already playing its level music, the menu's own music takes over.
+	if (HasActorBegunPlay() && !MenuMusic.IsNull())
+	{
+		SwitchMusic(MenuMusic);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: the run waits for the main menu."));
+}
+
+void AGrantMoneyGameMode::EndMainMenuGate()
+{
+	if (!bMainMenuBlocking)
+	{
+		return;
+	}
+
+	bMainMenuBlocking = false;
+
+	if (const AActor* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		if (UHealthComponent* Health = PlayerPawn->FindComponentByClass<UHealthComponent>())
+		{
+			Health->RemoveInvulnerability(MainMenuInvulnerability);
+		}
+	}
+
+	if (AMapCameraPlayerController* PC = Cast<AMapCameraPlayerController>(UGameplayStatics::GetPlayerController(this, 0)))
+	{
+		PC->HideMainMenu();
+	}
+
+	if (!MenuMusic.IsNull())
+	{
+		SwitchMusic(GetLevelMusic());
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: main menu dismissed; the run may start."));
+
+	// Usually the map and the player have been ready for a while, so the run starts right here. If not,
+	// make sure something is still polling for it.
+	UWorld* World = GetWorld();
+	if (World && IsValid(RunController) && !RunController->HasStarted())
+	{
+		RunReadyChecks = 0;
+		if (!World->GetTimerManager().IsTimerActive(RunReadyTimer))
+		{
+			World->GetTimerManager().SetTimer(RunReadyTimer, this, &AGrantMoneyGameMode::CheckRunReady, RunReadyPollSeconds, true);
+		}
+
+		CheckRunReady();
+	}
+}
+
+EMainMenuStartResult AGrantMoneyGameMode::ApplyMainMenuChoice(FName LevelId, bool bCampaign)
+{
+	if (!bMainMenuBlocking)
+	{
+		return EMainMenuStartResult::Refused;
+	}
+
+	UGrantMoneyCampaign* Campaign = GetMenuCampaign();
+
+	// What is loaded behind the menu is what the campaign says: InitGame built the world from it.
+	const bool bNeedsTravel = Campaign && !LevelId.IsNone()
+		&& FMainMenuLogic::NeedsTravel(Campaign->GetCurrentLevelId(), Campaign->IsCampaign(), LevelId, bCampaign);
+
+	if (bNeedsTravel)
+	{
+		const bool bStarted = bCampaign ? Campaign->StartCampaignAt(LevelId) : Campaign->StartSingleLevel(LevelId);
+		if (!bStarted)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("GrantMoneyGameMode: the main menu chose '%s', which is not a known level."), *LevelId.ToString());
+			return EMainMenuStartResult::Refused;
+		}
+
+		// Dismissed for the session, so the chosen level opens straight into its run. This world stays
+		// held back: it is about to be replaced.
+		Campaign->GetMenuSession().MarkDismissed();
+		UE_LOG(LogTemp, Log, TEXT("GrantMoneyGameMode: main menu chose '%s' (%s); the map must be loaded again."), *LevelId.ToString(), bCampaign ? TEXT("campaign") : TEXT("on its own"));
+		return EMainMenuStartResult::NeedsTravel;
+	}
+
+	if (Campaign)
+	{
+		Campaign->GetMenuSession().MarkDismissed();
+	}
+
+	EndMainMenuGate();
+	return EMainMenuStartResult::StartedHere;
+}
+
+EMainMenuStartResult AGrantMoneyGameMode::StartRunFromMainMenu(FName LevelId, bool bCampaign)
+{
+	const EMainMenuStartResult Result = ApplyMainMenuChoice(LevelId, bCampaign);
+	if (Result == EMainMenuStartResult::NeedsTravel)
+	{
+		UGrantMoneyCampaign::Travel(this);
+	}
+
+	return Result;
+}
+
+bool AGrantMoneyGameMode::PrepareReturnToMainMenu()
+{
+	UGrantMoneyCampaign* Campaign = GetMenuCampaign();
+	if (!Campaign)
+	{
+		return false;
+	}
+
+	// The menu always comes up over the campaign's first level, with nothing carried: Play then needs
+	// no second load.
+	Campaign->GetMenuSession().RequestMenu();
+	Campaign->StartCampaign();
+	return true;
+}
+
+void AGrantMoneyGameMode::ReturnToMainMenu()
+{
+	if (!PrepareReturnToMainMenu())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("GrantMoneyGameMode: there is no campaign (no game instance), so there is no main menu to return to."));
+		return;
+	}
+
+	// The pause menu and the result screens pause the game; a paused world must be released before it is replaced.
+	UGameplayStatics::SetGamePaused(this, false);
+	UGrantMoneyCampaign::Travel(this);
+}
+
+TSoftObjectPtr<USoundBase> AGrantMoneyGameMode::GetCurrentMusic() const
+{
+	return (bMainMenuBlocking && !MenuMusic.IsNull()) ? MenuMusic : GetLevelMusic();
 }
 
 void AGrantMoneyGameMode::SwitchMusic(const TSoftObjectPtr<USoundBase>& Music)

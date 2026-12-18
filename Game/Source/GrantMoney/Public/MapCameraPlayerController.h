@@ -4,12 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "MapCameraPlayerController.generated.h"
 
 class UInputMappingContext;
 class UInputAction;
 class UPauseMenuWidget;
 class UGameOverWidget;
+class UMainMenuWidget;
+class UMainMenuHintWidget;
+struct FMainMenuLevelEntry;
 class ULevelUpWidget;
 class UUpgradeComponent;
 class AMapCameraPawn;
@@ -19,6 +23,12 @@ struct FInputActionValue;
  * Registers the map camera input mapping context for the local player and
  * owns the pause menu toggle. It also forwards camera turn, look and zoom
  * input to the view-target camera pawn while a different pawn is possessed.
+ *
+ * Main menu (SCRUM-X6): it also shows the C++ main menu (UMainMenuWidget) when the game mode is holding
+ * the run back for it, and takes the menu's state with it: cursor shown, the player's own input off,
+ * the gameplay HUD hidden, the camera slowly circling the player. The menu's choice goes to
+ * AGrantMoneyGameMode. From the pause menu and the result screens, the Main Menu shortcut (M by default)
+ * goes back to the menu.
  */
 UCLASS()
 class GRANTMONEY_API AMapCameraPlayerController : public APlayerController
@@ -27,6 +37,8 @@ class GRANTMONEY_API AMapCameraPlayerController : public APlayerController
 
 public:
 	AMapCameraPlayerController();
+
+	virtual void PlayerTick(float DeltaTime) override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -71,7 +83,47 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Camera|Input")
 	TObjectPtr<UInputAction> CameraZoomAction;
 
+	// The main menu to show. Empty uses UMainMenuWidget itself, which is built in C++; a Blueprint child
+	// can change its title, texts, backdrop colour and click sound.
+	UPROPERTY(EditAnywhere, Category = "Main Menu")
+	TSubclassOf<UMainMenuWidget> MainMenuWidgetClass;
+
+	// How fast the camera circles the player behind the main menu. 0 keeps it still.
+	UPROPERTY(EditAnywhere, Category = "Main Menu", meta = (Units = "deg"))
+	float MainMenuOrbitDegreesPerSecond = 4.0f;
+
+	// Keys that go back to the main menu from the pause menu and the Game Over / Victory screen. Mapped
+	// at runtime, so no input asset is involved. Empty turns the shortcut off.
+	UPROPERTY(EditAnywhere, Category = "Main Menu")
+	TArray<FKey> MainMenuKeys;
+
+	// Shows "M  -  Main Menu" at the bottom of the screen while the shortcut is available.
+	UPROPERTY(EditAnywhere, Category = "Main Menu")
+	bool bShowMainMenuHint = true;
+
 public:
+	// Shows the main menu (creating it the first time) over the live level: cursor on, the pawn's input
+	// off, the gameplay HUD hidden. The game mode calls this when it is holding the run back for the
+	// menu; nothing here pauses the world. Safe to call again.
+	void ShowMainMenu();
+
+	// Takes the menu away and gives the game back to the player: pawn input on, HUD shown, cursor captured,
+	// the camera back where it was before it started circling.
+	void HideMainMenu();
+
+	bool IsMainMenuShowing() const { return bMainMenuShowing; }
+	UMainMenuWidget* GetMainMenuWidget() const { return MainMenuWidget; }
+
+	// True while "back to the main menu" is offered: the pause menu is open or a result screen is showing.
+	bool CanReturnToMainMenu() const;
+
+	// Ends this run and goes back to the main menu (a fresh campaign on its first level, map reloaded),
+	// if CanReturnToMainMenu. What the shortcut and an optional Main Menu button on those screens call.
+	void ReturnToMainMenu();
+
+	// "Move: W A S D    Jump: Space Bar    Dash: Left Shift    Pause: ..." from the keys actually mapped.
+	FString BuildControlsHint() const;
+
 	// Opens the pause menu if it is closed, closes it if it is open. Does nothing once the run is
 	// finished (Won, Lost or a result screen showing) or while a level-up choice is active: there is
 	// nothing to pause for in either case, and the other screen owns the cursor and input mode.
@@ -122,10 +174,42 @@ private:
 	void HandleCameraLookUp(const FInputActionValue& Value);
 	void HandleCameraZoom(const FInputActionValue& Value);
 
+	void HandleMainMenuLevelChosen(const FMainMenuLevelEntry& Entry);
+	void HandleMainMenuQuitChosen();
+	void HandleMainMenuShortcut();
+
+	// Shows or hides the "M  -  Main Menu" line to match CanReturnToMainMenu.
+	void UpdateMainMenuHint();
+
+	// Keeps the things the menu switches off switched off, even if they appear after it (a pawn possessed
+	// late, a HUD created late), and circles the camera.
+	void TickMainMenu(float DeltaTime);
+
 	// Viewport layers: the gameplay HUD sits at 0 (ARunHUD), and each screen that takes over input sits above it.
 	static constexpr int32 PauseMenuZOrder = 50;
 	static constexpr int32 LevelUpZOrder = 60;
 	static constexpr int32 ResultZOrder = 70;
+	static constexpr int32 MainMenuHintZOrder = 75;
+	static constexpr int32 MainMenuZOrder = 80;
+
+	bool bMainMenuShowing = false;
+
+	// The camera's rotation when the menu came up, put back when it goes.
+	FRotator CameraRotationBeforeMenu = FRotator::ZeroRotator;
+	bool bHasCameraRotationBeforeMenu = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMainMenuWidget> MainMenuWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMainMenuHintWidget> MainMenuHintWidget;
+
+	// Runtime input for the Main Menu shortcut; no assets.
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MainMenuShortcutAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> MainMenuShortcutContext;
 
 	// Set when a result screen is requested; never cleared, because a finished run cannot continue.
 	bool bResultShown = false;

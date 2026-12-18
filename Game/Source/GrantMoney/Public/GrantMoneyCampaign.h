@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "CampaignProgress.h"
 #include "GrantMoneyLevelDefinition.h"
+#include "MainMenuLogic.h"
 #include "PlayerRunSnapshot.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "GrantMoneyCampaign.generated.h"
@@ -156,6 +157,13 @@ public:
 	// Uses this selection instead of the game instance's. For tests.
 	void SetLevelSelection(UGrantMoneyLevelSelection* InSelection);
 
+	// ---- The main menu (SCRUM-X6). ----
+
+	// Whether the main menu has been left this session. It lives here because, like the run itself, it
+	// has to outlive the map reloads of Restart and portal travel: the menu is shown once per session.
+	FMainMenuSession& GetMenuSession() { return MenuSession; }
+	const FMainMenuSession& GetMenuSession() const { return MenuSession; }
+
 private:
 	UGrantMoneyLevelSelection* ResolveSelection() const;
 	void EnsureLevelOrder();
@@ -179,4 +187,6 @@ private:
 	TWeakObjectPtr<AActor> RestoredPlayer;
 
 	bool bRunInProgress = false;
+
+	FMainMenuSession MenuSession;
 };

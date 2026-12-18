@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Engine/TimerHandle.h"
 #include "GameFramework/GameModeBase.h"
+#include "MainMenuLogic.h"
 #include "RunController.h"
 #include "GrantMoneyGameMode.generated.h"
 
@@ -44,6 +45,14 @@ struct FGrantMoneyLevelDefinition;
  * boss dying, see ABossEncounter) it shows the same screen as Victory. A boss encounter is created
  * (or a level's own used) and bound to the run, like the spawner. Restart and
  * Quit are owned entirely by that screen (UGameOverWidget); this class only reacts to the state change.
+ *
+ * Main menu (SCRUM-X6): on the first map load of a game session the run is held back for the main menu.
+ * Everything is prepared as usual (map, player, spawner, boss), but CheckRunReady does not start the run
+ * while IsMainMenuBlocking, so the clock does not count and nothing spawns; the world is not paused, so
+ * the level is a live backdrop. AMapCameraPlayerController shows the menu; its choice comes back through
+ * StartRunFromMainMenu, which either starts the run here or loads the chosen level (where the menu, now
+ * dismissed for the session, does not come back). bShowMainMenuOnStart and GrantMoney.SkipMainMenu
+ * switch the menu off for development; automation tests and headless runs never get one.
  */
 UCLASS()
 class GRANTMONEY_API AGrantMoneyGameMode : public AGameModeBase
@@ -92,6 +101,49 @@ public:
 	// The level's twist director, or null if this level has no twist.
 	ALevelTwistDirector* GetTwistDirector() const { return TwistDirector; }
 
+	// ---- Main menu (SCRUM-X6) ----
+
+	// True while the run is being held back for the main menu.
+	bool IsMainMenuBlocking() const { return bMainMenuBlocking; }
+
+	// Whether this map load should open on the main menu for Player: FMainMenuLogic::ShouldShowOnStart
+	// with this game mode's switch, the skip console variable, the session's "already dismissed" flag
+	// and whether Player can be shown a menu at all. Always false in an automation test.
+	bool ShouldShowMainMenuFor(const APlayerController* Player) const;
+
+	// Starts holding the run back: CheckRunReady will not start it until the menu is dismissed. The
+	// player cannot be hurt meanwhile. HandleStartingNewPlayer calls it; public for tests.
+	void BeginMainMenuGate();
+
+	// What a menu choice does, without loading anything. bCampaign: start the campaign on LevelId
+	// (false: play LevelId on its own). NAME_None means "the level that is loaded".
+	//  - StartedHere: that level is the one behind the menu. The menu is dismissed and the run starts.
+	//  - NeedsTravel: the campaign now points at the chosen level and the menu is dismissed for the
+	//    session; the caller must load the map (UGrantMoneyCampaign::Travel). The run here never starts.
+	//  - Refused: the menu is not up, or the level is unknown. Nothing changed.
+	EMainMenuStartResult ApplyMainMenuChoice(FName LevelId, bool bCampaign);
+
+	// ApplyMainMenuChoice, then the map load if one is needed. What the menu's buttons end up calling.
+	EMainMenuStartResult StartRunFromMainMenu(FName LevelId, bool bCampaign);
+
+	// Gets everything ready for going back to the menu, without loading anything: the session asks for
+	// the menu again and the run becomes a fresh campaign on its first level with nothing carried.
+	// False in a world with no campaign.
+	bool PrepareReturnToMainMenu();
+
+	// PrepareReturnToMainMenu, then the map load: the menu comes up over Grassy Plains. What
+	// GrantMoney.MainMenu and the Main Menu shortcut on the pause and result screens call.
+	void ReturnToMainMenu();
+
+	// Uses this campaign for the main menu's decisions instead of the game instance's. For tests.
+	void SetMenuCampaignOverride(UGrantMoneyCampaign* InCampaign) { MenuCampaignOverride = InCampaign; }
+
+	// Shows the main menu when the game starts (the first map load of a session). Turn off to go
+	// straight into the run, as before the menu existed. GrantMoney.SkipMainMenu 1 does the same from
+	// the console without changing this asset.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Main Menu")
+	bool bShowMainMenuOnStart = true;
+
 protected:
 	// Finds the level's TileMapRenderer and returns the first safe cell where PawnClass fits without blocking overlaps.
 	// Logs the reason and returns false on failure.
@@ -101,7 +153,8 @@ protected:
 	void PrepareRun();
 
 	// True when the level's map has been built and the player has a pawn. OutReason says what is missing.
-	bool IsRunReady(FString& OutReason) const;
+	// Virtual so a test can stand in for a built map and a player.
+	virtual bool IsRunReady(FString& OutReason) const;
 
 	// Polls IsRunReady and starts the run once.
 	void CheckRunReady();
@@ -168,6 +221,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Audio")
 	TSoftObjectPtr<USoundBase> MainMusic;
 
+	// Looping music while the main menu is up (SCRUM-X6). Empty = the level's music plays from the start,
+	// as it always did.
+	UPROPERTY(EditDefaultsOnly, Category = "Audio")
+	TSoftObjectPtr<USoundBase> MenuMusic;
+
 	// Played when the run is won, after the music fades out. Empty for none.
 	UPROPERTY(EditDefaultsOnly, Category = "Audio")
 	TSoftObjectPtr<USoundBase> VictorySound;
@@ -209,6 +267,24 @@ private:
 
 	// Pauses on the Victory or Game Over screen with the run's totals.
 	void ShowRunResult(bool bWon);
+
+	// The menu is gone and this level is the one to play: gives the player back and starts the run.
+	void EndMainMenuGate();
+
+	// The menu music while the menu is up and has its own, else the level's music.
+	TSoftObjectPtr<USoundBase> GetCurrentMusic() const;
+
+	// The campaign that holds the menu's session flag and receives its choice.
+	UGrantMoneyCampaign* GetMenuCampaign() const;
+
+	bool bMainMenuBlocking = false;
+
+	// The skip variable was already 1 when this hold began (the menu was asked for explicitly), so it
+	// does not release the hold until it has been set to 0 and to 1 again.
+	bool bMenuGateIgnoresSkip = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UGrantMoneyCampaign> MenuCampaignOverride;
 
 	UPROPERTY(Transient)
 	TObjectPtr<APortal> Portal;

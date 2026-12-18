@@ -83,4 +83,26 @@ bool FRunUiPolicyPortalStatesTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunUiPolicyMainMenuTest,
+    "GrantMoney.UI.RunUiPolicy.MainMenuHoldsTheRunAndOwnsTheScreen",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunUiPolicyMainMenuTest::RunTest(const FString& Parameters)
+{
+    TestFalse(TEXT("The run does not start while the menu is up"), FRunUiPolicy::CanStartRun(true));
+    TestTrue(TEXT("It may start once the menu is gone"), FRunUiPolicy::CanStartRun(false));
+
+    TestFalse(TEXT("No pause menu over the main menu"), FRunUiPolicy::CanOpenPauseMenu(false, false, true));
+    TestTrue(TEXT("The pause menu still opens during play"), FRunUiPolicy::CanOpenPauseMenu(false, false, false));
+    TestTrue(TEXT("Callers that do not know about the menu behave as before"), FRunUiPolicy::CanOpenPauseMenu(false, false));
+
+    TestTrue(TEXT("Back to the menu from the pause menu"), FRunUiPolicy::CanReturnToMainMenu(true, false, false));
+    TestTrue(TEXT("Back to the menu from a result screen"), FRunUiPolicy::CanReturnToMainMenu(false, true, false));
+    TestFalse(TEXT("Not in the middle of play"), FRunUiPolicy::CanReturnToMainMenu(false, false, false));
+    TestFalse(TEXT("Not from the menu itself"), FRunUiPolicy::CanReturnToMainMenu(false, false, true));
+    TestFalse(TEXT("Not from the menu even if something else claims the screen"), FRunUiPolicy::CanReturnToMainMenu(true, true, true));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

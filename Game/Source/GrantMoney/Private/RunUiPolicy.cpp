@@ -12,9 +12,19 @@ bool FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState State)
 	return State == EGrantMoneyRunState::Won || State == EGrantMoneyRunState::Lost;
 }
 
-bool FRunUiPolicy::CanOpenPauseMenu(bool bRunFinished, bool bLevelUpShowing)
+bool FRunUiPolicy::CanStartRun(bool bMainMenuBlocking)
 {
-	return !bRunFinished && !bLevelUpShowing;
+	return !bMainMenuBlocking;
+}
+
+bool FRunUiPolicy::CanOpenPauseMenu(bool bRunFinished, bool bLevelUpShowing, bool bMainMenuShowing)
+{
+	return !bRunFinished && !bLevelUpShowing && !bMainMenuShowing;
+}
+
+bool FRunUiPolicy::CanReturnToMainMenu(bool bPauseMenuOpen, bool bResultShowing, bool bMainMenuShowing)
+{
+	return !bMainMenuShowing && (bPauseMenuOpen || bResultShowing);
 }
 
 bool FRunUiPolicy::CanShowLevelUp(bool bRunFinished)
