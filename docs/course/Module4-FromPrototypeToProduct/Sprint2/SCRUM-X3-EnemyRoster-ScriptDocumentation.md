@@ -409,6 +409,8 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 Save to `C:\Dev\Media\Module4\Sprint2\SCRUM-X3\` (outside the repository). Record what actually happens.
 
 **Setup for the gameplay shots (off camera):**
+- Before pressing Play, type `GrantMoney.SkipMainMenu 1` in the Editor's **Cmd** box (bottom bar) so Play goes straight into the game; the main menu (SCRUM-X6) otherwise appears first. It stays on until the Editor closes.
+- A plain Play is now the three-level campaign (SCRUM-X5): killing the Plains boss opens the portal instead of Victory. For the Module 3 ending, type `GrantMoney.SingleLevel Plains`.
 - Open `PlayGame1`, press **Play**, open the console (backtick).
 - Clean arena: `GrantMoney.SpawnerEnabled 0`, then `GrantMoney.ClearEnemies`.
 - `GrantMoney.PlayerHealth 100000` so nothing ends the take. For clips 08 and 09 use `GrantMoney.PlayerHealth 300` instead, so the health bar visibly drops when a hit lands.

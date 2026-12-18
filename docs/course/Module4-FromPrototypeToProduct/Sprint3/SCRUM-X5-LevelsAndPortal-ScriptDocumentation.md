@@ -483,6 +483,7 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 Save to `C:\Dev\Media\Module4\Sprint3\SCRUM-X5\` (outside the repository). Record what actually happens.
 
 **Setup for the gameplay shots (off camera):**
+- Before pressing Play, type `GrantMoney.SkipMainMenu 1` in the Editor's **Cmd** box (bottom bar) so Play goes straight into the game; the main menu (SCRUM-X6) otherwise appears first. It stays on until the Editor closes.
 - Open `PlayGame1`, press **Play**, open the console (backtick).
 - `GrantMoney.PlayerHealth 100000` so nothing ends the take. **Type it again after every level change**: it is not carried.
 - To have something to carry: `GrantMoney.GiveUpgrade OrbitBlades 2`, `GrantMoney.GiveUpgrade Shockwave`, `GrantMoney.GiveUpgrade Damage 3`, then `GrantMoney.GiveXp 60` and answer the level-up choices. Charge one totem if you want a buff in the list.
