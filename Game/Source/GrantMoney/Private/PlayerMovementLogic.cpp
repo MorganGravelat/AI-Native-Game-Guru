@@ -79,17 +79,61 @@ void FJumpAssistState::NotifyJumped()
 	BufferRemaining = 0.0f;
 }
 
-EPlayerLocomotionPose FPlayerLocomotion::SelectPose(bool bDashing, bool bAirborne, float GroundSpeed, float JogSpeedThreshold, bool bHasDashAnimation, bool bHasJumpAnimation)
+EPlayerLocomotionPose FPlayerLocomotion::SelectPose(const FPlayerLocomotionInput& Input, const FPlayerAnimationSlots& Slots)
 {
-	if (bDashing && bHasDashAnimation)
+	if (Input.bDead && Slots.bDeath)
+	{
+		return EPlayerLocomotionPose::Death;
+	}
+
+	if (Input.bDashing && Slots.bDash)
 	{
 		return EPlayerLocomotionPose::Dash;
 	}
 
-	if (bAirborne && bHasJumpAnimation)
+	if (!Input.bOnGround)
 	{
-		return EPlayerLocomotionPose::Jump;
+		// Each air pose stands in for the other: one "in the air" animation covers the whole jump.
+		const bool bFalling = Input.VerticalSpeed < 0.0f;
+		if (bFalling ? Slots.bFall : Slots.bJump)
+		{
+			return bFalling ? EPlayerLocomotionPose::Fall : EPlayerLocomotionPose::Jump;
+		}
+
+		if (bFalling ? Slots.bJump : Slots.bFall)
+		{
+			return bFalling ? EPlayerLocomotionPose::Jump : EPlayerLocomotionPose::Fall;
+		}
 	}
 
-	return GroundSpeed > JogSpeedThreshold ? EPlayerLocomotionPose::Jog : EPlayerLocomotionPose::Idle;
+	if (Input.bHurt && Slots.bHurt && !Input.bDead)
+	{
+		return EPlayerLocomotionPose::Hurt;
+	}
+
+	if (Input.bOnGround && Input.bLanding && Slots.bLand)
+	{
+		return EPlayerLocomotionPose::Land;
+	}
+
+	return (Input.GroundSpeed > Input.JogSpeedThreshold && Slots.bJog) ? EPlayerLocomotionPose::Jog : EPlayerLocomotionPose::Idle;
+}
+
+EPlayerLocomotionPose FPlayerLocomotion::SelectPose(bool bDashing, bool bAirborne, float GroundSpeed, float JogSpeedThreshold, bool bHasDashAnimation, bool bHasJumpAnimation)
+{
+	FPlayerLocomotionInput Input;
+	Input.bOnGround = !bAirborne;
+	Input.GroundSpeed = GroundSpeed;
+	Input.bDashing = bDashing;
+	Input.JogSpeedThreshold = JogSpeedThreshold;
+
+	FPlayerAnimationSlots Slots;
+	Slots.bDash = bHasDashAnimation;
+	Slots.bJump = bHasJumpAnimation;
+	return SelectPose(Input, Slots);
+}
+
+bool FPlayerLocomotion::IsLoopingPose(EPlayerLocomotionPose Pose)
+{
+	return Pose == EPlayerLocomotionPose::Idle || Pose == EPlayerLocomotionPose::Jog || Pose == EPlayerLocomotionPose::Fall;
 }

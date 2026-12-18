@@ -78,13 +78,59 @@ enum class EPlayerLocomotionPose : uint8
 	Idle,
 	Jog,
 	Jump,
-	Dash
+	Dash,
+	Fall,
+	Land,
+	Hurt,
+	Death
+};
+
+// What the player is doing this frame, as far as choosing an animation goes (SCRUM-X7).
+struct GRANTMONEY_API FPlayerLocomotionInput
+{
+	bool bOnGround = true;
+
+	// cm/s, up is positive. Below zero in the air means falling.
+	float VerticalSpeed = 0.0f;
+
+	float GroundSpeed = 0.0f;
+	bool bDashing = false;
+	bool bDead = false;
+
+	// Inside the short window after touching down.
+	bool bLanding = false;
+
+	// Inside the short window after being hit.
+	bool bHurt = false;
+
+	// Ground speed (cm/s) above which the jog plays.
+	float JogSpeedThreshold = 5.0f;
+};
+
+// Which animation slots actually have an animation. Idle needs no flag: it is the last resort.
+struct GRANTMONEY_API FPlayerAnimationSlots
+{
+	bool bJog = true;
+	bool bJump = false;
+	bool bFall = false;
+	bool bLand = false;
+	bool bDash = false;
+	bool bHurt = false;
+	bool bDeath = false;
 };
 
 class GRANTMONEY_API FPlayerLocomotion
 {
 public:
-	// Dash wins over jump, jump over jog, jog over idle. A pose whose animation slot is empty falls through
-	// to the next one, so empty Jump/Dash slots behave exactly like the original idle/jog logic.
+	// The pose to show, in priority order: Death, Dash, the air poses (Fall while falling, Jump while
+	// rising, each standing in for the other if only one exists), Hurt, Land, then Jog or Idle. A pose
+	// whose slot is empty falls through to the next one, so with only Idle and Jog filled this is exactly
+	// the original idle/jog logic.
+	static EPlayerLocomotionPose SelectPose(const FPlayerLocomotionInput& Input, const FPlayerAnimationSlots& Slots);
+
+	// The SCRUM-X1 form, kept for its callers: Dash over Jump over Jog over Idle.
 	static EPlayerLocomotionPose SelectPose(bool bDashing, bool bAirborne, float GroundSpeed, float JogSpeedThreshold, bool bHasDashAnimation, bool bHasJumpAnimation);
+
+	// True for the poses that repeat (Idle, Jog, Fall); the others play once and hold their last frame.
+	static bool IsLoopingPose(EPlayerLocomotionPose Pose);
 };

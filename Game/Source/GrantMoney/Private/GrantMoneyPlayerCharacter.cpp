@@ -11,6 +11,7 @@
 #include "CombatDamageSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "DamageNumberComponent.h"
 #include "DashComponent.h"
 #include "DashStrikeComponent.h"
@@ -18,6 +19,8 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
 #include "GameFramework/PlayerController.h"
@@ -31,6 +34,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "LevelComponent.h"
 #include "MapCameraPlayerController.h"
+#include "Materials/MaterialInterface.h"
 #include "Math/RotationMatrix.h"
 #include "OrbitBladesComponent.h"
 #include "PickupComponent.h"
@@ -39,6 +43,7 @@
 #include "ShockwaveComponent.h"
 #include "StarterWeaponComponent.h"
 #include "StatsComponent.h"
+#include "TimerManager.h"
 #include "UpgradeComponent.h"
 
 namespace
@@ -115,6 +120,47 @@ namespace
 			Player->ApplyJumpSettings();
 			UE_LOG(LogTemp, Log, TEXT("GrantMoney.JumpHeight: %.0f cm at gravity scale %.2f (launch %.0f cm/s, %.2f s in the air, %.0f cm forward at top speed)."),
 				Player->JumpHeight, Player->JumpGravityScale, Player->GetCharacterMovement()->JumpZVelocity, Player->GetJumpAirTime(), Player->GetJumpDistance());
+		}));
+
+	// Dev-only look swap from the PIE console (SCRUM-X7), for comparison shots:
+	// "GrantMoney.PlayerVisual /Game/Characters/Player/DA_PlayerVisual" applies that visual data asset,
+	// "GrantMoney.PlayerVisual none" goes back to the built-in Manny. With no argument it logs what is applied.
+	FAutoConsoleCommandWithWorldAndArgs GPlayerVisualCommand(
+		TEXT("GrantMoney.PlayerVisual"),
+		TEXT("Dev only. Swaps the player's visual data asset. Usage: GrantMoney.PlayerVisual <AssetPath|none>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
+		{
+			AGrantMoneyPlayerCharacter* Player = World ? Cast<AGrantMoneyPlayerCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)) : nullptr;
+			if (!Player)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.PlayerVisual: no player character."));
+				return;
+			}
+
+			if (Args.Num() < 1)
+			{
+				UE_LOG(LogTemp, Log, TEXT("GrantMoney.PlayerVisual: %s is applied (%s). Usage: GrantMoney.PlayerVisual <AssetPath|none>"),
+					Player->GetAppliedVisualData() ? *Player->GetAppliedVisualData()->GetPathName() : TEXT("the built-in look"),
+					Player->IsUsingStaticMeshVisual() ? TEXT("static mesh") : TEXT("skeletal mesh"));
+				return;
+			}
+
+			if (Args[0].Equals(TEXT("none"), ESearchCase::IgnoreCase) || Args[0].Equals(TEXT("default"), ESearchCase::IgnoreCase))
+			{
+				Player->SetVisualData(nullptr);
+				UE_LOG(LogTemp, Log, TEXT("GrantMoney.PlayerVisual: back to the built-in look."));
+				return;
+			}
+
+			const UGrantMoneyCharacterVisualData* Data = LoadObject<UGrantMoneyCharacterVisualData>(nullptr, *Args[0]);
+			if (!Data)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.PlayerVisual: '%s' is not a Grant Money Character Visual Data asset. Use the path from the Content Browser's Copy Reference, for example /Game/Characters/Player/DA_PlayerVisual."), *Args[0]);
+				return;
+			}
+
+			Player->SetVisualData(Data);
+			UE_LOG(LogTemp, Log, TEXT("GrantMoney.PlayerVisual: applied %s (%s)."), *Data->GetPathName(), Player->IsUsingStaticMeshVisual() ? TEXT("static mesh") : TEXT("skeletal mesh"));
 		}));
 #endif
 }
@@ -259,6 +305,245 @@ void AGrantMoneyPlayerCharacter::BeginPlay()
 	}
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Player model (SCRUM-X7)
+// ---------------------------------------------------------------------------------------------------------------
+
+namespace
+{
+	// The model's box as it stands on the player: turned by Rotation and sized by Scale.
+	FBox PlayerVisualBounds(const FBox& LocalBox, const FRotator& Rotation, const FVector& Scale)
+	{
+		return LocalBox.IsValid ? LocalBox.TransformBy(FTransform(Rotation, FVector::ZeroVector, Scale)) : LocalBox;
+	}
+
+	template <typename ComponentType>
+	void ApplyPlayerMaterialOverrides(ComponentType* Component, const TArray<TSoftObjectPtr<UMaterialInterface>>& Overrides)
+	{
+		for (int32 Slot = 0; Slot < Overrides.Num(); ++Slot)
+		{
+			if (UMaterialInterface* Material = Overrides[Slot].LoadSynchronous())
+			{
+				Component->SetMaterial(Slot, Material);
+			}
+		}
+	}
+}
+
+void AGrantMoneyPlayerCharacter::SetPlayerCapsuleSize(float Radius, float HalfHeight)
+{
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const float OldHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+
+	// A capsule is never shorter than it is wide.
+	Capsule->SetCapsuleSize(FMath::Max(1.0f, Radius), FMath::Max(HalfHeight, Radius), true);
+
+	// The capsule grows and shrinks around its centre; move the centre so the feet stay on the ground
+	// instead of sinking into it or being left hanging above it.
+	const float NewHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	if (!FMath::IsNearlyEqual(OldHalfHeight, NewHalfHeight))
+	{
+		AddActorWorldOffset(FVector(0.0, 0.0, NewHalfHeight - OldHalfHeight), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+}
+
+void AGrantMoneyPlayerCharacter::RemoveStaticMeshVisual()
+{
+	if (StaticVisualMesh)
+	{
+		StaticVisualMesh->DestroyComponent();
+		StaticVisualMesh = nullptr;
+	}
+
+	if (StaticVisualPivot)
+	{
+		StaticVisualPivot->DestroyComponent();
+		StaticVisualPivot = nullptr;
+	}
+
+	StaticMotionState = FStaticCharacterMotionState();
+}
+
+void AGrantMoneyPlayerCharacter::ResetVisualToClassDefaults()
+{
+	const AGrantMoneyPlayerCharacter* Defaults = GetClass()->GetDefaultObject<AGrantMoneyPlayerCharacter>();
+	const USkeletalMeshComponent* DefaultMesh = Defaults->GetMesh();
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+
+	RemoveStaticMeshVisual();
+
+	// The capsule first: the mesh hangs from its bottom.
+	float DefaultRadius = 0.0f;
+	float DefaultHalfHeight = 0.0f;
+	Defaults->GetCapsuleComponent()->GetScaledCapsuleSize(DefaultRadius, DefaultHalfHeight);
+	SetPlayerCapsuleSize(DefaultRadius, DefaultHalfHeight);
+
+	if (CharacterMesh->GetAnimationMode() == EAnimationMode::AnimationBlueprint)
+	{
+		CharacterMesh->SetAnimInstanceClass(nullptr);
+	}
+
+	CharacterMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	CharacterMesh->EmptyOverrideMaterials();
+	CharacterMesh->SetSkeletalMesh(DefaultMesh->GetSkeletalMeshAsset());
+	CharacterMesh->SetRelativeLocation(DefaultMesh->GetRelativeLocation());
+	CharacterMesh->SetRelativeRotation(DefaultMesh->GetRelativeRotation());
+	CharacterMesh->SetRelativeScale3D(DefaultMesh->GetRelativeScale3D());
+	CharacterMesh->SetVisibility(true);
+	CacheInitialMeshOffset(CharacterMesh->GetRelativeLocation(), CharacterMesh->GetRelativeRotation());
+
+	IdleAnimation = Defaults->IdleAnimation;
+	JogAnimation = Defaults->JogAnimation;
+	JumpAnimation = Defaults->JumpAnimation;
+	FallAnimation = Defaults->FallAnimation;
+	LandAnimation = Defaults->LandAnimation;
+	DashAnimation = Defaults->DashAnimation;
+	HurtAnimation = Defaults->HurtAnimation;
+	DeathAnimation = Defaults->DeathAnimation;
+	LandPoseSeconds = Defaults->LandPoseSeconds;
+	HurtPoseSeconds = Defaults->HurtPoseSeconds;
+	DeathScreenDelaySeconds = Defaults->DeathScreenDelaySeconds;
+
+	AppliedVisualData = nullptr;
+	bUseBuiltInLocomotion = true;
+	CurrentAnimation = nullptr;
+	CurrentPose = EPlayerLocomotionPose::Idle;
+}
+
+void AGrantMoneyPlayerCharacter::SetVisualData(const UGrantMoneyCharacterVisualData* Data)
+{
+	ResetVisualToClassDefaults();
+
+	if (Data)
+	{
+		ApplyVisualDataAsset(Data);
+	}
+
+	// Start the new look in its idle pose instead of whatever the old one was playing.
+	if (bUseBuiltInLocomotion)
+	{
+		PlayLocomotionAnimation(IdleAnimation);
+	}
+}
+
+void AGrantMoneyPlayerCharacter::ApplyStaticMeshVisual(const UGrantMoneyCharacterVisualData* Data, UStaticMesh* LoadedMesh)
+{
+	// The skeletal mesh steps aside: an unrigged model has nothing for it to animate.
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+	CharacterMesh->SetVisibility(false);
+	CharacterMesh->Stop();
+	bUseBuiltInLocomotion = false;
+	CurrentAnimation = nullptr;
+
+	RemoveStaticMeshVisual();
+
+	// A pivot at the feet. The procedural motion scales and tips the pivot, so the feet stay planted
+	// wherever the model's own origin is.
+	// Unique names: a second asset applied before the old components have been collected must get new
+	// objects, not the destroyed ones brought back to life under the same name.
+	StaticVisualPivot = NewObject<USceneComponent>(this, MakeUniqueObjectName(this, USceneComponent::StaticClass(), TEXT("StaticVisualPivot")));
+	StaticVisualPivot->SetupAttachment(GetCapsuleComponent());
+	StaticVisualPivot->SetRelativeLocation(FVector(0.0, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	StaticVisualPivot->RegisterComponent();
+	AddInstanceComponent(StaticVisualPivot);
+
+	StaticVisualMesh = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("StaticVisualMesh")));
+	StaticVisualMesh->SetupAttachment(StaticVisualPivot);
+	StaticVisualMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	StaticVisualMesh->SetGenerateOverlapEvents(false);
+	StaticVisualMesh->SetCanEverAffectNavigation(false);
+	StaticVisualMesh->SetStaticMesh(LoadedMesh);
+
+	// Size: the optional target height first, then the asset's own scale on top.
+	const FBox LocalBox = LoadedMesh->GetBounds().GetBox();
+	const float StandingHeight = static_cast<float>(PlayerVisualBounds(LocalBox, Data->MeshRotation, FVector::OneVector).GetSize().Z);
+	const FVector Scale = Data->MeshScale * FStaticCharacterMotion::ComputeFitScale(StandingHeight, Data->FitHeight);
+
+	// Place: lowest point on the ground and centred on the player, unless the asset says to trust the pivot.
+	const FVector Location = Data->bAlignStaticMeshToFeet
+		? FStaticCharacterMotion::ComputeAlignedLocation(PlayerVisualBounds(LocalBox, Data->MeshRotation, Scale), true, true, Data->MeshOffset)
+		: Data->MeshOffset;
+
+	StaticVisualMesh->SetRelativeLocation(Location);
+	StaticVisualMesh->SetRelativeRotation(Data->MeshRotation);
+	StaticVisualMesh->SetRelativeScale3D(Scale);
+	StaticVisualMesh->RegisterComponent();
+	AddInstanceComponent(StaticVisualMesh);
+
+	ApplyPlayerMaterialOverrides(StaticVisualMesh.Get(), Data->MaterialOverrides);
+
+	StaticMotionSettings = Data->StaticMotion;
+	StaticMotionState = FStaticCharacterMotionState();
+}
+
+void AGrantMoneyPlayerCharacter::UpdateStaticVisual(float DeltaSeconds)
+{
+	const FPlayerLocomotionInput Locomotion = MakeLocomotionInput();
+
+	FStaticCharacterMotionInput Input;
+	Input.bOnGround = Locomotion.bOnGround;
+	Input.GroundSpeed = Locomotion.GroundSpeed;
+	Input.VerticalSpeed = Locomotion.VerticalSpeed;
+	Input.bDashing = Locomotion.bDashing;
+	Input.bDead = Locomotion.bDead;
+	Input.LandAlpha = LandPoseSeconds > 0.0f ? FMath::Clamp(LandPoseRemaining / LandPoseSeconds, 0.0f, 1.0f) : 0.0f;
+
+	FStaticCharacterMotion::Advance(StaticMotionState, StaticMotionSettings, Input, DeltaSeconds);
+
+	const FStaticCharacterPose& Pose = StaticMotionState.Pose;
+	StaticVisualPivot->SetRelativeLocation(FVector(0.0, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Pose.ZOffset));
+
+	// Leaning forward is a negative pitch.
+	StaticVisualPivot->SetRelativeRotation(FRotator(-Pose.LeanDegrees, 0.0, 0.0));
+	StaticVisualPivot->SetRelativeScale3D(Pose.Scale);
+}
+
+FPlayerLocomotionInput AGrantMoneyPlayerCharacter::MakeLocomotionInput() const
+{
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+
+	FPlayerLocomotionInput Input;
+	Input.bOnGround = !Movement->IsFalling();
+	Input.VerticalSpeed = static_cast<float>(GetVelocity().Z);
+	Input.GroundSpeed = static_cast<float>(GetVelocity().Size2D());
+	Input.bDashing = Dash->IsDashing();
+	Input.bDead = Health->IsDead();
+	Input.bLanding = LandPoseRemaining > 0.0f;
+	Input.bHurt = HurtPoseRemaining > 0.0f;
+	Input.JogSpeedThreshold = JogSpeedThreshold;
+	return Input;
+}
+
+FPlayerAnimationSlots AGrantMoneyPlayerCharacter::GetAnimationSlots() const
+{
+	FPlayerAnimationSlots Slots;
+	Slots.bJog = JogAnimation != nullptr;
+	Slots.bJump = JumpAnimation != nullptr;
+	Slots.bFall = FallAnimation != nullptr;
+	Slots.bLand = LandAnimation != nullptr;
+	Slots.bDash = DashAnimation != nullptr;
+	Slots.bHurt = HurtAnimation != nullptr;
+	Slots.bDeath = DeathAnimation != nullptr;
+	return Slots;
+}
+
+UAnimationAsset* AGrantMoneyPlayerCharacter::GetAnimationForPose(EPlayerLocomotionPose Pose) const
+{
+	switch (Pose)
+	{
+	case EPlayerLocomotionPose::Idle:  return IdleAnimation;
+	case EPlayerLocomotionPose::Jog:   return JogAnimation;
+	case EPlayerLocomotionPose::Jump:  return JumpAnimation;
+	case EPlayerLocomotionPose::Dash:  return DashAnimation;
+	case EPlayerLocomotionPose::Fall:  return FallAnimation;
+	case EPlayerLocomotionPose::Land:  return LandAnimation;
+	case EPlayerLocomotionPose::Hurt:  return HurtAnimation;
+	case EPlayerLocomotionPose::Death: return DeathAnimation;
+	}
+
+	return nullptr;
+}
+
 void AGrantMoneyPlayerCharacter::SetAutoAttacksEnabled(bool bEnabled)
 {
 	// The starter weapon is timer driven and has no switch of its own: with no range it finds no target.
@@ -273,6 +558,11 @@ void AGrantMoneyPlayerCharacter::SetAutoAttacksEnabled(bool bEnabled)
 
 void AGrantMoneyPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DeathTimer);
+	}
+
 	RemoveAbilityMappingContext();
 	Super::EndPlay(EndPlayReason);
 }
@@ -403,6 +693,10 @@ void AGrantMoneyPlayerCharacter::Landed(const FHitResult& Hit)
 	Super::Landed(Hit);
 
 	bCoyoteJumpPending = false;
+
+	// The landing pose (an animation, or a squash for a static mesh) starts now.
+	LandPoseRemaining = LandPoseSeconds;
+
 	if (FallSpeed >= LandSoundMinFallSpeed)
 	{
 		GrantMoneyAudio::Play2D(this, LandSound);
@@ -496,6 +790,33 @@ float AGrantMoneyPlayerCharacter::GetExperience() const
 
 void AGrantMoneyPlayerCharacter::HandleHealthDepleted(UHealthComponent* DepletedHealth, AActor* DamageCauser)
 {
+	// The Game Over screen pauses the game the moment the run is lost, which would freeze a death
+	// animation on its first frame. With a delay set, the loss waits that long (SCRUM-X7): the player is
+	// dead, stands still and stops attacking, and the death pose plays out. 0 is the original behaviour.
+	UWorld* World = GetWorld();
+	if (DeathScreenDelaySeconds > 0.0f && World && !bDying)
+	{
+		bDying = true;
+
+		// Stop where they are, but let a death in mid-air still fall to the ground.
+		Dash->CancelDash();
+		JumpAssist.ClearBuffer();
+		UCharacterMovementComponent* Movement = GetCharacterMovement();
+		Movement->Velocity.X = 0.0;
+		Movement->Velocity.Y = 0.0;
+		SetAutoAttacksEnabled(false);
+
+		World->GetTimerManager().SetTimer(DeathTimer, this, &AGrantMoneyPlayerCharacter::FinishDeath, DeathScreenDelaySeconds, false);
+		return;
+	}
+
+	FinishDeath();
+}
+
+void AGrantMoneyPlayerCharacter::FinishDeath()
+{
+	bDying = false;
+
 	if (ARunController* Run = ARunController::Find(GetWorld()))
 	{
 		// No-op (returns false) if the run is already over or was never started; a state can be lost only
@@ -510,6 +831,7 @@ void AGrantMoneyPlayerCharacter::HandleHealthChanged(UHealthComponent* ChangedHe
 	if (Delta < 0.0f && NewHealth > 0.0f)
 	{
 		GrantMoneyAudio::Play2D(this, HurtSound);
+		HurtPoseRemaining = HurtPoseSeconds;
 	}
 }
 
@@ -563,18 +885,23 @@ void AGrantMoneyPlayerCharacter::Tick(float DeltaSeconds)
 		Jump();
 	}
 
+	LandPoseRemaining = FMath::Max(0.0f, LandPoseRemaining - DeltaSeconds);
+	HurtPoseRemaining = FMath::Max(0.0f, HurtPoseRemaining - DeltaSeconds);
+
+	// An unrigged model has no animations to choose from: it is moved in code instead.
+	if (StaticVisualMesh)
+	{
+		UpdateStaticVisual(DeltaSeconds);
+		return;
+	}
+
 	if (!bUseBuiltInLocomotion)
 	{
 		return;
 	}
 
-	switch (FPlayerLocomotion::SelectPose(bDashing, Movement->IsFalling(), GetVelocity().Size2D(), JogSpeedThreshold, DashAnimation != nullptr, JumpAnimation != nullptr))
-	{
-	case EPlayerLocomotionPose::Dash: PlayLocomotionAnimation(DashAnimation, false); break;
-	case EPlayerLocomotionPose::Jump: PlayLocomotionAnimation(JumpAnimation, false); break;
-	case EPlayerLocomotionPose::Jog:  PlayLocomotionAnimation(JogAnimation); break;
-	case EPlayerLocomotionPose::Idle: PlayLocomotionAnimation(IdleAnimation); break;
-	}
+	CurrentPose = FPlayerLocomotion::SelectPose(MakeLocomotionInput(), GetAnimationSlots());
+	PlayLocomotionAnimation(GetAnimationForPose(CurrentPose), FPlayerLocomotion::IsLoopingPose(CurrentPose));
 }
 
 void AGrantMoneyPlayerCharacter::PlayLocomotionAnimation(UAnimationAsset* Animation, bool bLooping)
@@ -605,20 +932,99 @@ void AGrantMoneyPlayerCharacter::ApplyVisualData()
 		return;
 	}
 
+	ApplyVisualDataAsset(Data);
+}
+
+void AGrantMoneyPlayerCharacter::ApplyVisualDataAsset(const UGrantMoneyCharacterVisualData* Data)
+{
+	if (!Data)
+	{
+		return;
+	}
+
+	AppliedVisualData = Data;
+
+	// The capsule first: the model is placed against its bottom.
+	if (Data->bOverrideCapsule)
+	{
+		SetPlayerCapsuleSize(Data->CapsuleRadius, Data->CapsuleHalfHeight);
+	}
+
+	LandPoseSeconds = Data->LandSeconds;
+	HurtPoseSeconds = Data->HurtSeconds;
+	DeathScreenDelaySeconds = Data->DeathScreenDelaySeconds;
+
+	USkeletalMesh* LoadedMesh = Data->SkeletalMesh.LoadSynchronous();
+
+	// An unrigged model, when there is no rigged one.
+	if (!LoadedMesh)
+	{
+		if (UStaticMesh* LoadedStaticMesh = Data->StaticMesh.LoadSynchronous())
+		{
+			ApplyStaticMeshVisual(Data, LoadedStaticMesh);
+			return;
+		}
+	}
+
 	USkeletalMeshComponent* CharacterMesh = GetMesh();
 
-	if (USkeletalMesh* LoadedMesh = Data->SkeletalMesh.LoadSynchronous())
+	if (LoadedMesh)
 	{
+		// Whatever was playing was made for the old mesh.
+		if (CharacterMesh->GetAnimationMode() == EAnimationMode::AnimationSingleNode)
+		{
+			CharacterMesh->SetAnimation(nullptr);
+		}
+
 		CharacterMesh->SetSkeletalMesh(LoadedMesh);
+	}
+
+	// Size: the optional target height first, then the asset's own scale on top.
+	float FitScale = 1.0f;
+	if (const USkeletalMesh* ShownMesh = CharacterMesh->GetSkeletalMeshAsset())
+	{
+		const float StandingHeight = static_cast<float>(PlayerVisualBounds(ShownMesh->GetBounds().GetBox(), Data->MeshRotation, FVector::OneVector).GetSize().Z);
+		FitScale = FStaticCharacterMotion::ComputeFitScale(StandingHeight, Data->FitHeight);
 	}
 
 	// Feet at the capsule's base, plus any per-asset adjustment.
 	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	CharacterMesh->SetRelativeLocation(FVector(0.0, 0.0, -HalfHeight) + Data->MeshOffset);
 	CharacterMesh->SetRelativeRotation(Data->MeshRotation);
-	CharacterMesh->SetRelativeScale3D(Data->MeshScale);
+	CharacterMesh->SetRelativeScale3D(Data->MeshScale * FitScale);
 
-	// An Animation Blueprint or a preview animation replaces the built-in idle/jog logic.
+	// ACharacter remembers where its mesh sits; keep that in step with the new placement.
+	CacheInitialMeshOffset(CharacterMesh->GetRelativeLocation(), CharacterMesh->GetRelativeRotation());
+
+	ApplyPlayerMaterialOverrides(CharacterMesh, Data->MaterialOverrides);
+
+	// The state animations: the asset's where it has one. One of the character's own is kept only if
+	// it was made for the skeleton now shown, so Manny's jog is never pushed onto another rig.
+	const USkeleton* ShownSkeleton = CharacterMesh->GetSkeletalMeshAsset() ? CharacterMesh->GetSkeletalMeshAsset()->GetSkeleton() : nullptr;
+	auto Resolve = [this, ShownSkeleton](TObjectPtr<UAnimationAsset>& Slot, const TSoftObjectPtr<UAnimationAsset>& FromData, const TCHAR* SlotName)
+	{
+		if (UAnimationAsset* Loaded = FromData.LoadSynchronous())
+		{
+			Slot = Loaded;
+		}
+		else if (Slot && ShownSkeleton && Slot->GetSkeleton() != ShownSkeleton)
+		{
+			UE_LOG(LogTemp, Log, TEXT("GrantMoneyPlayerCharacter: the built-in %s animation (%s) is for another skeleton and is not used with this model."), SlotName, *Slot->GetName());
+			Slot = nullptr;
+		}
+	};
+
+	Resolve(IdleAnimation, Data->IdleAnimation, TEXT("Idle"));
+	Resolve(JogAnimation, Data->JogAnimation, TEXT("Jog"));
+	Resolve(JumpAnimation, Data->JumpAnimation, TEXT("Jump"));
+	Resolve(FallAnimation, Data->FallAnimation, TEXT("Fall"));
+	Resolve(LandAnimation, Data->LandAnimation, TEXT("Land"));
+	Resolve(DashAnimation, Data->DashAnimation, TEXT("Dash"));
+	Resolve(HurtAnimation, Data->HurtAnimation, TEXT("Hurt"));
+	Resolve(DeathAnimation, Data->DeathAnimation, TEXT("Death"));
+	CurrentAnimation = nullptr;
+
+	// An Animation Blueprint or a preview animation replaces the built-in state logic.
 	if (UClass* LoadedAnimClass = Data->AnimClass.LoadSynchronous())
 	{
 		bUseBuiltInLocomotion = false;
@@ -668,6 +1074,14 @@ void AGrantMoneyPlayerCharacter::SetupPlayerInputComponent(UInputComponent* Play
 
 void AGrantMoneyPlayerCharacter::HandleMove(const FInputActionValue& Value)
 {
+	// A dead player does not walk. Only reachable while DeathScreenDelaySeconds is running: without the
+	// delay the game is paused the moment the player dies.
+	if (Health->IsDead())
+	{
+		return;
+	}
+
+
 	// X is right, Y is forward.
 	FVector2D Input = Value.Get<FVector2D>();
 

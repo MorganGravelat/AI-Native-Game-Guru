@@ -3,10 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TimerHandle.h"
 #include "GameFramework/Character.h"
 #include "GrantMoneyStatTypes.h"
 #include "InputCoreTypes.h"
 #include "PlayerMovementLogic.h"
+#include "StaticCharacterMotion.h"
 #include "GrantMoneyPlayerCharacter.generated.h"
 
 class UAnimationAsset;
@@ -22,6 +24,9 @@ class UHealthComponent;
 class ULevelComponent;
 class UOrbitBladesComponent;
 class UPickupComponent;
+class USceneComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 class UShockwaveComponent;
 class USoundBase;
 class UStarterWeaponComponent;
@@ -59,6 +64,14 @@ struct FInputActionValue;
  * UChainLightningComponent and UDashStrikeComponent. Every hit of every attack, the orb included, goes
  * through UCombatDamageSubsystem::DealDamage, which rolls a critical hit from the CritChance and
  * CritMultiplier stats set here. UDamageNumberComponent shows those hits as floating numbers.
+ *
+ * Player model slot (SCRUM-X7): everything about the look comes from a UGrantMoneyCharacterVisualData
+ * asset (ApplyVisualDataAsset / SetVisualData), so a dedicated model is an Editor task. A rigged model
+ * plays one animation per state, chosen by FPlayerLocomotion::SelectPose from Idle, Jog, Jump, Fall, Land,
+ * Dash, Hurt and Death (empty slots fall back), or runs an Animation Blueprint. An unrigged model (a
+ * static mesh) is hung from a pivot at the feet and bobbed, leaned and squashed by FStaticCharacterMotion.
+ * The asset can also resize the capsule. DeathScreenDelaySeconds (0 by default) holds the Game Over
+ * screen back so a death animation can be seen.
  */
 UCLASS()
 class GRANTMONEY_API AGrantMoneyPlayerCharacter : public ACharacter
@@ -126,6 +139,47 @@ public:
 	// Ground distance (cm) a full jump covers at the current top move speed, landing at the same height.
 	UFUNCTION(BlueprintPure, Category = "Movement|Jump")
 	float GetJumpDistance() const;
+
+	// ---- Player model (SCRUM-X7) ----
+
+	// Puts the class's built-in look back (Manny, idle/jog, the default capsule), then applies Data on top.
+	// Null just restores the built-in look. Safe to call at any time during play, any number of times.
+	UFUNCTION(BlueprintCallable, Category = "Visual")
+	void SetVisualData(const UGrantMoneyCharacterVisualData* Data);
+
+	// The asset currently applied, or null for the built-in look.
+	const UGrantMoneyCharacterVisualData* GetAppliedVisualData() const { return AppliedVisualData; }
+
+	// True while the player is shown as an unrigged static mesh.
+	bool IsUsingStaticMeshVisual() const { return StaticVisualMesh != nullptr; }
+	UStaticMeshComponent* GetStaticVisualMesh() const { return StaticVisualMesh; }
+
+	// The static mesh's parent, at the player's feet: the procedural motion moves and scales this.
+	USceneComponent* GetStaticVisualPivot() const { return StaticVisualPivot; }
+	const FStaticCharacterMotionState& GetStaticMotionState() const { return StaticMotionState; }
+
+	// False when an Animation Blueprint, a preview animation or a static mesh has taken over.
+	bool IsUsingBuiltInLocomotion() const { return bUseBuiltInLocomotion; }
+
+	// The animation the built-in logic plays for Pose, or null if that slot is empty.
+	UAnimationAsset* GetAnimationForPose(EPlayerLocomotionPose Pose) const;
+
+	// Which slots have an animation right now.
+	FPlayerAnimationSlots GetAnimationSlots() const;
+
+	// The pose the built-in logic chose last tick.
+	EPlayerLocomotionPose GetCurrentPose() const { return CurrentPose; }
+
+	// What the animation logic and the static motion are told about this frame.
+	FPlayerLocomotionInput MakeLocomotionInput() const;
+
+	// True between a death and the loss it causes, while DeathScreenDelaySeconds runs.
+	bool IsDying() const { return bDying; }
+
+	// Seconds between the player's death and the run being lost (which shows the Game Over screen and
+	// pauses the game). 0 = at once, as it always was. A visual data asset sets it with its death animation.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation", meta = (ClampMin = "0.0", ClampMax = "5.0", Units = "s"))
+	float DeathScreenDelaySeconds = 0.0f;
 
 	const UInputAction* GetMoveAction() const { return MoveAction; }
 	const TArray<FKey>& GetJumpKeys() const { return JumpKeys; }
@@ -236,6 +290,30 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Animation")
 	TObjectPtr<UAnimationAsset> DashAnimation;
 
+	// Played while falling (SCRUM-X7). Empty uses the jump animation for the whole time in the air.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> FallAnimation;
+
+	// Played once just after touching down, for LandPoseSeconds. Empty goes straight back to idle/jog.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> LandAnimation;
+
+	// Played once just after being hit, for HurtPoseSeconds. Empty shows nothing.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> HurtAnimation;
+
+	// Played once when health reaches zero. Only seen if DeathScreenDelaySeconds gives it time.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> DeathAnimation;
+
+	// How long the landing pose lasts.
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
+	float LandPoseSeconds = 0.2f;
+
+	// How long the hurt pose lasts.
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
+	float HurtPoseSeconds = 0.3f;
+
 	// Ground speed (cm/s) above which the jog animation plays.
 	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0"))
 	float JogSpeedThreshold = 5.0f;
@@ -282,8 +360,29 @@ private:
 	UFUNCTION()
 	void HandleHealthChanged(UHealthComponent* ChangedHealth, float NewHealth, float Delta);
 
+	// Loads the VisualData asset (if there is one) and applies it. Called at BeginPlay.
 	void ApplyVisualData();
+
+	// Applies Data over whatever look the character has now.
+	void ApplyVisualDataAsset(const UGrantMoneyCharacterVisualData* Data);
+
+	// Back to the class's built-in look: mesh, placement, animations, timings and capsule.
+	void ResetVisualToClassDefaults();
+
+	// Shows StaticMesh in place of the skeletal mesh, hung from a pivot at the feet.
+	void ApplyStaticMeshVisual(const UGrantMoneyCharacterVisualData* Data, UStaticMesh* LoadedMesh);
+	void RemoveStaticMeshVisual();
+
+	// Moves the static mesh's pivot for this frame.
+	void UpdateStaticVisual(float DeltaSeconds);
+
+	// Resizes the capsule and keeps the feet where they were.
+	void SetPlayerCapsuleSize(float Radius, float HalfHeight);
+
 	void PlayLocomotionAnimation(UAnimationAsset* Animation, bool bLooping = true);
+
+	// Ends the run as a loss: at once, or when DeathScreenDelaySeconds has passed.
+	void FinishDeath();
 
 	void HandleJumpPressed(const FInputActionValue& Value);
 	void HandleDashPressed(const FInputActionValue& Value);
@@ -324,6 +423,28 @@ private:
 
 	// False when a data asset supplies its own animation setup.
 	bool bUseBuiltInLocomotion = true;
+
+	EPlayerLocomotionPose CurrentPose = EPlayerLocomotionPose::Idle;
+
+	// Count down from LandPoseSeconds / HurtPoseSeconds; above 0 means the pose is wanted.
+	float LandPoseRemaining = 0.0f;
+	float HurtPoseRemaining = 0.0f;
+
+	bool bDying = false;
+	FTimerHandle DeathTimer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<const UGrantMoneyCharacterVisualData> AppliedVisualData;
+
+	// The unrigged model and its pivot. Created only when a visual data asset supplies a static mesh.
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> StaticVisualPivot;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> StaticVisualMesh;
+
+	FStaticCharacterMotionSettings StaticMotionSettings;
+	FStaticCharacterMotionState StaticMotionState;
 
 	// Coyote time and jump buffering.
 	FJumpAssistState JumpAssist;
