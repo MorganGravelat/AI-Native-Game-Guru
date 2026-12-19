@@ -25,6 +25,7 @@ public:
 
 	FVector ExposedMoveDirection() const { return GetMoveDirection(); }
 	float ExposedDesiredSpeed() const { return GetDesiredMoveSpeed(); }
+	bool ExposedCanClimbNow() const { return CanClimbNow(); }
 
 protected:
 	virtual AActor* FindTarget() const override { return TestTarget; }

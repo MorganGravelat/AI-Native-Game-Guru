@@ -193,6 +193,7 @@ void ABossSlimeEnemy::AdvanceLunge(float DeltaSeconds)
 	{
 		LungeState.Reset();
 		ApplyTelegraph(0.0f);
+		SetLungeGravity(false);
 		return;
 	}
 
@@ -201,7 +202,10 @@ void ABossSlimeEnemy::AdvanceLunge(float DeltaSeconds)
 	bool bReadyToLunge = false;
 	FVector PlannedDirection = FVector::ForwardVector;
 	float PlannedSafeDistance = 0.0f;
-	if (LungeState.Phase == EBossLungePhase::Idle && GetFlatOffsetToTarget().Size() <= Settings.TriggerRange)
+	// A combo starts from the ground: not while the boss is on a wall or in the air, where the windup
+	// would hang it in place and the dash would start from the wrong height.
+	const bool bGrounded = !IsClimbing() && !GetCharacterMovement()->IsFalling();
+	if (bGrounded && LungeState.Phase == EBossLungePhase::Idle && GetFlatOffsetToTarget().Size() <= Settings.TriggerRange)
 	{
 		// A lunge that could not go anywhere useful (map edge in the way) is never started, so there is no empty windup.
 		bReadyToLunge = PlanLunge(Settings, PlannedDirection, PlannedSafeDistance) && PlannedSafeDistance >= MinLungeDistance;
@@ -260,9 +264,34 @@ void ABossSlimeEnemy::AdvanceLunge(float DeltaSeconds)
 	{
 		ApplyTelegraph(1.0f);
 
-		// Set directly rather than ramped through acceleration, so the charge starts at full speed.
+		// Set directly rather than ramped through acceleration, so the charge starts at full speed. Flat
+		// and never upward: a dash that leaves the ground is driven straight back down (SCRUM-X2 terrain
+		// and the climbing from SCRUM-29 used to send it up an obstacle's face and into the air).
 		UCharacterMovementComponent* Movement = GetCharacterMovement();
-		Movement->Velocity = FVector(LungeDirection.X * Settings.Speed, LungeDirection.Y * Settings.Speed, Movement->Velocity.Z);
+		Movement->Velocity = FBossLungeMath::ComputeLungeVelocity(LungeDirection, Settings.Speed, Movement->Velocity.Z, Movement->IsFalling(), LungeFallSpeed);
+	}
+
+	SetLungeGravity(LungeState.IsLunging());
+}
+
+bool ABossSlimeEnemy::CanClimbNow() const
+{
+	return LungeState.Phase != EBossLungePhase::Windup && LungeState.Phase != EBossLungePhase::Lunging;
+}
+
+void ABossSlimeEnemy::SetLungeGravity(bool bHeavy)
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (bHeavy && !bLungeGravityApplied)
+	{
+		GravityScaleBeforeLunge = Movement->GravityScale;
+		Movement->GravityScale = GravityScaleBeforeLunge * FMath::Max(1.0f, LungeGravityScale);
+		bLungeGravityApplied = true;
+	}
+	else if (!bHeavy && bLungeGravityApplied)
+	{
+		Movement->GravityScale = GravityScaleBeforeLunge;
+		bLungeGravityApplied = false;
 	}
 }
 
@@ -296,6 +325,7 @@ void ABossSlimeEnemy::HandleDeath(AActor* Killer)
 {
 	LungeState.Reset();
 	ApplyTelegraph(0.0f);
+	SetLungeGravity(false);
 	Super::HandleDeath(Killer);
 }
 

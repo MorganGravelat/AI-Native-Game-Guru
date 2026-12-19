@@ -145,6 +145,20 @@ float FBossLungeMath::ComputeSafeDistance(const FSpawnArena& Arena, const FVecto
 	}
 }
 
+FVector FBossLungeMath::ComputeLungeVelocity(const FVector& FlatDirection, float Speed, float CurrentVerticalSpeed, bool bAirborne, float MinFallSpeed)
+{
+	const FVector Flat = FVector(FlatDirection.X, FlatDirection.Y, 0.0).GetSafeNormal() * FMath::Max(0.0f, Speed);
+
+	// Never upward. In the air, at least MinFallSpeed downward; faster if it is already falling faster.
+	float Vertical = FMath::Min(CurrentVerticalSpeed, 0.0f);
+	if (bAirborne)
+	{
+		Vertical = FMath::Min(Vertical, -FMath::Max(0.0f, MinFallSpeed));
+	}
+
+	return FVector(Flat.X, Flat.Y, Vertical);
+}
+
 float FBossLungeMath::ComputeSafeDuration(float SafeDistance, float Speed, float MaxDuration)
 {
 	if (Speed <= UE_KINDA_SMALL_NUMBER || SafeDistance <= 0.0f)

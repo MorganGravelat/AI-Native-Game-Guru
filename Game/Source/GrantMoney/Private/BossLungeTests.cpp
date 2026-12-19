@@ -278,4 +278,44 @@ bool FBossLungeInterceptTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossLungeVelocityTest,
+    "GrantMoney.Boss.Lunge.DashVelocityIsFlatAndNeverUpward",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossLungeVelocityTest::RunTest(const FString& Parameters)
+{
+    const FVector Forward = FVector::ForwardVector;
+
+    // On the ground: full speed along the direction, nothing vertical.
+    FVector Velocity = FBossLungeMath::ComputeLungeVelocity(Forward, 1400.0f, 0.0f, false, 1500.0f);
+    TestTrue(TEXT("Grounded: flat at full speed"), Velocity.Equals(FVector(1400.0, 0.0, 0.0), 0.01));
+
+    // Upward speed (from sliding up an obstacle, or a knock) is thrown away.
+    Velocity = FBossLungeMath::ComputeLungeVelocity(Forward, 1400.0f, 900.0f, false, 1500.0f);
+    TestEqual(TEXT("Grounded: upward speed removed"), static_cast<float>(Velocity.Z), 0.0f);
+
+    // In the air it is driven down, even if it was rising.
+    Velocity = FBossLungeMath::ComputeLungeVelocity(Forward, 1400.0f, 900.0f, true, 1500.0f);
+    TestEqual(TEXT("Airborne and rising: driven down at the fall speed"), static_cast<float>(Velocity.Z), -1500.0f);
+    TestEqual(TEXT("Airborne: still full speed forward"), static_cast<float>(Velocity.X), 1400.0f, 0.01f);
+
+    Velocity = FBossLungeMath::ComputeLungeVelocity(Forward, 1400.0f, -200.0f, true, 1500.0f);
+    TestEqual(TEXT("Airborne and falling slowly: sped up to the fall speed"), static_cast<float>(Velocity.Z), -1500.0f);
+
+    Velocity = FBossLungeMath::ComputeLungeVelocity(Forward, 1400.0f, -2600.0f, true, 1500.0f);
+    TestEqual(TEXT("Airborne and already falling faster: left alone"), static_cast<float>(Velocity.Z), -2600.0f);
+
+    // A fall speed of 0 leaves the fall to gravity, but still never rises.
+    Velocity = FBossLungeMath::ComputeLungeVelocity(Forward, 1400.0f, 400.0f, true, 0.0f);
+    TestEqual(TEXT("No fall speed: not rising"), static_cast<float>(Velocity.Z), 0.0f);
+
+    // The direction is flattened and normalised; a zero direction gives no sideways speed.
+    Velocity = FBossLungeMath::ComputeLungeVelocity(FVector(3.0, 4.0, 9.0), 1000.0f, 0.0f, false, 1500.0f);
+    TestTrue(TEXT("Direction flattened and normalised"), Velocity.Equals(FVector(600.0, 800.0, 0.0), 0.01));
+    Velocity = FBossLungeMath::ComputeLungeVelocity(FVector::ZeroVector, 1000.0f, 0.0f, true, 1500.0f);
+    TestTrue(TEXT("No direction: straight down"), Velocity.Equals(FVector(0.0, 0.0, -1500.0), 0.01));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

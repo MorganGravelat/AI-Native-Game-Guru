@@ -111,6 +111,12 @@ public:
 
 	static float ComputeSafeDistance(const FSpawnArena& Arena, const FVector& Start, const FVector& Direction, float DesiredDistance, float Radius, float StepSize = 25.0f, bool bStopAtCliffs = true);
 
+	// The body's velocity for one frame of a dash: full speed along Direction, and never upward. On the
+	// ground the vertical part is left to the floor (it follows slopes by itself). In the air, whether it
+	// ran off a ledge or was knocked up, it is driven down at MinFallSpeed or faster, so the dash comes
+	// straight back to the ground instead of sailing across the map.
+	static FVector ComputeLungeVelocity(const FVector& FlatDirection, float Speed, float CurrentVerticalSpeed, bool bAirborne, float MinFallSpeed);
+
 	// Charge length in seconds for a safe distance at Speed, never above MaxDuration.
 	static float ComputeSafeDuration(float SafeDistance, float Speed, float MaxDuration);
 

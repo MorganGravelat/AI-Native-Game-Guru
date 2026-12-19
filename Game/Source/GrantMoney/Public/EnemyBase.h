@@ -281,6 +281,11 @@ protected:
 	// terrain (SCRUM-X2).
 	FVector GetPickupDropLocation() const;
 
+	// False while this enemy must stay off walls, whatever is in front of it. Climbing turns gravity
+	// off, so a fast special move (the boss's dash) that hit an obstacle would be carried up its face and
+	// thrown into the air. An enemy already on a wall lets go as soon as this turns false.
+	virtual bool CanClimbNow() const { return true; }
+
 	// Starts or stops climbing depending on whether a climbable obstacle is directly ahead.
 	void UpdateClimbing(const FVector& Direction);
 

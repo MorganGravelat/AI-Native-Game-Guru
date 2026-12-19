@@ -65,6 +65,37 @@ Raw media stays outside Git. Shots use this guide's own media folder, so numberi
 | `03a-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.png` | This guide's reproduction prompt in the AI chat. |
 | `03-SCRUM-42-BossAndMovementPolish-ScriptDocumentation.mp4` | `GrantMoney.SkipToBoss`, get in range and run sideways: the first dash goes to where you were when the long windup began, the quick follow-ups lead you. Comparison take: F8, select the boss, set **Boss\|Lunge → First Dash Lead Strength** to `0.6`, F8, run sideways again and record whether the first dash overshoots. |
 
+## Update: the dash stays on the ground (December 2026)
+
+**What went wrong.** Once enemies could climb (SCRUM-29) and levels had obstacles and hills (Module 4), a boss dash that hit something started climbing it. Climbing turns gravity off, and at dash speed (1400 cm/s) the boss slid up the obstacle's face and flew into the air.
+
+**Prompt:** "There is an issue with the boss and climb mechanic interaction where the boss flies off into the air when it hits something and climbs while dashing. I think making the boss quickly go down and have a heavier weight when it dashes would stop that from happening."
+
+**What changed.**
+
+| File | Change |
+|---|---|
+| `Public/EnemyBase.h`, `Private/EnemyBase.cpp` | New `virtual bool CanClimbNow()` (true by default). `UpdateClimbing` asks it, and an enemy already on a wall lets go when it turns false. |
+| `Public/BossSlimeEnemy.h`, `Private/BossSlimeEnemy.cpp` | The boss cannot climb during a windup or a dash. A combo only starts when it is on the ground (not on a wall or in the air). While dashing its gravity is multiplied by `LungeGravityScale`, and its normal gravity returns when the dash ends or it dies. |
+| `Public/BossLunge.h`, `Private/BossLunge.cpp` | `FBossLungeMath::ComputeLungeVelocity`: a dash's velocity is flat and never upward; in the air it is driven down at `LungeFallSpeed` or faster. |
+
+Between dashes and in its cooldown the boss still climbs like any other enemy.
+
+**Tunable values** (`BP_BossSlime` → Class Defaults → **Boss|Lunge**)
+
+| Property | Default | Effect |
+|---|---|---|
+| `Lunge Gravity Scale` | 6 | How many times heavier the boss is during a dash. 1 = no change. |
+| `Lunge Fall Speed` | 1500 cm/s | Downward speed forced on a dash that is in the air. 0 = gravity only. |
+
+**Verification.** Whole `GrantMoney` suite: 410 of 410. New tests: `Boss.Lunge.DashVelocityIsFlatAndNeverUpward`, `Boss.Slime.DashIsHeavyAndDoesNotClimb`, and `Boss.Slime.DashIntoAWallStaysOnTheGround`, which dashes the boss into a wall taller than itself in a ticking test world and checks it never climbs, never has gravity off and never leaves the ground. That last test was confirmed to fail when climbing during the dash is allowed again. Not verified in the Editor.
+
+**Yes/no checks for the developer**
+1. When the boss dashes into a rock, tree, wall or cliff, does it stop against it instead of going up it?
+2. If a dash runs off a ledge, does the boss drop straight down instead of sailing forward?
+3. After a dash, does the boss still climb obstacles to reach you, at the normal slow rate?
+4. Does the boss only start a windup while standing on the ground?
+
 ## Verification handoff
 
 Historical checks: regular squish 2/2; boss squish 10/10 in that stage; first-dash stage 11/11. Developer reported the look and later dash behavior worked; verify detailed crowd/rest/bounds behavior separately. These are different historical runs, not totals to add together.

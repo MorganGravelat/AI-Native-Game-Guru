@@ -604,7 +604,7 @@ bool AEnemyBase::FindClimbableObstacle(const FVector& Direction, FHitResult& Out
 void AEnemyBase::UpdateClimbing(const FVector& Direction)
 {
 	FHitResult Hit;
-	const bool bBlocked = ClimbSpeed > 0.0f && FindClimbableObstacle(Direction, Hit);
+	const bool bBlocked = ClimbSpeed > 0.0f && CanClimbNow() && FindClimbableObstacle(Direction, Hit);
 
 	if (bBlocked && !bIsClimbing)
 	{

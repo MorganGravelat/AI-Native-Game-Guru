@@ -87,6 +87,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss|Lunge", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float FirstDashLeadStrength = 0.0f;
 
+	// How much heavier the boss is while it dashes: its gravity is multiplied by this for the length of
+	// each dash, so if the dash leaves the ground it drops straight back. 1 = no change.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss|Lunge", meta = (ClampMin = "1.0", ClampMax = "20.0"))
+	float LungeGravityScale = 6.0f;
+
+	// While a dash is in the air the boss is driven down at this speed or faster, and it never rises. Stops
+	// a dash that runs off a ledge or hits an obstacle from sailing through the air. 0 = gravity only.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss|Lunge", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float LungeFallSpeed = 1500.0f;
+
 	// Body colour, and the colour it fades to during the windup. Applied to ColorParameterName of
 	// BodyMaterialBase; values above 1 glow brighter.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Boss|Visual")
@@ -148,6 +158,9 @@ protected:
 	virtual void HandleDeath(AActor* Killer) override;
 	virtual bool GetSquishOverride(float& OutSwing) const override;
 
+	// No climbing during a windup or a dash: the dash stays on the ground (see CanClimbNow on AEnemyBase).
+	virtual bool CanClimbNow() const override;
+
 private:
 	// The flat direction toward the target and how far a lunge along it may safely go (leading the target's
 	// velocity if bLungeLeadsTarget is on). False if there is no target or no arena.
@@ -159,8 +172,15 @@ private:
 
 	void ApplyTelegraph(float WindupAlpha);
 
+	// Makes the boss heavy for a dash (LungeGravityScale) and puts its normal gravity back afterwards.
+	void SetLungeGravity(bool bHeavy);
+
 	FBossLungeState LungeState;
 	FVector LungeDirection = FVector::ForwardVector;
+
+	// The movement component's gravity scale from before the current dash, while bLungeGravityApplied.
+	float GravityScaleBeforeLunge = 1.0f;
+	bool bLungeGravityApplied = false;
 
 	// The arena the lunge stays inside, its override (SetArenaOverride) and the target's velocity
 	// (GetTargetVelocity, which a test double overrides) all live on AEnemyBase since SCRUM-X3.
