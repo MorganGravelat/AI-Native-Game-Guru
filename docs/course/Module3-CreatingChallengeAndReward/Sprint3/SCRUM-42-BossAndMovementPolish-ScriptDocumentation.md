@@ -96,6 +96,10 @@ Between dashes and in its cooldown the boss still climbs like any other enemy.
 3. After a dash, does the boss still climb obstacles to reach you, at the normal slow rate?
 4. Does the boss only start a windup while standing on the ground?
 
+## Later boss attacks
+
+The splitting slam and the half-health sky fall are Module 4 work: see `Module4-FromPrototypeToProduct/Sprint3/SCRUM-X9-BossAttacks-ScriptDocumentation.md`.
+
 ## Verification handoff
 
 Historical checks: regular squish 2/2; boss squish 10/10 in that stage; first-dash stage 11/11. Developer reported the look and later dash behavior worked; verify detailed crowd/rest/bounds behavior separately. These are different historical runs, not totals to add together.

@@ -2,8 +2,8 @@
 
 // NO-TEST: dev-only console command glue (parses arguments and forwards to already-tested calls:
 // ARunController::AdvanceRun, UStatsComponent::SetBaseStat, UHealthComponent::Heal,
-// UTemporaryEffectComponent::ApplyEffect and ABossSlimeEnemy::SetDebugMaxHealthOverride, which has its
-// own test). Compiled out of shipping builds.
+// UTemporaryEffectComponent::ApplyEffect, ABossSlimeEnemy::ReadySlam, RequestSkyFall and
+// ABossSlimeEnemy::SetDebugMaxHealthOverride, which have their own tests). Compiled out of shipping builds.
 
 #if !UE_BUILD_SHIPPING
 
@@ -20,6 +20,7 @@
 #include "StatsComponent.h"
 #include "TemporaryEffect.h"
 #include "TemporaryEffectComponent.h"
+#include "TotemOfferComponent.h"
 
 namespace
 {
@@ -80,6 +81,42 @@ namespace
 			}
 
 			UE_LOG(LogTemp, Log, TEXT("GrantMoney.BossHealth: boss max health is %.0f (current boss and later spawns)."), Amount);
+		}));
+
+	// "GrantMoney.BossSlam": the slam (and split) without waiting for its cooldown.
+	FAutoConsoleCommandWithWorldAndArgs GBossSlamCommand(
+		TEXT("GrantMoney.BossSlam"),
+		TEXT("Dev only. The boss slams and splits as soon as it is between lunge combos, on the ground and has you in range."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
+		{
+			const ABossEncounter* Encounter = ABossEncounter::Find(World);
+			ABossSlimeEnemy* Boss = Encounter ? Cast<ABossSlimeEnemy>(Encounter->GetBoss()) : nullptr;
+			if (!Boss)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.BossSlam: there is no slime boss. Use GrantMoney.SkipToBoss first."));
+				return;
+			}
+
+			Boss->ReadySlam();
+			UE_LOG(LogTemp, Log, TEXT("GrantMoney.BossSlam: the slam is ready."));
+		}));
+
+	// "GrantMoney.BossSkyFall": the half-health sky fall without bringing the boss to half health.
+	FAutoConsoleCommandWithWorldAndArgs GBossSkyFallCommand(
+		TEXT("GrantMoney.BossSkyFall"),
+		TEXT("Dev only. The boss flies up, grows giant and falls on the player, as soon as it is in one piece."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
+		{
+			const ABossEncounter* Encounter = ABossEncounter::Find(World);
+			ABossSlimeEnemy* Boss = Encounter ? Cast<ABossSlimeEnemy>(Encounter->GetBoss()) : nullptr;
+			if (!Boss)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.BossSkyFall: there is no slime boss. Use GrantMoney.SkipToBoss first."));
+				return;
+			}
+
+			Boss->RequestSkyFall();
+			UE_LOG(LogTemp, Log, TEXT("GrantMoney.BossSkyFall: on its way."));
 		}));
 
 	// "GrantMoney.PlayerHealth 100000": a near-invulnerable player to watch a long fight, or a tiny one to die quickly.
@@ -183,6 +220,19 @@ namespace
 			}
 
 			UE_LOG(LogTemp, Log, TEXT("GrantMoney.GiveFrenzy: permanently 10%% shorter attack interval."));
+		}));
+
+	// "GrantMoney.TotemOffer": opens the menu of a charged totem without a totem (SCRUM-X10).
+	FAutoConsoleCommandWithWorldAndArgs GTotemOfferCommand(
+		TEXT("GrantMoney.TotemOffer"),
+		TEXT("Dev only. Opens the powerup menu of a fully charged totem."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
+		{
+			AGrantMoneyPlayerCharacter* Player = Cast<AGrantMoneyPlayerCharacter>(UGameplayStatics::GetPlayerPawn(World, 0));
+			if (!Player || !Player->GetTotemOffers()->BeginOffer())
+			{
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.TotemOffer: needs a player pawn, no menu already open, and a powerup left to offer."));
+			}
 		}));
 
 	// "GrantMoney.GiveTotemBuff [Name]": grants one of the real totem rewards (Swiftness, Might, Frenzy,

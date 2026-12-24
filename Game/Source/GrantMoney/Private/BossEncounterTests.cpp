@@ -6,6 +6,7 @@
 #include "BossSlimeEnemy.h"
 #include "Components/BoxComponent.h"
 #include "EnemyBase.h"
+#include "EnemyEmergenceComponent.h"
 #include "EnemySpawner.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -546,6 +547,81 @@ bool FBossEncounterLevelScalingTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("It arrives at full health"), Boss->GetHealth()->GetHealth(), BaseHealth * 3.0f, 0.5f);
     TestEqual(TEXT("Boss damage x1.7"), Boss->GetStats()->GetStat(EGrantMoneyStat::ContactDamage), BaseDamage * 1.7f, 0.05f);
     TestEqual(TEXT("The boss takes the level's colour"), Cast<ABossSlimeEnemy>(Boss)->BodyColor, Lava);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossEncounterCatchUpTest,
+    "GrantMoney.Boss.Encounter.BossLeftFarBehindComesUpNearThePlayer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossEncounterCatchUpTest::RunTest(const FString& Parameters)
+{
+    BossEncounterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    Scene.EnterBossPhase();
+    ABossSlimeEnemy* Boss = Cast<ABossSlimeEnemy>(Scene.Encounter->GetBoss());
+    if (!TestNotNull(TEXT("The boss is here"), Boss))
+    {
+        return false;
+    }
+
+    // In a test world nobody controls the player, so the boss is told whom to chase.
+    Boss->SetTargetOverride(Scene.Player);
+
+    // This map is only 20 m across, so "far" is scaled down with it. No attacks: only the chase matters here.
+    Boss->CatchUpDistance = 800.0f;
+    Boss->CatchUpMinDistance = 300.0f;
+    Boss->CatchUpMaxDistance = 600.0f;
+    Boss->LungeTriggerRange = 0.0f;
+    Boss->SlamCooldownSeconds = 1000.0f;
+    Boss->SkyFallHealthFraction = 0.0f;
+    const float ArrivalSeconds = Boss->FindComponentByClass<UEnemyEmergenceComponent>()->Duration;
+
+    auto Tick = [&Scene](float Seconds)
+    {
+        for (float Elapsed = 0.0f; Elapsed < Seconds; Elapsed += 0.05f)
+        {
+            Scene.WorldWrapper.TickTestWorld(0.05f);
+        }
+    };
+
+    // Up out of the ground, then far away in a corner.
+    Tick(2.0f);
+    TestFalse(TEXT("Arrived"), Boss->IsEmerging());
+    TestEqual(TEXT("Close enough at the start: no catching up"), Boss->GetCatchUps(), 0);
+    Boss->SetActorLocation(FVector(100.0, 100.0, 120.0), false, nullptr, ETeleportType::TeleportPhysics);
+
+    float Elapsed = 0.0f;
+    for (; Elapsed < 4.0f && (Boss->GetCatchUps() == 0 || Boss->IsEmerging()); Elapsed += 0.05f)
+    {
+        Scene.WorldWrapper.TickTestWorld(0.05f);
+    }
+
+    const float Distance = static_cast<float>(FVector::Dist2D(Boss->GetActorLocation(), BossEncounterTest::PlayerLocation));
+    TestEqual(TEXT("It caught up once"), Boss->GetCatchUps(), 1);
+    TestTrue(FString::Printf(TEXT("Quickly (%.2f s)"), Elapsed), Elapsed < 1.6f);
+    TestTrue(FString::Printf(TEXT("Next to the player (%.0f cm)"), Distance), Distance >= 299.0f && Distance <= 601.0f);
+    TestTrue(TEXT("On playable ground"), Scene.Map.Arena.IsFootprintPlayable(Boss->GetActorLocation(), Boss->GetSimpleCollisionRadius()));
+    TestFalse(TEXT("Visible and in the fight again"), Boss->IsHidden() || !Boss->CanBeTargeted());
+    // It goes back to its own arrival speed on its next frame.
+    Scene.WorldWrapper.TickTestWorld(0.05f);
+    TestEqual(TEXT("Its own arrival speed again"), Boss->FindComponentByClass<UEnemyEmergenceComponent>()->Duration, ArrivalSeconds);
+    TestTrue(TEXT("Same health: nothing is lost or restored"), Boss->GetHealth()->GetHealthFraction() == 1.0f);
+
+    // Never in the middle of an attack.
+    Boss->SetActorLocation(FVector(100.0, 100.0, 120.0), false, nullptr, ETeleportType::TeleportPhysics);
+    Boss->SlamCooldownSeconds = 0.0f;
+    Boss->ReadySlam();
+    Tick(0.3f);
+    if (Boss->IsSlamming())
+    {
+        TestEqual(TEXT("Not while slamming"), Boss->GetCatchUps(), 1);
+    }
     return true;
 }
 

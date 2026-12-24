@@ -219,7 +219,7 @@ bool FBossSlimeHealthOverrideTest::RunTest(const FString& Parameters)
         BossSlimeTest::FScene Scene;
         if (Scene.Create(*this, BossSlimeTest::OpenBoss, BossSlimeTest::OpenPlayer))
         {
-            TestTrue(TEXT("Back to the class default"), Scene.Boss->GetHealth()->GetMaxHealth() < 5000.0f);
+            TestEqual(TEXT("Back to the class default"), Scene.Boss->GetHealth()->GetMaxHealth(), GetDefault<ABossSlimeEnemy>()->BossMaxHealth);
         }
     }
 

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "EnemyBase.h"
+#include "SteppedAnimInstance.h"
 #include "SlimeEnemy.generated.h"
 
 class UStaticMeshComponent;
@@ -59,6 +60,10 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void HandleDeath(AActor* Killer) override;
 
+	// Puts the mesh back to its resting shape at once, in the middle of a squish. Does nothing while emerging
+	// (emergence owns the shape then).
+	void RestoreRestPose();
+
 	// Lets a subclass take over the body shape for a while (the boss does this for its lunge). Return true
 	// and set OutSwing (see ComputeSwingPose) to hold that shape instead of the walking squish; the body eases
 	// into it and back out again when this returns false. Normal slimes never override.
@@ -67,6 +72,9 @@ protected:
 	// The placeholder rises out of the ground when the slime emerges. To use a real mesh later, swap the
 	// mesh on PlaceholderMesh, or override this to return the new mesh component; nothing else changes.
 	virtual USceneComponent* GetEmergenceVisual() const override;
+
+	// Out of the squish first, or the half-squished shape would be taken for its normal one.
+	virtual void PrepareToSink() override { RestoreRestPose(); }
 
 	// Temporary stand-in until the slime mesh exists. Visual only: the capsule owns collision.
 	// Replace the mesh or hide this component without touching gameplay.
@@ -92,4 +100,7 @@ private:
 	float OverrideSwing = 0.0f;
 
 	bool bMeshAtRest = true;
+
+	// When the held shape changes (UAnimationStyleSettings). The squish itself runs on smoothly underneath.
+	FSteppedPoseClock PoseClock;
 };
