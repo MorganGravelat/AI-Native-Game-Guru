@@ -1,6 +1,7 @@
 #include "EnvironmentPlacer.h"
 
 #include "MapArrays.h"
+#include "TerrainHeightField.h"
 #include "Math/RandomStream.h"
 
 namespace
@@ -70,7 +71,8 @@ namespace
 bool FEnvironmentPlacer::Populate(
     const FGrantMoneyMapData& Map,
     const FEnvironmentSettings& Settings,
-    TArray<FEnvironmentPlacement>& OutPlacements)
+    TArray<FEnvironmentPlacement>& OutPlacements,
+    const TArray<uint8>* TakenCells)
 {
     OutPlacements.Reset();
 
@@ -206,7 +208,15 @@ bool FEnvironmentPlacer::Populate(
     // 6) Greedy pass. Accepting in shuffled order means any prefix of the
     //    result is itself a valid layout, which is how Density is applied.
     TArray<uint8> Occupied;
-    Occupied.Init(0, W * H);
+
+    if (TakenCells && TakenCells->Num() == W * H)
+    {
+        Occupied = *TakenCells;
+    }
+    else
+    {
+        Occupied.Init(0, W * H);
+    }
 
     TArray<uint8> Walk = Base;
     TArray<uint8> Visited;
@@ -300,5 +310,34 @@ bool FEnvironmentPlacer::Populate(
         FMath::CeilToInt(Density * static_cast<float>(Accepted.Num())));
 
     OutPlacements.Append(Accepted.GetData(), Target);
+    return true;
+}
+
+bool FEnvironmentTerrainFit::GetFootprintHeight(const FTerrainHeightField& Terrain, const FEnvironmentPlacement& Placement, float& OutHeight)
+{
+    OutHeight = 0.0f;
+
+    const FIntPoint First(Placement.CellX, Placement.CellY);
+    if (!Terrain.IsFlat(First))
+    {
+        return false;
+    }
+
+    const int32 Steps = Terrain.GetHeightSteps(First);
+    const int32 Footprint = FMath::Max(1, Placement.FootprintCells);
+
+    for (int32 DX = 0; DX < Footprint; ++DX)
+    {
+        for (int32 DY = 0; DY < Footprint; ++DY)
+        {
+            const FIntPoint Cell(Placement.CellX + DX, Placement.CellY + DY);
+            if (!Terrain.IsFlat(Cell) || Terrain.GetHeightSteps(Cell) != Steps)
+            {
+                return false;
+            }
+        }
+    }
+
+    OutHeight = Steps * Terrain.GetStepHeight();
     return true;
 }

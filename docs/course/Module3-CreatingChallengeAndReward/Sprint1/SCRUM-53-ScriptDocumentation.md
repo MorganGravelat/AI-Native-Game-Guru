@@ -381,7 +381,7 @@ SCRUM-53: Add rare permanent stat boost drops
 - **SAY:** "One function: add a modifier and never remove it. That's what 'permanent' means here."
 
 ### 4. Rare drops and tests
-- **SHOW:** the slime's `Bonus Pickup Drops` and the test run. *(media 05, 06)*
+- **SHOW:** the slime's `Bonus Pickup Drops` and the test run. *(media 05)*
 
 ### 5. Play it
 - **DO:** chances at 1.0 for the demo; collect each boost; show the stat and the behaviour change. *(media 07 to 11)*
@@ -401,21 +401,26 @@ SCRUM-53: Add rare permanent stat boost drops
 
 # Media Capture List
 
-Store under `Media/SCRUM-53/` (outside the repository). Only record what actually happens.
+Store under `Media/SCRUM-53/` (outside the repository). Keep the file names below so captured media still match; numbering has gaps where shots were dropped.
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 01 | `01-branch.png` | Screenshot | `git branch --show-current` → `SCRUM-53-Create-enemy-Drop-stat-boosts` | Ticket branch |
-| 02 | `02-existing-systems-map.png` | Screenshot | AI answer mapping requirements to `UStatsComponent`, `APickupBase`, `BonusPickupDrops`, `UAttackHitComponent` | Reuse before new code |
-| 03 | `03-weapon-effective-stats.png` | Screenshot | `StarterWeaponComponent.cpp` `GetEffective*` and `FireAt` | Boosts change the shots |
-| 04 | `04-stat-boost-pickup.png` | Screenshot | `StatBoostPickup.cpp` `ApplyBoost`, `OnCollected`, subclasses | The whole effect is one modifier |
-| 05 | `05-slime-bonus-drops.png` | Screenshot | Slime Details → `Bonus Pickup Drops`, four entries at 0.01 | Rare, editable chances |
-| 06 | `06-tests-pass.png` | Screenshot | `run_tests.py` / Automation with `GrantMoney.Pickups.StatBoost` expanded | Tests green |
-| 07 | `07-boost-drop.mp4` | Clip | Chances 1.0, kill a slime: four coloured spheres + XP orb | Drops work |
-| 08 | `08-max-health-no-heal.mp4` | Clip | Hurt player, collect red; Health shows max 110, current unchanged | Max-only rule |
-| 09 | `09-damage-boost.mp4` | Clip | Before/after hit on a slime (10 → 12) | Damage boost |
-| 10 | `10-attack-speed.mp4` | Clip | Fire rate before/after several yellow boosts | Attack interval boost |
-| 11 | `11-penetration.mp4` | Clip | Two blue boosts, 4 slimes in a line, one orb hits 3 | Penetration rule |
-| 12 | `12-icon-billboard.mp4` | Clip | `BP_DamageBoost` with an icon; orbit the camera | Faces the camera (**confirms 8.4**) |
-| 13 | `13-sound-and-effect.mp4` | Clip | Pickup with sound and Niagara effect | Feedback hooks |
-| 14 | `14-output-log.png` | Screenshot | Output Log filtered `StatBoostPickup` | One application per pickup |
+**Setup for the Play clips (07–13):**
+- Press **Play** in `PlayGame1`, open the console (**`**) and run `GrantMoney.PlayerHealth 100000` so the run does not end (not for 08; see that row).
+- To make a kill drop all four boosts: press **F8**, select a slime near the player and in **Details → Enemy|Drops → Bonus Pickup Drops** set each entry's **Drop Chance** to **1.0**; press **F8** and let the weapon kill it. Repeat on another slime for more boosts. (For many boosts, set the chances to 1.0 in **BP_SlimeEnemy** Class Defaults and close without saving.)
+- If a level-up screen appears, pick an upgrade that does not touch the stat being filmed (Move Speed is safe), or retake.
+- Keep **Window → Output Log** open, filtered on `StatBoostPickup`. Everything changed during Play resets on Stop; do not save the map.
+
+| File | What to record |
+|---|---|
+| `01-branch.png` | The AI chat with the developer's request from Part C, row 1 ("Act as a Principal Unreal Engine C++ Developer… ask any clarifying questions…"), and the AI's list of clarifying questions below it. (The file name is historical; it now holds the prompt.) |
+| `02-existing-systems-map.png` | The AI's reply (Part C, row 2) mapping requirements to existing code (`UStatsComponent`, `APickupBase`, `BonusPickupDrops`, `UAttackHitComponent`) and naming the two gaps: the weapon ignored the Damage stat, and health healed on a max-health gain. |
+| `03-weapon-effective-stats.png` | `Private/StarterWeaponComponent.cpp` framed on **GetEffectiveDamage**, **GetEffectiveFireInterval** and **GetEffectivePenetration**. |
+| `04-stat-boost-pickup.png` | `Private/StatBoostPickup.cpp`: **ApplyBoost** (one `AddModifier`), **OnCollected**, and the ready-made subclass constructors (Max Health +10, Damage +2, Attack Speed −5%, Penetration +1, each with its own glow colour). |
+| `05-slime-bonus-drops.png` | **BP_SlimeEnemy** Class Defaults, **Details → Enemy\|Drops → Bonus Pickup Drops** expanded: four entries (MaxHealth, Damage, AttackSpeed, Penetration boost) at **Drop Chance 0.01**. Close without saving. |
+| `07-boost-drop.mp4` | Stand still while the weapon kills a slime set to drop everything: four coloured spheres (red, orange, yellow, blue) and the XP orb appear where it died and fly to the player, with one `gained … (permanent)` log line per boost. |
+| `08-max-health-no-heal.mp4` | Start Play without `GrantMoney.PlayerHealth` and run `GrantMoney.DamagePlayer 30` (HUD shows **70 / 100**). Set one slime's **MaxHealth** drop to 1.0 only, collect the red boost and move away from slimes: the bar reads **70 / 110**. |
+| `09-damage-boost.mp4` | With a slime's **Health → Current Health** selected and `slomo 0.3`, one orb takes it 30 → 20; collect one orange Damage boost, then a fresh slime goes 30 → **18** from one orb. |
+| `10-attack-speed.mp4` | ~5 s of normal firing (about one orb per second), collect several yellow boosts (AttackSpeed chance 1.0 only), then ~5 s of visibly faster firing. |
+| `11-penetration.mp4` | Collect two blue boosts; F8, clear slimes with `GrantMoney.DamageEnemies 1000`, set the spawner's **Max Active Enemies At Start/At End = 0**, and place four **BP_SlimeEnemy** in a line 1 m apart from 4 m out with **Move Speed = 0**. With `slomo 0.3`, one orb passes through the first three (each loses 10) and the fourth stays at 30. |
+| `12-icon-billboard.mp4` | Following **6A** steps 1–4, `BP_DamageBoost` with an **Icon** texture as a slime's Damage drop (chance 1.0); in Play let it drop, F8 and orbit the camera around it: the image always faces the camera and there is no sphere. (If the icon is grey or missing, record that; see 8.4.) |
+| `13a-sound-and-effect.png` | `BP_DamageBoost` → Class Defaults → Details, **Pickup \| Feedback** expanded, showing **Pickup Sound** and **Pickup Effect** (any Niagara system) set. |
+| `13-sound-and-effect.mp4` | With audio: collect the `BP_DamageBoost` in Play: the sound plays once and the effect appears on the player. |

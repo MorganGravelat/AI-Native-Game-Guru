@@ -567,7 +567,7 @@ Over screen already proved works."
 ### 3. The explosion upgrade
 - **SAY:** "The trickiest one: an orb that bursts once it's spent, hitting everyone nearby exactly once —
   never double-hitting whoever it already struck directly."
-- **SHOW:** `MagicOrbProjectile.cpp`'s `Explode()` next to `AttackHitComponent.cpp`'s `TryAreaHit`.
+- **SHOW:** `MagicOrbProjectile.cpp`'s `TriggerExplosion()` next to `AttackHitComponent.cpp`'s `TryAreaHit`.
   *(media 04)*
 
 ### 4. Multi-projectile firing
@@ -599,19 +599,33 @@ anything — upgrades should do once the boss shows up."
 
 # Media Capture List
 
-Store under `Media/SCRUM-36/` (outside the repository). Only record what actually happens.
+Store under `Media/SCRUM-36/`, named exactly as below so already-captured media still match (numbering has gaps where shots were dropped).
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 01 | `01-branch.png` | Screenshot | `git branch --show-current` | Branch (decide per §12) |
-| 02 | `02-level-component.png` | Screenshot | `LevelComponent.cpp`'s `HandleStatChanged` | Thresholds, excess XP, multi-level crossing |
-| 03 | `03-upgrade-queue.png` | Screenshot | `UpgradeComponent.cpp`'s `PresentNextChoice` | Safe queueing of multiple level-ups |
-| 04 | `04-explosion.png` | Screenshot | `MagicOrbProjectile.cpp` `Explode()` next to `AttackHitComponent.cpp` `TryAreaHit` | No double-damage, penetration ignored by design |
-| 05 | `05-multi-projectile.png` | Screenshot | `StarterWeaponComponent.cpp` `TryFire`'s branch | Default path unchanged |
-| 06 | `06-tests-pass.png` | Screenshot | `run_tests.py` output, 121/121 | Tests green |
-| 07 | `07-create-wbp-levelup.mp4` | Clip | Creating `WBP_LevelUp`, setting its parent class, naming the six widgets | Editor setup (§2) |
-| 08 | `08-level-up-pauses.mp4` | Clip | Leveling up; everything freezes; the choice screen appears | Pause requirement |
-| 09 | `09-pick-upgrade.mp4` | Clip | Picking an upgrade; game resumes; the weapon visibly changed (e.g. extra orb, explosion) | Upgrade applies and is visible |
-| 10 | `10-stack-limit.mp4` | Clip | Picking the same upgrade until it disappears from the choices | Stack limit enforced |
-| 11 | `11-queued-choices.mp4` | Clip | A big XP pickup crossing two levels at once; two choices presented back to back; resumes once after the second | Queued choices |
-| 12 | `12-restart-clears-progression.mp4` | Clip | Restart; HUD shows Level 1, 0 XP | Restart clears progression |
+### Capture — how it was built
+
+| File | What to record |
+|---|---|
+| `01-branch.png` | The AI chat with the SCRUM-36 brief (section B5) on screen: reuse `StatsComponent`, keep excess XP, offer up to three upgrades, pause while choosing, apply through the stats interface. Include the start of the AI's reply listing the files it inspected. |
+| `02-level-component.png` | `LevelComponent.cpp`, `HandleStatChanged`: the early return for non-`Experience` stats and the `while` loop that subtracts a threshold, adds a level and broadcasts `OnLevelUp`. |
+| `03-upgrade-queue.png` | `UpgradeComponent.cpp`: `NotifyLevelGained` adding to `PendingChoices`, then `PresentNextChoice` firing `OnChoiceReady` again or `OnChoicesResolved` when the queue is empty. |
+| `04a-explosion.png` | `MagicOrbProjectile.cpp`, `TriggerExplosion`: the `bHasExploded` guard and the `TryAreaHit` loop. |
+| `04b-explosion.png` | `AttackHitComponent.cpp`, `TryAreaHit` checking the already-hit set. |
+| `05-multi-projectile.png` | `StarterWeaponComponent.cpp`: the single `SelectTarget()` call in `TryFire`, then `FireStaggeredVolley` using `ProjectileStaggerSeconds` (0.08 s). |
+| `07a-create-wbp-levelup.png` | `Content/UI/WBP_LevelUp` open in the Widget Blueprint Editor, **Class Settings → Parent Class = LevelUpWidget** in Details. Close without changes. |
+| `07b-create-wbp-levelup.png` | Same widget, the **Hierarchy** panel with `Option1Text`/`Option1Button` through `Option3Text`/`Option3Button` all visible. |
+
+### Setup for the gameplay clips
+
+- Open **PlayGame1**, press Play and run `GrantMoney.PlayerHealth 100000`.
+- Level up with `GrantMoney.GiveXp <n>` (thresholds 10, 15, 20, 25, 30…).
+- Keep the HUD's level, XP bar and upgrade list in frame. The level-up screen pauses the game and frees the mouse.
+
+### Capture — gameplay
+
+| File | What to record |
+|---|---|
+| `08-level-up-pauses.mp4` | With slimes moving nearby, run `GrantMoney.GiveXp 10` and hold 4–5 s: HUD goes to Level 2, the level-up screen shows up to three upgrades, and slimes, orbs and the timer freeze. |
+| `09-pick-upgrade.mp4` | Pick **Projectile Count** (GiveXp again until offered), play on until a slime is within ~8 m: each shot is two orbs at the same slime, one right after the other. Optional `slomo 0.3`. For the explosion (built but not in the pool): F8 → player → **StarterWeapon → Weapon → Explosion Radius = 200**, F8, and watch a hit burst red. |
+| `10-stack-limit.mp4` | Pick **Penetration** every time it is offered (`GrantMoney.GiveXp 30` repeatedly, cut between picks) until the HUD shows "Penetration x3 (max)", then level up 2–3 more times: it is never offered again. |
+| `11-queued-choices.mp4` | In a fresh run at Level 1, run `GrantMoney.GiveXp 30`: HUD jumps to Level 3 with "5 / 20 XP", and two choice screens appear back to back; the game resumes after the second pick. |
+| `12-restart-clears-progression.mp4` | Take a couple of upgrades, run `GrantMoney.DamagePlayer 200000`, click **Restart** on Game Over: the new run shows Level 1, "0 / 10 XP" and an empty upgrade list. |

@@ -18,7 +18,7 @@ namespace
 	const TCHAR* AuraRingMaterialPath = TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial");
 
 	// The engine cylinder is 100 cm wide and 100 cm tall.
-	constexpr double EngineShapeSize = 100.0;
+	constexpr double AuraShapeSize = 100.0;
 	constexpr double AuraRingThickness = 2.0;
 
 	// Emissive values above 1 glow; the ring should read clearly from the map camera.
@@ -233,8 +233,8 @@ void UTemporaryEffectComponent::ShowAura(FActiveTemporaryEffect& Active)
 		Ring->SetGenerateOverlapEvents(false);
 		Ring->SetCanEverAffectNavigation(false);
 		Ring->SetCastShadow(false);
-		const double Diameter = 2.0 * Effect.AuraRadius / EngineShapeSize;
-		Ring->SetRelativeScale3D(FVector(Diameter, Diameter, AuraRingThickness / EngineShapeSize));
+		const double Diameter = 2.0 * Effect.AuraRadius / AuraShapeSize;
+		Ring->SetRelativeScale3D(FVector(Diameter, Diameter, AuraRingThickness / AuraShapeSize));
 		Ring->SetRelativeLocation(FVector(0.0, 0.0, -FeetOffset + AuraRingThickness));
 		if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, AuraRingMaterialPath))
 		{

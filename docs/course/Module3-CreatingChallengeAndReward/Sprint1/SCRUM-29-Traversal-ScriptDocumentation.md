@@ -60,6 +60,32 @@ See §8. Fixed with one line in the constructor.
   once `MaxStepHeight` was large enough — not caught by a test first, since nothing was broken to catch;
   caught by checking the actual mechanism instead of only the exposed property.*
 
+### 6.2 Step height is not Megabonk climbing (correction, December 2026)
+- **Symptom:** found while setting up the recording. A 50 cm test block was stepped over in one instant
+  hop, and anything taller than `MaxStepHeight` (90 cm) was slid along and walked around. The ticket asks
+  for Megabonk-style traversal: enemies slowly slide up *any* obstacle in their path, at a steady rate,
+  and over the top.
+- **Cause:** Steps 4–5 above read "slide up terrain" as the engine's step-up. Step-up is a fixed height
+  limit with an instant step, not a climb, so it can never give the slow, any-height climb the ticket
+  describes.
+- **Fix:** a real climb on `AEnemyBase`, still built on the engine's own movement modes:
+  - Each tick, a slightly shrunk copy of the capsule is swept 10 cm toward the target. If it hits
+    something too steep to walk on that faces the movement roughly head-on (`IsClimbableSurface`), the
+    enemy switches to `MOVE_Flying` (no gravity). Its input is then mostly straight up, at the new
+    `ClimbSpeed` (80 cm/s), with a small push into the face; the movement component's own sliding turns
+    that into a steady climb.
+  - Once the sweep is clear, the enemy leaves the wall moving toward the target and goes back to falling,
+    so it carries on over the top. If it drops back against the face, it just climbs again.
+  - `MaxStepHeight` drops to 10 cm, only enough to smooth over seams, so real obstacles are climbed.
+  - Other enemies count as obstacles, so crowds pile up the same way. `CanCharacterStepUpOn = ECB_Yes`
+    (6.1) still matters: it lets a climber stand on top of the enemy it climbed.
+  - New `AEnemyBase::NoClimbTag` (`GrantMoney.NoEnemyClimb`) on an actor or component makes it
+    unclimbable. `FMapBoundaryGenerator` puts it on the boundary wall, so climbing can never leave the map.
+  - Changed files: `EnemyBase.h/.cpp`, `MapBoundaryGenerator.h/.cpp`, `EnemyBaseTests.cpp`,
+    `TileMapRendererTests.cpp`.
+- *Lesson: check the mechanic against the ticket's described feel, not only against a property that
+  sounds like it.*
+
 ## Reproduction prompt
 
 This is an adapted prompt for this lesson, not a verbatim historical exchange.
@@ -72,14 +98,29 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect EnemyBa
 
 Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Use CharacterMovement instead of inventing custom upward physics. | MaxStepHeight, floor angle, and movement setup. |
-| `02-SCRUM-29-Traversal-ScriptDocumentation.mp4` | The target capsule must allow other characters to step onto it. | CanCharacterStepUpOn and the engine-default correction. |
-| `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Verify it on real geometry. | Small obstacle, enemy crowd, and map-boundary checks. |
+**Setup for the in-level shot** (in `PlayGame1`):
+- Press **Play**, open the console (**`**) and run `GrantMoney.PlayerHealth 100000` so the run does not end.
+- Press **F8**, select the player in the **Outliner** → **StarterWeapon** → set **Weapon → Damage = 0** so the orbs do not kill the slimes; press **F8** again.
+- The spawner keeps adding slimes 9–15 m away (wanted here). If a level-up screen appears, pick any upgrade or retake.
+- Changes made during Play reset on Stop. Do not save the map.
+
+| File | What to record |
+|---|---|
+| `01a-SCRUM-29-Traversal-ScriptDocumentation.png` | `Public/EnemyBase.h`, the **Enemy\|Traversal** properties in frame: **ClimbSpeed = 80**, **MaxStepHeight = 10**, **MaxWalkableFloorAngle = 58** and **NoClimbTag**. |
+| `01b-SCRUM-29-Traversal-ScriptDocumentation.png` | `Private/EnemyBase.cpp`, function **UpdateClimbing**: the call to **FindClimbableObstacle** and the switch to **MOVE_Flying** in frame. |
+| `01c-SCRUM-29-Traversal-ScriptDocumentation.png` | `Private/EnemyBase.cpp`, function **StopClimbing** in frame. |
+| `01-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Optional. In Play, F8, select a climbing slime and change **Climb Speed** 80 → 300 → 20 so the climb rate changes live. |
+| `02a-SCRUM-29-Traversal-ScriptDocumentation.png` | The **AEnemyBase** constructor in `Private/EnemyBase.cpp` with the line `GetCapsuleComponent()->CanCharacterStepUpOn = ECB_Yes;` highlighted. |
+| `03-SCRUM-29-Traversal-ScriptDocumentation.mp4` | Before Play, add **+ (Quick Add) → Shapes → Cube**, Scale **X 0.5, Y 10, Z 1.5** (150 cm wall), and a second cube Scale **X 0.5, Y 2, Z 0.5** (50 cm block); press **End** to drop each, near the player start. Play, do the setup, stand 2–3 m behind the wall and let go of the keys: slimes slide up the faces at a steady rate, go over and drop toward you, and pile on each other as more arrive (optional `show collision`, `slomo 0.5`). Then run along the map's boundary wall so slimes bump it: they never climb it. Stop Play and delete both cubes. |
 
 ## Verification handoff
 
 Historical EnemyBase test run: 7/7 in the combined milestone; TraversalLimitsApplyToMovement covered configuration. Actual crowd stacking, floor-angle feel, and boundary behavior were pending in that source. Verify them on the real map.
+
+Climbing correction (6.2), branch `SCRUM-8-slime-wall-climb`: `GrantMoney.Combat.EnemyBase` 10/10 passed. New tests:
+`ClimbableSurfaceRule`, `ClimbsWallAtSteadySpeed` (a 200 cm wall in a test world: climbs at ClimbSpeed ±20%, ends past the
+wall) and `NoClimbTagIsNeverClimbed` (actor and component tag). `GrantMoney.Map` 2/2 passed, including the boundary wall
+tag check. `GrantMoney.Boss` 25/25 and `GrantMoney.Combat` 32/32 still pass. The climb's look on the real map is not yet
+verified in the Editor.
 
 No fresh code, build, test, packaging, or on-screen verification was performed by this documentation reorganization. Record Pass / Fail / Not run and the checkout used. Historical test totals in excerpts apply only to their original milestone.

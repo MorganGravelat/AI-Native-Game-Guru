@@ -69,7 +69,9 @@ void ULevelUpWidget::RefreshOptions()
         if (Texts[Index] && bHasOption)
         {
             const FGrantMoneyUpgradeDefinition& Option = Options[Index];
-            Texts[Index]->SetText(FText::Format(NSLOCTEXT("GrantMoneyUpgrades", "OptionFormat", "{0}\n{1}"), Option.DisplayName, Option.Description));
+            // The title and description depend on how many of the upgrade the player already has: a new
+            // attack reads "New: Orbiting Blades", its later levels "Orbiting Blades II" (SCRUM-X4).
+            Texts[Index]->SetText(FText::Format(NSLOCTEXT("GrantMoneyUpgrades", "OptionFormat", "{0}\n{1}"), Comp->GetOfferTitle(Option), Comp->GetOfferDescription(Option)));
         }
     }
 }

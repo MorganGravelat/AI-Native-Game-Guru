@@ -40,6 +40,9 @@ void UEnemyEmergenceComponent::Begin(USceneComponent* Visual)
 		return;
 	}
 
+	// Rising again after sinking: back to the normal shape first, which is what gets recorded below.
+	Cancel();
+
 	VisualComponent = Visual;
 	Elapsed = 0.0f;
 
@@ -51,32 +54,74 @@ void UEnemyEmergenceComponent::Begin(USceneComponent* Visual)
 		return;
 	}
 
+	CaptureRestPose(Visual);
+	bEmerging = true;
+	ApplyProgress(0.0f);
+	SetComponentTickEnabled(true);
+}
+
+void UEnemyEmergenceComponent::CaptureRestPose(USceneComponent* Visual)
+{
 	RestScale = Visual->GetRelativeScale3D();
 	RestLocation = Visual->GetRelativeLocation();
 
 	// Identity transform: the visual's bounds in its own space, before its component scale.
 	const FBoxSphereBounds LocalBounds = Visual->CalcBounds(FTransform::Identity);
 	RestBottomLocalZ = static_cast<float>(LocalBounds.Origin.Z - LocalBounds.BoxExtent.Z);
+}
 
-	bEmerging = true;
-	ApplyProgress(0.0f);
+void UEnemyEmergenceComponent::BeginSinking(USceneComponent* Visual)
+{
+	if (bEmerging || bSinking || bSunk)
+	{
+		return;
+	}
+
+	Elapsed = 0.0f;
+	if (!IsValid(Visual) || Duration <= UE_KINDA_SMALL_NUMBER)
+	{
+		// Nothing to animate, so there is no pose to restore later either.
+		VisualComponent = nullptr;
+		bSunk = true;
+		return;
+	}
+
+	VisualComponent = Visual;
+	CaptureRestPose(Visual);
+	bSinking = true;
 	SetComponentTickEnabled(true);
 }
 
 void UEnemyEmergenceComponent::Cancel()
 {
-	if (!bEmerging)
+	if (!bEmerging && !bSinking && !bSunk)
 	{
 		return;
 	}
 
 	ApplyProgress(1.0f);
 	bEmerging = false;
+	bSinking = false;
+	bSunk = false;
 	StopTicking();
 }
 
 void UEnemyEmergenceComponent::AdvanceEmergence(float DeltaSeconds)
 {
+	if (bSinking)
+	{
+		Elapsed += FMath::Max(0.0f, DeltaSeconds);
+		const float Remaining = 1.0f - Elapsed / FMath::Max(Duration, UE_KINDA_SMALL_NUMBER);
+		ApplyProgress(Remaining);
+		if (Remaining <= 0.0f)
+		{
+			bSinking = false;
+			bSunk = true;
+			StopTicking();
+		}
+		return;
+	}
+
 	if (!bEmerging)
 	{
 		return;

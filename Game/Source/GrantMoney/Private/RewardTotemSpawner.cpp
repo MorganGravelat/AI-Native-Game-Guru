@@ -124,8 +124,10 @@ void ARewardTotemSpawner::GatherCandidatePositions(const FSpawnArena& Arena, flo
 				continue;
 			}
 
-			const FVector Position = Arena.MapToWorld.TransformPosition(FVector(X * Arena.CellSize, Y * Arena.CellSize, 0.0));
-			if (Arena.IsFootprintPlayable(Position, Radius))
+			// On terrain (SCRUM-X2) a totem stands on the surface, and only where the ground around it is
+			// level: never on a ramp or against a cliff.
+			const FVector Position = Arena.GetCellSurfaceLocation(FIntPoint(X, Y));
+			if (Arena.IsFootprintPlayable(Position, Radius) && Arena.IsLevelGround(Position))
 			{
 				OutPositions.Add(Position);
 			}
@@ -161,7 +163,7 @@ bool ARewardTotemSpawner::TryPlaceAt(const FVector& Candidate, FVector& OutGroun
 	const FVector TraceEnd = Candidate - FVector(0.0, 0.0, GroundTraceHalfHeight);
 	if (!World->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, GroundTraceChannel, QueryParams)
 		|| GroundHit.ImpactNormal.Z < MinGroundNormalZ
-		|| FMath::Abs(GroundHit.ImpactPoint.Z - Arena.GetGroundZ()) > GroundHeightTolerance)
+		|| FMath::Abs(GroundHit.ImpactPoint.Z - Arena.GetGroundZAt(Candidate)) > GroundHeightTolerance)
 	{
 		return false;
 	}
@@ -218,6 +220,8 @@ void ARewardTotemSpawner::ConfigureTotem(ARewardTotem& Totem)
 		Totem.CustomMaterial = TotemMaterial;
 	}
 
+	Totem.bOfferChoice = bOfferChoice && EffectsOverride.IsEmpty();
+
 	if (EffectsOverride.Num() > 0)
 	{
 		Totem.Effects.Reset();
@@ -228,6 +232,12 @@ void ARewardTotemSpawner::ConfigureTotem(ARewardTotem& Totem)
 				Totem.Effects.Add(DuplicateObject<UTemporaryEffect>(Effect, &Totem));
 			}
 		}
+		return;
+	}
+
+	// The menu rolls its cards when it opens, so there is nothing to deal here.
+	if (bOfferChoice)
+	{
 		return;
 	}
 

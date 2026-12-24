@@ -57,13 +57,23 @@ Read CLAUDE.md and inspect the existing checkout before editing. Reuse EnemySpaw
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
+Raw media stays outside Git. Keep the file names below unchanged.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | The ramp plumbing already existed; inspect it first. | AtStart/AtEnd settings and elapsed-time input. |
-| `02-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | The exponent creates a gentle default without a curve asset. | DifficultyCurveExponent and optional curve precedence. |
-| `03-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | Pacing must be judged in play. | Early/late waves, safe radius, cap, pause, and stop at BossPhase. |
+### Setup for shot 03
+
+- Open **PlayGame1**, dock the **Output Log** and filter it with `EnemySpawner:`.
+- Press Play, run `GrantMoney.PlayerHealth 100000`, then F8 → player → **StarterWeapon → Weapon → Damage = 0** so slimes stay alive.
+- Still ejected, select the enemy spawner (not the RewardTotemSpawner) and set **Difficulty → Difficulty Ramp Seconds = 30** to squeeze the ramp into 30 s. Press F8 to return.
+- Don't save the map.
+
+| File | What to record |
+|---|---|
+| `01a-SCRUM-37-Difficulty-ScriptDocumentation.png` | The AI chat with the Reproduction prompt and the AI's reply that the At Start/At End fields already exist. |
+| `01b-SCRUM-37-Difficulty-ScriptDocumentation.png` | `BP_EnemySpawner` → **Class Defaults**, **Difficulty** category expanded: Spawn Interval (3.5 → 0.75 s), Batch Size (1 → 4), Max Active Enemies (6 → 30), Difficulty Ramp Seconds (150). |
+| `01c-SCRUM-37-Difficulty-ScriptDocumentation.png` | `EnemySpawner.cpp` with `GetDifficultyAlpha` and `GetCurrentSpawnInterval` in frame. |
+| `02a-SCRUM-37-Difficulty-ScriptDocumentation.png` | `EnemySpawner.cpp`, `GetDifficultyAlpha`: the `if (DifficultyCurve)` branch and the `FMath::Pow(Linear, DifficultyCurveExponent)` line in frame. |
+| `02b-SCRUM-37-Difficulty-ScriptDocumentation.png` | `BP_EnemySpawner` → Class Defaults, **Difficulty** category showing **Difficulty Curve** empty and **Difficulty Curve Exponent = 1.6**. |
+| `03-SCRUM-37-Difficulty-ScriptDocumentation.mp4` | Gameplay cut between moments: slimes arriving one at a time early (low difficulty % in the log), batches arriving late (100%), the log reading "spawned 0 of N … cap" once the cap fills (`GrantMoney.DamageEnemies 100` clears it), Escape pausing with no new log lines, and `GrantMoney.SkipToBoss` stopping normal spawning as the boss arrives. |
 
 ## Verification handoff
 

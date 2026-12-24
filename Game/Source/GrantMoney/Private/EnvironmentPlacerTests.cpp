@@ -12,8 +12,8 @@ namespace EnvTest
     // Synthetic map: valid square 6..57 with a wall slab at x=28..31, y=6..40.
     struct FTestMap
     {
-        uint16 Ground[N][N];
-        uint8 Valid[N][N];
+        uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+        uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
         FGrantMoneyMapData View;
 
         FTestMap()

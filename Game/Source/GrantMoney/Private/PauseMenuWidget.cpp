@@ -39,6 +39,25 @@ void UPauseMenuWidget::NativeConstruct()
             &UPauseMenuWidget::HandleQuit
         );
     }
+
+    if (MainMenuButton)
+    {
+        MainMenuButton->OnClicked.AddUniqueDynamic(
+            this,
+            &UPauseMenuWidget::HandleMainMenu
+        );
+    }
+}
+
+void UPauseMenuWidget::HandleMainMenu()
+{
+    GrantMoneyAudio::Play2D(this, ClickSound);
+
+    // The controller checks that going back is allowed and the game mode does it (SCRUM-X6).
+    if (AMapCameraPlayerController* MapPC = Cast<AMapCameraPlayerController>(GetOwningPlayer()))
+    {
+        MapPC->ReturnToMainMenu();
+    }
 }
 
 void UPauseMenuWidget::NativeDestruct()

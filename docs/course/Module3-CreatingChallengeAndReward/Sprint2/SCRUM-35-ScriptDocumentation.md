@@ -795,70 +795,56 @@ The test of a system is whether the second user needs the first one's code to ch
 
 # Media Capture List
 
-Store files under `Media/SCRUM-35/` (outside the repository, like the other tickets), named exactly as below. Numbers follow the order of the implementation steps. Only record what actually happens. Do not edit results.
+Store files under `Media/SCRUM-35/`, named exactly as below so already-captured media still match (numbering has gaps where shots were dropped).
 
-**Recording setup (do once):**
-- Resolution 1920×1080, Editor and PIE at the same size. Hide unrelated panels.
-- Output Log docked, with filter text `XpOrbPickup`. Run the console with the backtick key.
-- Player selected in the PIE **World Outliner** with the **Details** panel visible. Search the Details panel for `Experience` so the running total stays on screen.
-- At least 4 slimes in the level, plus a clear stretch of open floor for sprinting.
-- For the sprint clips, set the player's `Max Walk Speed` to about 1000 while playing, and say so in the voice-over. Reset afterwards.
-- Keep the clips short (10 to 25 seconds) and cut idle time.
-- For radius clips, either keep the player a known distance from the orb or use a temporary `DrawDebugSphere`. Do not commit the debug code.
+### Capture — how it was built
 
-## A. Setup and design (Steps 1 to 3 of the voice-over)
+| File | What to record |
+|---|---|
+| `01-branch-created.png` | The AI chat with the opening SCRUM-35 prompt (section B5 "AI Prompt") fully on screen, with the start of the AI's first reply below it. |
+| `02a-existing-systems-reused.png` | `EnemyBase.cpp` scrolled to `HandleDeath` with the `SpawnPickupDrops()` call visible. |
+| `02b-existing-systems-reused.png` | `StatsComponent.h` showing `BaseStats`. |
+| `02c-existing-systems-reused.png` | The AI chat with the AI's inspection reply listing the existing systems it will reuse. |
+| `03-pickup-base-header.png` | `PickupBase.h`: the class comment, the four **Pickup\|Movement** properties (Base Speed 400, Acceleration 1500, Max Speed 1200, Collection Distance 40) and the `OnCollected` declaration. |
+| `04-pickup-tick-and-collect.png` | `PickupBase.cpp`: the `Tick` step and the `Distance - Step <= CollectionDistance` check, then `TryCollect` setting `bCollected` before `OnCollected` runs. |
+| `05-pickup-component.png` | `PickupComponent.cpp`, `AttractPickupsInRadius`: it finds any `APickupBase` inside `PickupRadius` and calls `BeginAttraction`, with no mention of XP. |
+| `06a-xp-orb-on-collected.png` | `XpOrbPickup.cpp`, `OnCollected` adding `XpValue` to the `Experience` stat. |
+| `06b-xp-orb-on-collected.png` | `GrantMoneyStatTypes.h` showing `Experience` near the end of the enum. |
+| `07a-enemy-drops-code.png` | `EnemyBase.cpp`, `SpawnPickupDrops`: the `if (bDropsXpOrb && XpOrbClass)` block and the loop over `BonusPickupDrops`. |
+| `07b-enemy-drops-code.png` | `EnemyPickupDrop.h` showing `PickupClass` and `DropChance`. |
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 01 | `01-branch-created.png` | Screenshot | Terminal: `git branch --show-current` printing `SCRUM-35-xp-drops` | Work is on the ticket branch |
-| 02 | `02-existing-systems-reused.png` | Screenshot | `EnemyBase.cpp` `HandleDeath` (with `DeathTransform`) next to `StatsComponent.h` | The design reuses the existing death flow and stats |
-| 03 | `03-pickup-base-header.png` | Screenshot | `PickupBase.h`: the class comment with the example, the four tuning properties, and `OnCollected` | The one hook a pickup type overrides |
-| 04 | `04-pickup-tick-and-collect.png` | Screenshot | `PickupBase.cpp`: `Tick` (average speed, `Distance - Step <= CollectionDistance`) and `TryCollect` (`bCollected` set before the effect) | Frame-rate independence, no overshoot, once-only collection |
-| 05 | `05-pickup-component.png` | Screenshot | `PickupComponent.cpp`: `AttractPickupsInRadius` | Detection that knows no pickup type |
-| 06 | `06-xp-orb-on-collected.png` | Screenshot | `XpOrbPickup.cpp`: `OnCollected` adding to the `Experience` base stat, plus the `Experience` entry at the end of `GrantMoneyStatTypes.h` | XP is a stat, appended at the end of the enum |
-| 07 | `07-enemy-drops-code.png` | Screenshot | `EnemyBase.cpp`: `SpawnPickupDrops` and its call in `HandleDeath`, plus `EnemyPickupDrop.h` | XP outside the chance list, drops inside the one-time death handler |
-| 08 | `08-all-tests-pass.png` | Screenshot | Automation window (or the `run_tests.py` output) showing `62/62 tests passed`, with `GrantMoney.Pickups` expanded | Build and automated tests are green |
+### Capture — Editor settings
 
-## B. Editor setup (before playing)
+| File | What to record |
+|---|---|
+| `09a-player-pickups-component.png` | In Play, press F8 and select the player. Details of the **Pickups** component with Pickup Radius = 300. |
+| `09b-player-pickups-component.png` | Same selection, Details of the **Stats** component with **Base Stats → Experience** (0) visible. |
+| `10a-player-max-walk-speed.png` | Ejected, the player selected: **CharacterMovement → Max Walk Speed** in Details. |
+| `10b-player-max-walk-speed.png` | A dropped **XpOrbPickup** selected in the Outliner, Details showing **Max Speed = 1200** (run `GrantMoney.DamageEnemies 100` to make an orb). |
+| `11-slime-drop-settings.png` | `BP_SlimeEnemy` → **Class Defaults**, Details searched for `Drops`: **Drops Xp Orb** ticked, **Xp Orb Class** = XpOrbPickup, and **Bonus Pickup Drops** expanded (it now holds the four SCRUM-53 boosts). |
+| `12-orb-tuning-properties.png` | In Play, run `GrantMoney.DamageEnemies 100`, press F8, select one `XpOrb` in the Outliner. Details showing Base Speed 400, Acceleration 1500, Max Speed 1200, Collection Distance 40 and **Pickup\|XP → Xp Value = 5**. |
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 09 | `09-player-pickups-component.png` | Screenshot | Player Details: `Pickups` component with `Pickup Radius` 300, and `Stats` → Base Stats → `Experience` 0 | The player owns the component and the stat |
-| 10 | `10-player-max-walk-speed.png` | Screenshot | Player Details → Character Movement → `Max Walk Speed`, next to the orb's `Max Speed` 1200 | The orb can outrun the player |
-| 11 | `11-slime-drop-settings.png` | Screenshot | Slime Details → Enemy\|Drops: `Drops Xp Orb` checked, `Xp Orb Class` = `XpOrbPickup`, `Bonus Pickup Drops` empty | The guaranteed drop is enabled for slimes only |
-| 12 | `12-orb-tuning-properties.png` | Screenshot | An XP orb (placed temporarily, or a Blueprint subclass) Details: `Base Speed` 400, `Acceleration` 1500, `Max Speed` 1200, `Collection Distance` 40, `Xp Value` 5 | Every tuning value is exposed and editable |
+### Setup for the gameplay clips (every PIE session; nothing here needs saving)
 
-## C. Behaviour in Play In Editor
+- Open **PlayGame1**, dock the **Output Log** under the viewport and filter it with `XpOrbPickup`.
+- Press Play and run `GrantMoney.PlayerHealth 100000` so the slimes can't end the run.
+- Stop the auto-firing weapon: F8 → select the player → **StarterWeapon → Weapon → Damage = 0**.
+- Stop the level-up screen pausing the game: player → **LevelComponent → Leveling → Level Thresholds → index 0 = 10000**. Press F8 to return.
+- Wait about 15 s for 4+ slimes to come from the spawner (they appear 9–15 m away).
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 13 | `13-one-orb-per-slime.mp4` | Clip | Several slimes in view. Console `GrantMoney.DamageEnemies 100`. Count the orbs: one green glowing sphere per slime at its death spot. Pause and point at each. | Exactly one orb per slime, at the death location, and the glow looks green (**also confirms 8.6**) |
-| 14 | `14-orb-glow-closeup.png` | Screenshot | Close-up of an orb on the floor | The placeholder look: small, green, emissive |
-| 15 | `15-orb-waits-outside-radius.mp4` | Clip | Stay outside the radius for about 5 seconds, with the orb in frame. Then step toward it. | The orb does not move outside the radius, and wakes up inside it |
-| 16 | `16-orb-collected-xp-log.mp4` | Clip | Walk in. The orb flies to you. Output Log shows `gained 5.0 XP (total 5.0)`. Details shows `Experience` 5. | XP is added on arrival, by the orb's own value |
-| 17 | `17-several-orbs-add-up.mp4` | Clip | Collect 4 orbs one after another. `Experience` goes 5, 10, 15, 20 with one log line each. | Each orb counts exactly once, and the total adds up |
-| 18 | `18-orb-keeps-pursuing.mp4` | Clip | Attract an orb, then run well beyond 300 cm. The orb keeps following and is collected. | The orb stays locked on after the player leaves the radius |
-| 19 | `19-sprint-catch-up.mp4` | Clip | `Max Walk Speed` about 1000. Attract an orb. Sprint in a straight line. The orb lags, accelerates, and catches you. | Acceleration to a max speed above the player's speed |
-| 20 | `20-orb-follows-turns.mp4` | Clip | Attract an orb, then change direction sharply several times. The orb curves toward you each time. | It aims at the current position every frame |
-| 21 | `21-live-radius-edit.mp4` | Clip | While playing, change `Pickup Radius` from 300 to 600 on the player's `Pickups`. A previously waiting orb now starts flying. | The radius is editable and used immediately |
+### Capture — gameplay
 
-## D. The handoff (rare power-up)
+| File | What to record |
+|---|---|
+| `1314-one-orb-per-slime.mp4` | With 4+ slimes in view, run `GrantMoney.DamageEnemies 100` and hold the camera still for 3 s: one small green glowing orb appears at each death spot. Then press F8 and fly the camera close to one orb until it fills about a third of the frame, holding a moment on its glow. |
+| `15-orb-waits-outside-radius.mp4` | Kill slimes while they are still far away, stand still ~5 s with an orb in frame (it doesn't move), then walk slowly toward it until it launches at the player, flies in and disappears. Hold on the Output Log line `XpOrbPickup: … gained 5.0 XP (total 5.0).` and the HUD XP readout. |
+| `17-several-orbs-add-up.mp4` | Kill 4 slimes with `GrantMoney.DamageEnemies 100` and walk through the orbs one after another, with the Output Log showing totals 5, 10, 15, 20. |
+| `18-orb-keeps-pursuing.mp4` | Walk toward an orb until it starts flying, then turn and run straight away for 3–4 s; keep it in frame until it catches up and is collected. Next, run `GrantMoney.GiveBuff 20` (+50% move speed), attract another orb and run in a straight line: it lags, speeds up and catches the player (optional `slomo 0.3`, then `slomo 1`). Finally attract a third orb from a few metres away and change direction sharply 3–4 times: it curves after the player each time. |
 
-Only record these after you have actually built the power-up from B6A and its test passes.
+### Capture — adding a rare drop
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 22 | `22-bonus-drop-entry.png` | Screenshot | Slime Details → Enemy\|Drops → `Bonus Pickup Drops` with one entry: your pickup class, `Drop Chance` 0.05 (or 1.0 for the demo) | A rare drop is one list entry |
-| 23 | `23-power-up-and-xp-together.mp4` | Clip | With `Drop Chance` 1.0 for the demo: kill a slime. Both the green orb and the power-up appear. Collect both. XP goes up, and the buff effect shows (for example Max Health in the `Health` component). Reset the chance to 0.05 afterwards. | The bonus drop works next to the guaranteed XP orb, through the same hook, without changing the player |
-
-## E. Optional extras
-
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 24 | `24-no-duplicate-on-simultaneous-hits.mp4` | Clip | With the starter weapon firing and several slimes close together, count orbs after a burst of kills. Never more than one per slime. | Simultaneous lethal hits do not duplicate drops |
-| 25 | `25-ai-session-transcript.png` | Screenshot | The AI conversation: the ticket prompt, the build error (8.1), and the test failure (8.2) | The AI workflow log is real |
-
-**Media notes:**
-- Record **13**, **16**, **19** first. If those three look right, the rest will follow.
-- If the orb is **not** green in 13, stop and fix 8.6 before recording the rest.
-- Do not record clips as evidence for anything that did not happen. If a check fails, keep the clip and add it to Common Mistakes.
+| File | What to record |
+|---|---|
+| `22-bonus-drop-entry.png` | `BP_SlimeEnemy` → **Class Defaults → Enemy\|Drops → Bonus Pickup Drops** expanded, first entry open so **Pickup Class** and **Drop Chance** are visible. |
+| `25a-ai-session-transcript.png` | The AI chat at the first build error (parameter named like a member, 8.1) and the AI's one-line fix. |
+| `25b-ai-session-transcript.png` | The AI chat at the 8.2 "the test's estimate was wrong, not the code" exchange. |

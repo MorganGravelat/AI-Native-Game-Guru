@@ -171,6 +171,8 @@ bool FLevelComponentThresholdArrayExhaustedTest::RunTest(const FString& Paramete
         return false;
     }
 
+    // Growth off: the last entry repeats.
+    Scene.Level->CostGrowthPastTable = 1.0f;
     Scene.GainXp(10.0f);
     TestEqual(TEXT("Level 2"), Scene.Level->GetLevel(), 2);
     TestEqual(TEXT("Still needs 10 for level 3 (the one entry repeats)"), Scene.Level->GetXpToNextLevel(), 10.0f);
@@ -178,6 +180,40 @@ bool FLevelComponentThresholdArrayExhaustedTest::RunTest(const FString& Paramete
     Scene.GainXp(25.0f); // 2 more levels (10, 10) plus 5 left over
     TestEqual(TEXT("Level 4"), Scene.Level->GetLevel(), 4);
     TestEqual(TEXT("5 XP carried over"), Scene.Level->GetXpIntoLevel(), 5.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelComponentCostGrowsTest,
+    "GrantMoney.Progression.LevelComponent.LevelsPastTheTableKeepCostingMore",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelComponentCostGrowsTest::RunTest(const FString& Parameters)
+{
+    // The default curve, read level by level.
+    ULevelComponent* Level = NewObject<ULevelComponent>();
+    const int32 TableLevels = Level->LevelThresholds.Num();
+    const float LastEntry = Level->LevelThresholds.Last();
+
+    Level->RestoreProgress(TableLevels, 0.0f, 0.0f);
+    TestEqual(TEXT("The table itself is unchanged"), Level->GetXpToNextLevel(), LastEntry);
+
+    float Previous = LastEntry;
+    for (int32 Past = 1; Past <= 30; ++Past)
+    {
+        Level->RestoreProgress(TableLevels + Past, 0.0f, 0.0f);
+        const float Cost = Level->GetXpToNextLevel();
+        TestTrue(FString::Printf(TEXT("Level %d costs more than the one before (%.0f > %.0f)"), TableLevels + Past, Cost, Previous), Cost > Previous);
+        TestEqual(TEXT("A tidy number"), FMath::Fmod(Cost, 5.0f), 0.0f);
+        Previous = Cost;
+    }
+
+    Level->RestoreProgress(TableLevels + 10, 0.0f, 0.0f);
+    TestTrue(TEXT("Ten levels on, about four times as much"), Level->GetXpToNextLevel() > LastEntry * 3.5f && Level->GetXpToNextLevel() < LastEntry * 4.5f);
+
+    // Absurdly high levels stay a usable number.
+    Level->RestoreProgress(100000, 0.0f, 0.0f);
+    TestTrue(TEXT("Still finite"), FMath::IsFinite(Level->GetXpToNextLevel()));
     return true;
 }
 
@@ -205,6 +241,46 @@ bool FLevelComponentIgnoresOtherStatsTest::RunTest(const FString& Parameters)
     Scene.Stats->SetBaseStat(EGrantMoneyStat::Experience, 2.0f); // a decrease
     TestEqual(TEXT("A decrease does not remove progress"), Scene.Level->GetXpIntoLevel(), 5.0f);
     TestEqual(TEXT("A decrease does not change the level"), Scene.Level->GetLevel(), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelComponentRestoreTest,
+    "GrantMoney.Progression.LevelComponent.RestoreProgressIsSilent",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelComponentRestoreTest::RunTest(const FString& Parameters)
+{
+    LevelTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    // Level 3 with 12 XP into it and 42 XP earned in total: what a player might arrive on the next level with.
+    Scene.Level->RestoreProgress(3, 12.0f, 42.0f);
+    TestEqual(TEXT("Level restored"), Scene.Level->GetLevel(), 3);
+    TestEqual(TEXT("XP into the level restored"), Scene.Level->GetXpIntoLevel(), 12.0f);
+    TestEqual(TEXT("The running total is restored"), Scene.Stats->GetBaseStat(EGrantMoneyStat::Experience), 42.0f);
+    TestEqual(TEXT("No level-up fired, so no upgrade is offered again"), Scene.Listener->LevelUps.Num(), 0);
+    TestEqual(TEXT("The next level still needs level 3's threshold"), Scene.Level->GetXpToNextLevel(), 30.0f);
+
+    // Levelling carries on from there as normal.
+    Scene.GainXp(18.0f);
+    TestEqual(TEXT("12 + 18 reaches level 4"), Scene.Level->GetLevel(), 4);
+    TestEqual(TEXT("with nothing left over"), Scene.Level->GetXpIntoLevel(), 0.0f);
+    if (TestEqual(TEXT("One level-up, the real one"), Scene.Listener->LevelUps.Num(), 1))
+    {
+        TestEqual(TEXT("To level 4"), Scene.Listener->LevelUps[0].Key, 4);
+        TestEqual(TEXT("From level 3"), Scene.Listener->LevelUps[0].Value, 3);
+    }
+    TestEqual(TEXT("The total kept counting"), Scene.Stats->GetBaseStat(EGrantMoneyStat::Experience), 60.0f);
+
+    // Bad input is made safe: a level below 1, and more XP than the level holds.
+    Scene.Level->RestoreProgress(0, 500.0f, 5.0f);
+    TestEqual(TEXT("A level below 1 is level 1"), Scene.Level->GetLevel(), 1);
+    TestTrue(TEXT("XP into the level stays below its threshold"), Scene.Level->GetXpIntoLevel() < Scene.Level->GetXpToNextLevel());
+    TestEqual(TEXT("Still no extra level-ups"), Scene.Listener->LevelUps.Num(), 1);
     return true;
 }
 

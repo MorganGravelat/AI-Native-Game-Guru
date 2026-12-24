@@ -32,9 +32,17 @@ protected:
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UButton> QuitButton;
 
+    // Optional (SCRUM-X6). Add a Button with exactly this name to WBP_PauseMenu and it goes back to the
+    // main menu. Without it the menu works as before, and the M shortcut does the same thing.
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UButton> MainMenuButton;
+
 private:
     UFUNCTION()
     void HandleResume();
+
+    UFUNCTION()
+    void HandleMainMenu();
 
     UFUNCTION()
     void HandleQuit();

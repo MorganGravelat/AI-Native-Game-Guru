@@ -61,12 +61,27 @@ FGrantMoneyStatModifierHandle UStatsComponent::AddModifier(EGrantMoneyStat Stat,
 	return Modifier.Handle;
 }
 
+FGrantMoneyStatModifierHandle UStatsComponent::AddPermanentModifier(EGrantMoneyStat Stat, EGrantMoneyStatModifierOp Op, float Value)
+{
+	const FGrantMoneyStatModifierHandle Handle = AddModifier(Stat, Op, Value);
+
+	FGrantMoneyStatModifier& Record = PermanentModifiers.AddDefaulted_GetRef();
+	Record.Stat = Stat;
+	Record.Op = Op;
+	Record.Value = Value;
+	Record.Handle = Handle;
+	return Handle;
+}
+
 bool UStatsComponent::RemoveModifier(FGrantMoneyStatModifierHandle Handle)
 {
 	if (!Handle.IsValid())
 	{
 		return false;
 	}
+
+	// A removed modifier is no longer something to carry to the next level.
+	PermanentModifiers.RemoveAll([Handle](const FGrantMoneyStatModifier& Modifier) { return Modifier.Handle == Handle; });
 
 	const int32 Index = Modifiers.IndexOfByPredicate([Handle](const FGrantMoneyStatModifier& Modifier) { return Modifier.Handle == Handle; });
 	if (Index == INDEX_NONE)

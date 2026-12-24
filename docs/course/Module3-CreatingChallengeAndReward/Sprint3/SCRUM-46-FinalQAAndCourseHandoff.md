@@ -45,14 +45,12 @@ Read CLAUDE.md and inspect the existing checkout before editing. Review the inte
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
+Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. File names stay fixed so media you already captured still match; gaps in the numbering are shots that were dropped. Record what actually happens.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-46-FinalQAAndCourseHandoff.mp4` | The integrated run needs its own evidence. | Named checkout and end-to-end run checklist. |
-| `02-SCRUM-46-FinalQAAndCourseHandoff.mp4` | Both outcomes must restart cleanly. | Win/restart and loss/restart, repeated. |
-| `03-SCRUM-46-FinalQAAndCourseHandoff.mp4` | Packaging is a separate verification step. | Actual executable launch and gameplay, or mark not run. |
-| `04-SCRUM-46-FinalQAAndCourseHandoff.mp4` | The course must be reproducible by another teammate. | Completed handoff and reproduction notes, with missing evidence visible. |
+| File | What to record |
+|---|---|
+| `01-SCRUM-46-FinalQAAndCourseHandoff.mp4` | One ordinary run in `PlayGame1` with no console commands except the time skip: slimes spawn and chase, climbing over obstacles; the weapon kills them and XP gems fly to you; a level-up and an upgrade appearing on the HUD; a reward totem bar filling with its toast and gold buff row; pause and Resume. Then `GrantMoney.SkipToBoss`: one boss arrives with the message, health bar and boss music if assigned. |
+| `03-SCRUM-46-FinalQAAndCourseHandoff.mp4` | Double-click the packaged game's `.exe` (start from the launch, no packaging log). It runs full-screen without the Editor: slimes chase, the weapon fires, a level-up works, HUD, music and sounds. Stand still to die, click **Restart**, die again and click **Quit** to close it. In a Development build, optionally `GrantMoney.SkipToBoss` from the console. (Blocked: if no packaged build exists, mark Not run; don't substitute PIE footage.) |
 
 ## Verification handoff
 

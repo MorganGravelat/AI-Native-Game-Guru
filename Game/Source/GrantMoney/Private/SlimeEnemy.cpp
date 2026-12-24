@@ -3,6 +3,7 @@
 
 #include "SlimeEnemy.h"
 
+#include "AnimationStyleSettings.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -102,18 +103,26 @@ void ASlimeEnemy::BeginPlay()
 	BaseMeshBottomLocalZ = static_cast<float>(LocalBounds.Origin.Z - LocalBounds.BoxExtent.Z);
 
 	SquishPhase = FMath::FRand() * UE_TWO_PI;
+
+	// Nor should a crowd change shape in the same frame.
+	const float PoseRate = GetDefault<UAnimationStyleSettings>()->GetPoseRate(false);
+	PoseClock.Restart(PoseRate > 0.0f ? FMath::FRand() / PoseRate : 0.0f);
 }
 
 void ASlimeEnemy::HandleDeath(AActor* Killer)
 {
 	// A corpse that stays for a moment should not freeze mid-squish. Emergence restores its own pose.
+	RestoreRestPose();
+	Super::HandleDeath(Killer);
+}
+
+void ASlimeEnemy::RestoreRestPose()
+{
 	if (!IsEmerging() && !bMeshAtRest)
 	{
 		PlaceholderMesh->SetRelativeTransform(FTransform(PlaceholderMesh->GetRelativeRotation(), BaseMeshLocation, BaseMeshScale));
 		bMeshAtRest = true;
 	}
-
-	Super::HandleDeath(Killer);
 }
 
 void ASlimeEnemy::Tick(float DeltaTime)
@@ -157,6 +166,13 @@ void ASlimeEnemy::UpdateSquish(float DeltaTime)
 	}
 
 	SquishPhase = FMath::Fmod(SquishPhase + UE_TWO_PI * SquishFrequency * DeltaTime, static_cast<float>(UE_TWO_PI));
+
+	// The retro look: the shape is held until its next step. An attack's wind-up counts as an attack.
+	const UAnimationStyleSettings* Style = GetDefault<UAnimationStyleSettings>();
+	if (!PoseClock.Advance(DeltaTime, Style->bStepSlimeBounce ? Style->GetPoseRate(bOverriding) : 0.0f))
+	{
+		return;
+	}
 
 	const float WaveSwing = FMath::Sin(SquishPhase) * SquishAmount * SquishAlpha;
 	const float Swing = FMath::Lerp(WaveSwing, OverrideSwing, OverrideWeight);

@@ -10,6 +10,7 @@
 #include "GrantMoneyGameMode.h"
 #include "GrantMoneyPlayerCharacter.h"
 #include "LevelUpWidget.h"
+#include "MainMenuWidget.h"
 #include "PauseMenuWidget.h"
 #include "RewardTotem.h"
 #include "SlimeEnemy.h"
@@ -52,6 +53,7 @@ namespace AudioSlotTest
             { UPauseMenuWidget::StaticClass(), TEXT("ClickSound"), TEXT("ButtonPress") },
             { ULevelUpWidget::StaticClass(), TEXT("ClickSound"), TEXT("ButtonPress") },
             { UGameOverWidget::StaticClass(), TEXT("ClickSound"), TEXT("ButtonPress") },
+            { UMainMenuWidget::StaticClass(), TEXT("ClickSound"), TEXT("ButtonPress") },
         };
     }
 }

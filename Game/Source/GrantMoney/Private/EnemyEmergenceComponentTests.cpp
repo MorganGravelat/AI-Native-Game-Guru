@@ -200,4 +200,40 @@ bool FEmergenceEdgeCasesTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEmergenceSinkingTest,
+    "GrantMoney.Run.Emergence.SinksAndRisesBackToTheSameShape",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEmergenceSinkingTest::RunTest(const FString& Parameters)
+{
+    UEnemyEmergenceComponent* Emergence = NewObject<UEnemyEmergenceComponent>();
+    USceneComponent* Visual = NewObject<USceneComponent>();
+    const FVector Scale(0.6, 0.7, 0.8);
+    const FVector Location(1.0, 2.0, -40.0);
+    Visual->SetRelativeScale3D(Scale);
+    Visual->SetRelativeLocation(Location);
+    Emergence->Duration = 1.0f;
+
+    Emergence->BeginSinking(Visual);
+    TestTrue(TEXT("Sinking, at full size so far"), Emergence->IsSinking() && Visual->GetRelativeScale3D().Equals(Scale));
+    Emergence->AdvanceEmergence(0.5f);
+    const double Halfway = Visual->GetRelativeScale3D().Z;
+    TestTrue(TEXT("Smaller halfway"), Halfway < Scale.Z && Emergence->IsSinking());
+    Emergence->AdvanceEmergence(0.6f);
+    TestTrue(TEXT("Sunk and flat"), Emergence->IsSunk() && !Emergence->IsSinking() && Visual->GetRelativeScale3D().Z < Halfway);
+
+    // Rising after that must not take the flat shape for the normal one.
+    Emergence->Begin(Visual);
+    TestTrue(TEXT("Rising"), Emergence->IsEmerging() && !Emergence->IsSunk());
+    Emergence->AdvanceEmergence(1.1f);
+    TestTrue(TEXT("Exactly the old shape"), Visual->GetRelativeScale3D().Equals(Scale) && Visual->GetRelativeLocation().Equals(Location));
+
+    Emergence->BeginSinking(Visual);
+    Emergence->AdvanceEmergence(0.5f);
+    Emergence->Cancel();
+    TestTrue(TEXT("Cancelled half way: the old shape too"), Visual->GetRelativeScale3D().Equals(Scale) && !Emergence->IsSinking());
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

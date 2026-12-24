@@ -13,8 +13,9 @@ class UTextBlock;
 /**
  * Shown once the run ends: in a loss (see GrantMoneyGameMode::HandleRunStateChanged) as the Game Over screen,
  * and in a win as the Victory screen, which is this same class with a different title. Displays the
- * survival time and the player's total XP, and offers Restart (reloads this level from scratch, which
- * resets every run-scoped actor and subsystem) or Quit. Follows the same conventions as
+ * survival time and the player's total XP, and offers Restart (starts the run again from its beginning
+ * with nothing carried, see UGrantMoneyCampaign::ResetRun, and reloads the map, which resets every
+ * run-scoped actor and subsystem) or Quit. Follows the same conventions as
  * UPauseMenuWidget: the controller creates it, sets the input mode and cursor, and adds it to the
  * viewport; this class only owns its own button handlers.
  *
@@ -31,6 +32,11 @@ public:
     // Fills in the result text. Call before AddToViewport so nothing shows a stale "0:00" frame.
     // Title (for example "Victory!") replaces the text of the optional ResultTitleText; empty leaves it as designed.
     void SetResults(float SurvivalSeconds, float Experience, const FText& Title = FText::GetEmpty());
+
+    // The same, with the two lines already written (SCRUM-X5: a run of several levels folds its totals
+    // into them, see FRunHudFormat::FormatResultTimeLine / FormatResultXpLine). The widget Blueprint's
+    // bound text blocks stay the same; only what they say changes.
+    void SetResultLines(const FString& TimeLine, const FString& XpLine, const FText& Title = FText::GetEmpty());
 
 protected:
     virtual void NativeConstruct() override;
@@ -57,9 +63,17 @@ protected:
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UButton> QuitButton;
 
+    // Optional (SCRUM-X6). Add a Button with exactly this name to WBP_GameOver and it goes back to the
+    // main menu. Without it the screen works as before, and the M shortcut does the same thing.
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UButton> MainMenuButton;
+
 private:
     UFUNCTION()
     void HandleRestart();
+
+    UFUNCTION()
+    void HandleMainMenu();
 
     UFUNCTION()
     void HandleQuit();

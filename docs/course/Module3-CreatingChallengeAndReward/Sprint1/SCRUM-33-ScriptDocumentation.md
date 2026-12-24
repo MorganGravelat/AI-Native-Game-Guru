@@ -581,7 +581,7 @@ In GrantMoney that's the player character, `AEnemyBase`, and the slime from the 
 - **SHOW:** `UStatsComponent::GetStat`, `UHealthComponent::ApplyDamage`, and the player constructor.
 - **DO:** Build. Run Session Frontend → Automation → `GrantMoney.Combat`.
 - **AI PROMPT:** Prompt B.
-- **VERIFY:** The build succeeds and the stats and health tests are green. *(S1-2)*
+- **VERIFY:** The build succeeds and the stats and health tests are green.
 
 ### 3. Damage through the engine, and contact damage
 
@@ -669,16 +669,21 @@ The point of `ApplyDamage` and the health component is that the projectile never
 
 ## Suggested Screenshots / Clips
 
-None have been captured yet. Capture them while doing the PIE checks, and store them outside Git or under `images/` next to this file, per the delivery guide.
+None have been captured yet. Store them outside Git. The IDs below match the *(S2-2)*-style references in Part D; keep them as the file names.
 
-| # | Content |
+**Setup for the Play shots (clean arena, in `PlayGame1`):**
+- Press **Play**, then **F8**. Type `Spawner` in the **Outliner** search, select the spawner and set **Details → Difficulty → Max Active Enemies At Start = 0** and **At End = 0**; run `GrantMoney.DamageEnemies 1000` to clear the slimes already out.
+- Select the player → **StarterWeapon** → **Weapon → Damage = 0** so the orbs don't kill the slimes (leave it at 10 for S4-2).
+- To stage a slime: while ejected, drag **BP_SlimeEnemy** (`Content/Characters/Slime`) into the viewport a few metres from the player; set **Enemy|Movement → Move Speed = 0** for one that should stay put. Press **F8** to return.
+- Do not raise player health for S2-2/S2-3 (the player must die). If a level-up appears, pick any upgrade or retake. Everything resets on Stop; do not save the map or the Blueprint.
+
+| File | What to record |
 |---|---|
-| S1-1 | Player Details panel: `Stats` (Base Stats → Max Health 100) and `Health` components |
-| S1-2 | Automation window: `GrantMoney.Combat` all green |
-| S2-1 | Slime Details panel: Base Stats with Contact Damage 10 and Attack Interval 1 |
-| S2-2 | Clip: slime touching the player, Current Health dropping |
-| S2-3 | Output Log: player death line |
-| S3-1 | Slime Details panel: `Health`, Max Health 30, Death Cleanup Delay |
-| S3-2 | Clip: `GrantMoney.DamageEnemies` twice, slimes disappearing, death log lines |
-| S4-1 | `AttackHitComponent.h` class comment (the hook-up contract) |
-| S4-2 | Automation window: `GrantMoney.Combat.AttackHitComponent` all green |
+| `S1-1` | In Play, F8, select the player and frame the **Stats** and **Health** components in Details; click **Stats** and expand **Base Stats** to show **Max Health 100**. |
+| `S2-1` | Open **BP_SlimeEnemy**, click **Stats** in the Components panel and frame **Details → Stats → Base Stats: Max Health 30, Contact Damage 10, Attack Interval 1**. Close without saving. |
+| `S2-2` | Clean arena with one moving slime staged 5 m away; stand still with the HUD health bar in view while the slime stops next to the player and health drops by 10 about once a second (optional `show collision` to show the gap between the capsules). |
+| `S2-3` | Continue from S2-2 until the player dies (~10 s), then the **Output Log** filtered on `HealthComponent` framed on the `GrantMoneyPlayerCharacter_… died (damage causer: SlimeEnemy_…)` line. |
+| `S3-1` | In **BP_SlimeEnemy**, select the root (**BP_SlimeEnemy (Self)**) and frame **Details → Enemy\|Combat**: the **Health**, **Stats** and **Contact Damage** components and **Death Cleanup Delay 0**. Close without saving. |
+| `S3-2` | Three staged slimes with **Move Speed = 0**, 4–6 m away, one selected with **Health → Current Health 30** visible and the Output Log filtered on `HealthComponent`. Run `GrantMoney.DamageEnemies 10` (health shows 20), then `GrantMoney.DamageEnemies 20`: all three disappear with one `died` line each. |
+| `S4-1` | `Public/AttackHitComponent.h` framed on the class comment with the projectile hook-up steps and the **TryHit** declaration below it. |
+| `S4-2` | Clean arena with weapon Damage left at 10, one slime 5 m away with **Move Speed = 0** and its **Current Health** visible, `slomo 0.3`: each orb disappears on contact and health drops exactly 10 per orb (30 → 20 → 10 → gone). (Historical: this ID used to be a test-runner screenshot.) |

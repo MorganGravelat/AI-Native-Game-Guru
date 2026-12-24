@@ -2,12 +2,14 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "DashComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayHudWidget.h"
 #include "GrantMoneyPlayerCharacter.h"
 #include "HealthComponent.h"
 #include "LevelComponent.h"
+#include "Portal.h"
 #include "RunController.h"
 #include "RunHudFormat.h"
 #include "StarterWeaponComponent.h"
@@ -129,6 +131,49 @@ bool FGameplayHudInitialValuesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Score"), Scene.Hud->GetScoreText(), FString(TEXT("0")));
     TestEqual(TEXT("No buffs listed"), Scene.Hud->GetVisibleBuffRowCount(), 0);
     TestEqual(TEXT("No upgrades listed"), Scene.Hud->GetVisibleUpgradeRowCount(), 0);
+    TestEqual(TEXT("Dash reads ready"), Scene.Hud->GetDashText(), FString(TEXT("DASH  READY")));
+    TestEqual(TEXT("Dash bar is full"), Scene.Hud->GetDashPercent(), 1.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FGameplayHudDashTest,
+    "GrantMoney.UI.GameplayHud.DashBarFollowsTheCooldown",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameplayHudDashTest::RunTest(const FString& Parameters)
+{
+    GameplayHudTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    // The scene's player is frozen (movement disabled), so the dash is stepped by hand: only the readout is
+    // under test here. The dash itself is covered by GrantMoney.Movement.
+    UDashComponent* Dash = Scene.Player->GetDash();
+    Scene.Player->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+    Dash->CooldownSeconds = 2.0f;
+    if (!TestTrue(TEXT("Dash started"), Dash->RequestDash(FVector(1.0, 0.0, 0.0))))
+    {
+        return false;
+    }
+
+    Dash->AdvanceDash(Dash->DashDurationSeconds);
+    Dash->AdvanceDash(0.5f);
+    Scene.Hud->RefreshAll();
+    TestEqual(TEXT("Dash bar shows the cooldown's progress"), Scene.Hud->GetDashPercent(), 0.25f, 0.001f);
+    TestEqual(TEXT("Dash label counts down"), Scene.Hud->GetDashText(), FRunHudFormat::FormatDash(0, 1, 1.5f));
+
+    Dash->AdvanceDash(1.5f);
+    Scene.Hud->RefreshAll();
+    TestEqual(TEXT("Dash bar is full again"), Scene.Hud->GetDashPercent(), 1.0f);
+    TestEqual(TEXT("Dash reads ready again"), Scene.Hud->GetDashText(), FString(TEXT("DASH  READY")));
+
+    // No player: a neutral readout.
+    Scene.Hud->BindPlayer(nullptr);
+    TestEqual(TEXT("No player: placeholder"), Scene.Hud->GetDashText(), FString(TEXT("DASH  --")));
+    TestEqual(TEXT("No player: empty bar"), Scene.Hud->GetDashPercent(), 0.0f);
     return true;
 }
 
@@ -240,6 +285,15 @@ bool FGameplayHudBuffsAndUpgradesTest::RunTest(const FString& Parameters)
     Upgrades->ChooseUpgrade(0);
     TestEqual(TEXT("One upgrade row"), Scene.Hud->GetVisibleUpgradeRowCount(), 1);
     TestEqual(TEXT("It names the upgrade taken"), Scene.Hud->GetUpgradeRowText(0), Chosen.ToString());
+
+    // SCRUM-X4: a new attack is listed too, by level rather than by count, and an upgrade given without
+    // a level-up (GrantMoney.GiveUpgrade) refreshes the list the same way a chosen one does.
+    const int32 RowsBefore = Scene.Hud->GetVisibleUpgradeRowCount();
+    const bool bAlreadyHeld = Upgrades->GetStackCount(TEXT("ChainLightning")) > 0;
+    Upgrades->GrantUpgrade(TEXT("ChainLightning"), 5);
+    const int32 AttackRow = bAlreadyHeld ? 0 : RowsBefore;
+    TestEqual(TEXT("The attack has a row"), Scene.Hud->GetVisibleUpgradeRowCount(), bAlreadyHeld ? RowsBefore : RowsBefore + 1);
+    TestEqual(TEXT("It reads as a level, marked at its cap"), Scene.Hud->GetUpgradeRowText(AttackRow), FString(TEXT("Chain Lightning V (max)")));
     return true;
 }
 
@@ -309,6 +363,84 @@ bool FGameplayHudRebindTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The old run's time is ignored"), Scene.Hud->GetTimerText(), FString(TEXT("1:00")));
     NewRun->AdvanceRun(15.0f);
     TestEqual(TEXT("The new run's time is shown"), Scene.Hud->GetTimerText(), FString(TEXT("0:45")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FGameplayHudPortalTest,
+    "GrantMoney.UI.GameplayHud.PortalPhaseShowsTheChargeAndWhereThePortalIs",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameplayHudPortalTest::RunTest(const FString& Parameters)
+{
+    GameplayHudTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    UGameplayHudWidget* Hud = Scene.Hud;
+    TestFalse(TEXT("No portal readout during the survival phase"), Hud->IsPortalPanelVisible());
+
+    // A message toast (the level's name, the portal opening, a twist) uses the buff toast's line.
+    Hud->ShowMessageToast(TEXT("Level 2 of 3  -  Desert"), 4.0f);
+    TestTrue(TEXT("The message is showing"), Hud->IsToastVisible());
+    TestEqual(TEXT("with its text"), Hud->GetToastText(), FString(TEXT("Level 2 of 3  -  Desert")));
+    Hud->ShowMessageToast(FString(), 4.0f);
+    TestEqual(TEXT("An empty message leaves the toast alone"), Hud->GetToastText(), FString(TEXT("Level 2 of 3  -  Desert")));
+
+    // The boss dies on a level with another one after it.
+    Scene.Run->bBossDefeatOpensPortal = true;
+    Scene.Run->AdvanceRun(180.0f);
+    Scene.Run->RequestBossDefeated();
+    TestEqual(TEXT("The phase line says what to do"), Hud->GetPhaseText(), FString(TEXT("Portal: charge it!")));
+
+    // A portal 12 m along +X from the player, who stands at the origin.
+    const FTransform Transform(FVector(1200.0, 0.0, 0.0));
+    APortal* Portal = Scene.World()->SpawnActorDeferred<APortal>(APortal::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!TestNotNull(TEXT("Portal spawned"), Portal))
+    {
+        return false;
+    }
+    Portal->bSwarmWhileActive = false;
+    Portal->FinishSpawning(Transform);
+    Portal->SetActorTickEnabled(false);
+
+    Hud->BindPortal(Portal);
+    TestTrue(TEXT("The portal readout is showing"), Hud->IsPortalPanelVisible());
+    TestEqual(TEXT("An empty portal, 12 m ahead of a camera facing +X"), Hud->GetPortalText(), FString(TEXT("PORTAL 0%  -  12 m ahead")));
+    TestEqual(TEXT("The bar is empty"), Hud->GetPortalPercent(), 0.0f);
+
+    // Charged part way: the bar and the text follow.
+    Portal->SetChargeProgress(0.62f);
+    Hud->RefreshAll();
+    TestEqual(TEXT("The bar follows the charge"), Hud->GetPortalPercent(), 0.62f, 0.001f);
+    TestEqual(TEXT("and so does the text"), Hud->GetPortalText(), FString(TEXT("PORTAL 62%  -  12 m ahead")));
+
+    // The player walks into the zone and it charges for a moment.
+    Scene.Player->SetActorLocation(FVector(1100.0, 0.0, 100.0));
+    Portal->AdvanceCharge(0.1f);
+    Hud->RefreshAll();
+    TestEqual(TEXT("In the zone it reads as charging"), Hud->GetPortalText(), FString(TEXT("PORTAL 62%  -  charging")));
+
+    // Open.
+    Portal->SetChargeProgress(1.0f);
+    Hud->RefreshAll();
+    TestEqual(TEXT("A full bar"), Hud->GetPortalPercent(), 1.0f);
+    TestTrue(TEXT("The text says it is open"), Hud->GetPortalText().StartsWith(TEXT("PORTAL OPEN")));
+
+    // Through the portal: the level is complete and the readout goes away.
+    Scene.Player->SetActorLocation(FVector(1200.0, 0.0, 100.0));
+    Portal->AdvanceCharge(0.1f);
+    TestTrue(TEXT("The player went through"), Portal->HasBeenEntered());
+    Scene.Run->RequestLevelComplete();
+    Hud->RefreshAll();
+    TestFalse(TEXT("No portal readout once the player is through"), Hud->IsPortalPanelVisible());
+    TestEqual(TEXT("The phase line says the level is complete"), Hud->GetPhaseText(), FString(TEXT("Level Complete")));
+
+    // Unbinding hides it too.
+    Hud->BindPortal(nullptr);
+    TestFalse(TEXT("No portal, no readout"), Hud->IsPortalPanelVisible());
     return true;
 }
 

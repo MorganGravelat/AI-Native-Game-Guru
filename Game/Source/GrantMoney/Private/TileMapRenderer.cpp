@@ -1,7 +1,13 @@
 #include "TileMapRenderer.h"
 
+#include "GrantMoneyLevelDefinition.h"
 #include "MapArrays.h"
 #include "MapBoundaryGenerator.h"
+#include "PlayerSpawnResolver.h"
+#include "TerrainBuilder.h"
+#include "TerrainHeightField.h"
+
+#include "EngineUtils.h"
 
 // Unreal components/assets
 #include "Components/SceneComponent.h"
@@ -68,6 +74,24 @@ ATileMapRenderer::ATileMapRenderer()
     if (CubeMeshFinder.Succeeded())
     {
         BoundaryCubeMesh = CubeMeshFinder.Object;
+    }
+
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> ColorMaterialFinder(
+        TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")
+    );
+
+    if (ColorMaterialFinder.Succeeded())
+    {
+        TerrainColorMaterial = ColorMaterialFinder.Object;
+    }
+
+    ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> ForestFinder(
+        TEXT("/Game/Environment/Terrain/MI_TerrainForest.MI_TerrainForest")
+    );
+
+    if (UMaterialInterface* Forest = ForestFinder.Get())
+    {
+        LevelSurfaceMaterials.Add(Forest);
     }
 
     // Load the tile material we created in Content/Materials.
@@ -145,6 +169,10 @@ void ATileMapRenderer::PostEditChangeProperty(
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, bGenerateGroundCollision)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, GroundCollisionThickness)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, GroundCollisionProfile)
+        || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, bGenerateTerrain)
+        || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, TerrainSettings)
+        || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, CellScale)
+        || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, TerrainTheme)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, bPreviewInEditor);
 
     if (!bAffectsMap)
@@ -207,8 +235,151 @@ FVector ATileMapRenderer::GetCellWorldLocation(const FIntPoint& Cell) const
 {
     // Same grid-to-local conversion BuildMap uses for the tiles.
     return GetActorTransform().TransformPosition(
-        FVector(Cell.X * TileSize, Cell.Y * TileSize, 0.0f)
+        FVector(Cell.X * GetCellSize(), Cell.Y * GetCellSize(), 0.0f)
     );
+}
+
+FVector ATileMapRenderer::GetCellSurfaceLocation(const FIntPoint& Cell) const
+{
+    const TSharedPtr<const FTerrainHeightField> Terrain = GetTerrain();
+    const double Height = Terrain.IsValid() ? Terrain->GetCellSurfaceHeight(Cell) : 0.0;
+
+    return GetActorTransform().TransformPosition(
+        FVector(Cell.X * GetCellSize(), Cell.Y * GetCellSize(), Height)
+    );
+}
+
+bool ATileMapRenderer::HasTerrain() const
+{
+    return GetTerrain().IsValid();
+}
+
+TSharedPtr<const FTerrainHeightField> ATileMapRenderer::GetTerrain() const
+{
+    const bool bGeneratedMap = FMapArrays::IsGeneratedMap(LevelToRender);
+
+    if (!bGenerateTerrain && !bGeneratedMap)
+    {
+        CachedTerrain.Reset();
+        return nullptr;
+    }
+
+    // A generated map shapes its footprint from the same seed as its hills.
+    if (bGeneratedMap)
+    {
+        const bool bSeedChanged = FMapArrays::GetGeneratedMapSeed(LevelToRender) != TerrainSettings.Seed;
+        FMapArrays::SetGeneratedMapSeed(LevelToRender, TerrainSettings.Seed);
+
+        if (bSeedChanged)
+        {
+            CachedTerrain.Reset();
+        }
+    }
+
+    const bool bUpToDate = CachedTerrain.IsValid()
+        && CachedTerrainLevel == LevelToRender
+        && bCachedTerrainHills == bGenerateTerrain
+        && FTerrainSettings::StaticStruct()->CompareScriptStruct(&CachedTerrainSettings, &TerrainSettings, 0);
+
+    if (bUpToDate)
+    {
+        return CachedTerrain;
+    }
+
+    CachedTerrain.Reset();
+
+    FGrantMoneyMapData MapData;
+
+    if (!FMapArrays::GetMap(LevelToRender, MapData) || !MapData.IsValid())
+    {
+        return nullptr;
+    }
+
+    // The hills are built around the cell the player starts on (the best safe start cell), which
+    // keeps a flat area there.
+    const TArray<FIntPoint> SafeCells = FPlayerSpawnResolver::FindSafeStartCells(MapData);
+    const FIntPoint Start = SafeCells.IsEmpty() ? FIntPoint(MapData.Width / 2, MapData.Height / 2) : SafeCells[0];
+
+    // A generated map with hills off still needs its ground blocks: a terrain with no height.
+    FTerrainSettings Settings = TerrainSettings;
+
+    if (!bGenerateTerrain)
+    {
+        Settings.MaxHeightSteps = 0;
+    }
+
+    CachedTerrain = MakeShared<FTerrainHeightField>(FTerrainHeightField::Generate(MapData, Settings, Start));
+    CachedTerrainSettings = TerrainSettings;
+    CachedTerrainLevel = LevelToRender;
+    bCachedTerrainHills = bGenerateTerrain;
+
+    if (!CachedTerrain->IsValid())
+    {
+        CachedTerrain.Reset();
+    }
+
+    return CachedTerrain;
+}
+
+double ATileMapRenderer::GetGroundHeightAt(const FVector2D& WorldXY) const
+{
+    const FTransform MapToWorld = GetActorTransform();
+    const TSharedPtr<const FTerrainHeightField> Terrain = GetTerrain();
+
+    if (!Terrain.IsValid())
+    {
+        return MapToWorld.GetLocation().Z;
+    }
+
+    const FVector Local = MapToWorld.InverseTransformPosition(FVector(WorldXY.X, WorldXY.Y, MapToWorld.GetLocation().Z));
+    const double Height = Terrain->GetSurfaceHeight(Local.X, Local.Y, GetCellSize());
+
+    return MapToWorld.TransformPosition(FVector(Local.X, Local.Y, Height)).Z;
+}
+
+ATileMapRenderer* ATileMapRenderer::Find(const UWorld* World)
+{
+    if (World)
+    {
+        for (TActorIterator<ATileMapRenderer> It(World); It; ++It)
+        {
+            return *It;
+        }
+    }
+
+    return nullptr;
+}
+
+double ATileMapRenderer::GetGroundHeightInWorld(const UWorld* World, const FVector& WorldLocation)
+{
+    const ATileMapRenderer* Renderer = Find(World);
+
+    return Renderer ? Renderer->GetGroundHeightAt(FVector2D(WorldLocation.X, WorldLocation.Y)) : WorldLocation.Z;
+}
+
+void ATileMapRenderer::ApplyLevelDefinition(const FGrantMoneyLevelDefinition& Definition)
+{
+    LevelToRender = Definition.MapLevel;
+    bGenerateTerrain = Definition.bGenerateTerrain;
+    TerrainSettings = Definition.Terrain;
+    TerrainTheme = Definition.Theme;
+    CellScale = Definition.CellScale;
+    CachedTerrain.Reset();
+    StonePatches.Reset();
+
+    // A generated map is shaped here, before anything reads it: the player's start cell is picked from
+    // the map data before the terrain is first asked for (SCRUM-X5).
+    if (FMapArrays::IsGeneratedMap(LevelToRender))
+    {
+        FMapArrays::SetGeneratedMapFootprint(LevelToRender, Definition.Footprint);
+        FMapArrays::SetGeneratedMapSeed(LevelToRender, TerrainSettings.Seed);
+    }
+}
+
+void ATileMapRenderer::SetStonePatches(const TArray<FTerrainStonePatch>& Patches)
+{
+    StonePatches = Patches;
+    FTerrainBuilder::ApplyStone(this, StonePatches);
 }
 
 void ATileMapRenderer::ClearGeneratedComponents()
@@ -246,8 +417,8 @@ void ATileMapRenderer::BuildGroundCollision(const TArray<FTransform>& TileTransf
     constexpr float GroundCollisionCubeSize = 100.0f;
 
     const FVector SlabScale(
-        TileSize / GroundCollisionCubeSize,
-        TileSize / GroundCollisionCubeSize,
+        GetCellSize() / GroundCollisionCubeSize,
+        GetCellSize() / GroundCollisionCubeSize,
         GroundCollisionThickness / GroundCollisionCubeSize
     );
 
@@ -319,7 +490,10 @@ void ATileMapRenderer::BuildMap()
         return;
     }
 
-    // Ask MapArrays for the selected level.
+    // Ask MapArrays for the selected level. For a generated map, asking for the terrain first makes
+    // its footprint match the terrain seed.
+    GetTerrain();
+
     FGrantMoneyMapData MapData;
 
     if (!FMapArrays::GetMap(LevelToRender, MapData))
@@ -347,6 +521,11 @@ void ATileMapRenderer::BuildMap()
 
         return;
     }
+
+    // Null on a flat level. With terrain, tiles are lifted onto the blocks and the blocks are the
+    // ground collision. A generated map has no tile textures: its block tops are the visible ground.
+    const TSharedPtr<const FTerrainHeightField> Terrain = GetTerrain();
+    const bool bGeneratedMap = FMapArrays::IsGeneratedMap(LevelToRender);
 
     // One instanced-mesh component will be created for each tile type.
     TMap<int32, UHierarchicalInstancedStaticMeshComponent*> TileGroups;
@@ -386,11 +565,11 @@ void ATileMapRenderer::BuildMap()
 
             PlayableCellTransforms.Emplace(
                 FRotator::ZeroRotator,
-                FVector(X * TileSize, Y * TileSize, 0.0f),
+                FVector(X * GetCellSize(), Y * GetCellSize(), 0.0f),
                 FVector::OneVector
             );
 
-            if (InvalidTileIds.Contains(TileId))
+            if (bGeneratedMap || InvalidTileIds.Contains(TileId))
             {
                 continue;
             }
@@ -498,16 +677,15 @@ void ATileMapRenderer::BuildMap()
 
             // Convert TileGen's grid position into an Unreal world position.
             const FVector TileLocation(
-                X * TileSize,
-                Y * TileSize,
+                X * GetCellSize(),
+                Y * GetCellSize(),
                 0.0f
             );
 
-            const FTransform TileTransform(
-                FRotator::ZeroRotator,
-                TileLocation,
-                FVector::OneVector
-            );
+            // On terrain the tile lies on top of its block (tilted on a ramp).
+            const FTransform TileTransform = Terrain.IsValid()
+                ? FTerrainBuilder::GetSurfacePlaneTransform(*Terrain, FIntPoint(X, Y), GetCellSize())
+                : FTransform(FRotator::ZeroRotator, TileLocation, FVector(GetCellSize() / TileSize, GetCellSize() / TileSize, 1.0f));
 
             PendingTransforms.FindOrAdd(TileId).Add(TileTransform);
 
@@ -531,23 +709,58 @@ void ATileMapRenderer::BuildMap()
         TilesCreated
     );
 
-    if (bGenerateGroundCollision)
+    if (Terrain.IsValid())
+    {
+        // The terrain blocks are the ground: they replace the flat collision slabs. Their tops sit
+        // just under the tile planes where a tile texture is drawn, so the two never flicker.
+        FTerrainBuilder::Build(
+            this,
+            SceneRoot,
+            *Terrain,
+            TerrainTheme,
+            BoundaryCubeMesh,
+            TerrainColorMaterial,
+            GetCellSize(),
+            GroundCollisionThickness,
+            bGeneratedMap ? 0.0f : TileOverTerrainInset,
+            GroundCollisionProfile,
+            GeneratedComponentTag
+        );
+        FTerrainBuilder::ApplyStone(this, StonePatches);
+    }
+    else if (bGenerateGroundCollision)
     {
         BuildGroundCollision(PlayableCellTransforms);
     }
 
     if (bGenerateBoundaries)
     {
+        // A level's theme can paint the wall (SCRUM-X5). A Boundary Material set on the actor still wins.
+        UMaterialInterface* WallMaterial = BoundaryMaterial;
+
+        if (!WallMaterial && TerrainTheme.bTintBoundaryWall && TerrainColorMaterial)
+        {
+            UMaterialInstanceDynamic* TintedWall = UMaterialInstanceDynamic::Create(TerrainColorMaterial, this);
+
+            if (TintedWall)
+            {
+                TintedWall->SetFlags(RF_Transient);
+                TintedWall->SetVectorParameterValue(TEXT("Color"), TerrainTheme.WallColor);
+                WallMaterial = TintedWall;
+            }
+        }
+
         FMapBoundaryGenerator::GenerateBoundary(
             this,
             SceneRoot,
             MapData,
             BoundaryCubeMesh,
-            BoundaryMaterial,
-            TileSize,
+            WallMaterial,
+            GetCellSize(),
             WallHeight,
             WallThickness,
-            GeneratedComponentTag
+            GeneratedComponentTag,
+            Terrain.Get()
         );
     }
 

@@ -58,7 +58,7 @@ float UHealthComponent::GetHealthFraction() const
 
 float UHealthComponent::ApplyDamage(float Amount, AActor* DamageCauser)
 {
-	if (bIsDead || !(Amount > 0.0f))
+	if (bIsDead || !(Amount > 0.0f) || IsInvulnerable())
 	{
 		return 0.0f;
 	}
@@ -79,6 +79,16 @@ float UHealthComponent::ApplyDamage(float Amount, AActor* DamageCauser)
 void UHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
 {
 	ApplyDamage(Damage, DamageCauser);
+}
+
+void UHealthComponent::AddInvulnerability(FName Source)
+{
+	InvulnerabilitySources.Add(Source);
+}
+
+void UHealthComponent::RemoveInvulnerability(FName Source)
+{
+	InvulnerabilitySources.Remove(Source);
 }
 
 float UHealthComponent::Heal(float Amount)
@@ -112,6 +122,18 @@ void UHealthComponent::HandleStatChanged(EGrantMoneyStat Stat, float OldValue, f
 		bIsDead = true;
 		OnDeath.Broadcast(this, nullptr);
 	}
+}
+
+void UHealthComponent::RestoreHealthFraction(float Fraction)
+{
+	if (bIsDead)
+	{
+		return;
+	}
+
+	const float MaxHealth = GetMaxHealth();
+	CurrentHealth = FMath::Clamp(FMath::Clamp(Fraction, 0.0f, 1.0f) * MaxHealth, FMath::Min(1.0f, MaxHealth), MaxHealth);
+	OnHealthChanged.Broadcast(this, CurrentHealth, 0.0f);
 }
 
 void UHealthComponent::SetHealth(float NewHealth)

@@ -2,9 +2,11 @@
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "EnemyBase.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+#include "TerrainHeightField.h"
 
 namespace
 {
@@ -21,7 +23,8 @@ int32 FMapBoundaryGenerator::GenerateBoundary(
     float TileSize,
     float WallHeight,
     float WallThickness,
-    FName GeneratedTag)
+    FName GeneratedTag,
+    const FTerrainHeightField* Terrain)
 {
     if (!Owner || !ParentComponent || !BoundaryMesh)
     {
@@ -97,6 +100,15 @@ int32 FMapBoundaryGenerator::GenerateBoundary(
         { 0,  1 },
     };
 
+    // On terrain every segment rises WallHeight above the tallest ground on the map, so no plateau
+    // near the edge is high enough to jump out from, and the wall keeps one level top.
+    const float TerrainTop = (Terrain && Terrain->IsValid())
+        ? Terrain->GetMaxHeightSteps() * Terrain->GetStepHeight()
+        : 0.0f;
+
+    FVector SegmentScale = WallScale;
+    SegmentScale.Z = (WallHeight + TerrainTop) / EngineCubeSize;
+
     TArray<FTransform> WallTransforms;
 
     for (int32 X = 0; X < MapData.Width; ++X)
@@ -120,7 +132,7 @@ int32 FMapBoundaryGenerator::GenerateBoundary(
                 const FVector Location(
                     X * TileSize + Edge.DX * TileSize * 0.5f,
                     Y * TileSize + Edge.DY * TileSize * 0.5f,
-                    WallCenterZ
+                    WallCenterZ + TerrainTop * 0.5f
                 );
 
                 const FRotator Rotation(
@@ -129,7 +141,7 @@ int32 FMapBoundaryGenerator::GenerateBoundary(
                     0.0f
                 );
 
-                WallTransforms.Emplace(Rotation, Location, WallScale);
+                WallTransforms.Emplace(Rotation, Location, SegmentScale);
             }
         }
     }
@@ -167,6 +179,9 @@ int32 FMapBoundaryGenerator::GenerateBoundary(
 
         Walls->ComponentTags.AddUnique(GeneratedTag);
     }
+
+    // Enemies climb any obstacle in their way (SCRUM-29) except this one, so they cannot leave the map.
+    Walls->ComponentTags.AddUnique(AEnemyBase::NoClimbTag);
 
     Owner->AddInstanceComponent(Walls);
 

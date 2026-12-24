@@ -25,6 +25,7 @@ public:
 
 	FVector ExposedMoveDirection() const { return GetMoveDirection(); }
 	float ExposedDesiredSpeed() const { return GetDesiredMoveSpeed(); }
+	bool ExposedCanClimbNow() const { return CanClimbNow(); }
 
 protected:
 	virtual AActor* FindTarget() const override { return TestTarget; }
@@ -39,8 +40,8 @@ namespace BossTest
 	// so a 20 x 20 map from (0, 0) covers world X and Y from -50 to 1950. Keep this alive as long as Arena is used.
 	struct FTestArena
 	{
-		uint16 Ground[N][N];
-		uint8 Valid[N][N];
+		uint16 Ground[N][FGrantMoneyMapData::MaxMapSize];
+		uint8 Valid[N][FGrantMoneyMapData::MaxMapSize];
 		FSpawnArena Arena;
 
 		void Init(const FIntPoint& MinCell, const FIntPoint& MaxCell)

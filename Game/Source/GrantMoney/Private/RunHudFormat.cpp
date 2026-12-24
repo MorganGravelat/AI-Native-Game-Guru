@@ -60,12 +60,37 @@ FString FRunHudFormat::FormatBuffLine(const FText& DisplayName, float RemainingS
 	return FString::Printf(TEXT("%s  %s"), *DisplayName.ToString(), *FormatBuffRemaining(RemainingSeconds));
 }
 
-FString FRunHudFormat::FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks)
+FString FRunHudFormat::FormatRoman(int32 Value)
+{
+	if (Value < 1 || Value > 39)
+	{
+		return FString::FromInt(Value);
+	}
+
+	static const TCHAR* Tens[] = { TEXT(""), TEXT("X"), TEXT("XX"), TEXT("XXX") };
+	static const TCHAR* Ones[] = { TEXT(""), TEXT("I"), TEXT("II"), TEXT("III"), TEXT("IV"), TEXT("V"), TEXT("VI"), TEXT("VII"), TEXT("VIII"), TEXT("IX") };
+	return FString(Tens[Value / 10]) + Ones[Value % 10];
+}
+
+FString FRunHudFormat::FormatUpgradeOfferTitle(const FText& DisplayName, int32 CurrentStacks, bool bIsAttack)
+{
+	if (!bIsAttack)
+	{
+		return DisplayName.ToString();
+	}
+
+	return CurrentStacks <= 0
+		? FString::Printf(TEXT("New: %s"), *DisplayName.ToString())
+		: FString::Printf(TEXT("%s %s"), *DisplayName.ToString(), *FormatRoman(CurrentStacks + 1));
+}
+
+FString FRunHudFormat::FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks, bool bIsAttack)
 {
 	FString Line = DisplayName.ToString();
 	if (Stacks > 1)
 	{
-		Line += FString::Printf(TEXT(" x%d"), Stacks);
+		// An attack's picks are levels; anything else is a count of the same bonus.
+		Line += bIsAttack ? FString::Printf(TEXT(" %s"), *FormatRoman(Stacks)) : FString::Printf(TEXT(" x%d"), Stacks);
 	}
 
 	if (MaxStacks > 0 && Stacks >= MaxStacks && MaxStacks > 1)
@@ -78,13 +103,72 @@ FString FRunHudFormat::FormatUpgradeLine(const FText& DisplayName, int32 Stacks,
 
 FString FRunHudFormat::FormatPhase(EGrantMoneyRunState State, bool bPaused)
 {
-	FString Label = ARunController::GetStateLabel(State);
+	FString Label = State == EGrantMoneyRunState::PortalPhase ? FString(TEXT("Portal: charge it!")) : ARunController::GetStateLabel(State);
 	if (bPaused)
 	{
 		Label += TEXT(" (paused)");
 	}
 
 	return Label;
+}
+
+FString FRunHudFormat::FormatLevelLine(int32 LevelNumber, int32 LevelCount, const FText& LevelName)
+{
+	if (LevelCount <= 1)
+	{
+		return LevelName.ToString();
+	}
+
+	return FString::Printf(TEXT("Level %d/%d: %s"), FMath::Clamp(LevelNumber, 1, LevelCount), LevelCount, *LevelName.ToString());
+}
+
+FString FRunHudFormat::FormatLevelIntro(int32 LevelNumber, int32 LevelCount, const FText& LevelName)
+{
+	if (LevelCount <= 1)
+	{
+		return LevelName.ToString();
+	}
+
+	return FString::Printf(TEXT("Level %d of %d  -  %s"), FMath::Clamp(LevelNumber, 1, LevelCount), LevelCount, *LevelName.ToString());
+}
+
+FString FRunHudFormat::FormatResultTimeLine(float TotalSeconds, int32 LevelNumber, int32 LevelCount, int32 LevelsCleared, bool bWon)
+{
+	const FString Survived = FString::Printf(TEXT("Survived %s"), *ARunController::FormatClock(TotalSeconds));
+	if (LevelCount <= 1)
+	{
+		return Survived;
+	}
+
+	return bWon
+		? FString::Printf(TEXT("%s  -  %d/%d levels"), *Survived, FMath::Clamp(LevelsCleared, 0, LevelCount), LevelCount)
+		: FString::Printf(TEXT("%s  -  fell on level %d/%d"), *Survived, FMath::Clamp(LevelNumber, 1, LevelCount), LevelCount);
+}
+
+FString FRunHudFormat::FormatResultXpLine(float Experience, float TotalSeconds, int32 LevelCount)
+{
+	const FString Xp = FString::Printf(TEXT("XP: %d"), FMath::FloorToInt32(FMath::Max(0.0f, Experience)));
+	if (LevelCount <= 1)
+	{
+		return Xp;
+	}
+
+	return FString::Printf(TEXT("%s  -  Score %s"), *Xp, *FormatScore(ComputeScore(Experience, TotalSeconds)));
+}
+
+FString FRunHudFormat::FormatDash(int32 Charges, int32 MaxCharges, float CooldownRemainingSeconds)
+{
+	const FString Remaining = FString::Printf(TEXT("%.1fs"), FMath::Max(0.0f, CooldownRemainingSeconds));
+
+	if (MaxCharges <= 1)
+	{
+		return Charges > 0 ? FString(TEXT("DASH  READY")) : FString::Printf(TEXT("DASH  %s"), *Remaining);
+	}
+
+	const int32 Shown = FMath::Clamp(Charges, 0, MaxCharges);
+	return Shown >= MaxCharges
+		? FString::Printf(TEXT("DASH  x%d"), Shown)
+		: FString::Printf(TEXT("DASH  x%d  %s"), Shown, *Remaining);
 }
 
 float FRunHudFormat::SafeFraction(float Value, float Max)
@@ -107,6 +191,14 @@ FString FRunHudFormat::FormatStatName(EGrantMoneyStat Stat)
 	case EGrantMoneyStat::ProjectileCount:return TEXT("Projectile Count");
 	case EGrantMoneyStat::ExplosionRadius:return TEXT("Explosion Radius");
 	case EGrantMoneyStat::MoveSpeed:      return TEXT("Move Speed");
+	// Lower is better here too, but "Dash Cooldown -15%" already reads as a buff, so the sign is left alone.
+	case EGrantMoneyStat::DashCooldown:   return TEXT("Dash Cooldown");
+	case EGrantMoneyStat::CritChance:     return TEXT("Crit Chance");
+	case EGrantMoneyStat::CritMultiplier: return TEXT("Crit Damage");
+	case EGrantMoneyStat::OrbitBladesLevel:    return TEXT("Orbiting Blades");
+	case EGrantMoneyStat::ShockwaveLevel:      return TEXT("Shockwave");
+	case EGrantMoneyStat::ChainLightningLevel: return TEXT("Chain Lightning");
+	case EGrantMoneyStat::DashStrikeLevel:     return TEXT("Dash Strike");
 	}
 
 	return TEXT("Stat");
@@ -120,7 +212,8 @@ FString FRunHudFormat::FormatStatMagnitude(EGrantMoneyStat Stat, EGrantMoneyStat
 	const TCHAR* Sign = Displayed >= 0.0f ? TEXT("+") : TEXT("-");
 	const float AbsValue = FMath::Abs(Displayed);
 
-	if (Op == EGrantMoneyStatModifierOp::Multiplicative)
+	// Crit chance is a probability (0.1 = 10%), so a flat +0.1 is shown as the ten points it adds.
+	if (Op == EGrantMoneyStatModifierOp::Multiplicative || Stat == EGrantMoneyStat::CritChance)
 	{
 		return FString::Printf(TEXT("%s%.0f%%"), Sign, AbsValue * 100.0f);
 	}

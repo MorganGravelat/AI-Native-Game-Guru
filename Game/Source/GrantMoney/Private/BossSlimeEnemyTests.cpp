@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ContactDamageComponent.h"
@@ -47,6 +48,9 @@ namespace BossSlimeTest
             }
 
             Player->GetCharacterMovement()->DisableMovement();
+            // The scene has no floor and is not ticked, so say where the boss is: standing on the ground.
+            // A combo only starts from there (not from a wall or mid-air).
+            Boss->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             Boss->TestTarget = Player;
             Boss->DeathCleanupDelay = 60.0f;
             Boss->LungeWindupSeconds = 1.0f;
@@ -215,7 +219,7 @@ bool FBossSlimeHealthOverrideTest::RunTest(const FString& Parameters)
         BossSlimeTest::FScene Scene;
         if (Scene.Create(*this, BossSlimeTest::OpenBoss, BossSlimeTest::OpenPlayer))
         {
-            TestTrue(TEXT("Back to the class default"), Scene.Boss->GetHealth()->GetMaxHealth() < 5000.0f);
+            TestEqual(TEXT("Back to the class default"), Scene.Boss->GetHealth()->GetMaxHealth(), GetDefault<ABossSlimeEnemy>()->BossMaxHealth);
         }
     }
 
@@ -526,6 +530,167 @@ bool FBossSlimeFirstDashAimsDirectlyTest::RunTest(const FString& Parameters)
     Scene.Step(6, 0.25f);
     TestEqual(TEXT("It is the second dash"), Boss->GetLungeState().ComboIndex, 1);
     TestTrue(TEXT("The second dash leads the target"), Boss->GetLungeDirection().Y > 0.05f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossSlimeDashIsHeavyTest,
+    "GrantMoney.Boss.Slime.DashIsHeavyAndDoesNotClimb",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossSlimeDashIsHeavyTest::RunTest(const FString& Parameters)
+{
+    BossSlimeTest::FScene Scene;
+    if (!Scene.Create(*this, BossSlimeTest::OpenBoss, BossSlimeTest::OpenPlayer))
+    {
+        return false;
+    }
+
+    ATestBossSlime* Boss = Scene.Boss;
+    UCharacterMovementComponent* Movement = Boss->GetCharacterMovement();
+    Movement->GravityScale = 1.5f;
+    Boss->LungeGravityScale = 6.0f;
+    Boss->LungeFallSpeed = 1500.0f;
+
+    TestTrue(TEXT("Idle: climbing allowed, as for any enemy"), Boss->ExposedCanClimbNow());
+
+    Scene.Step(1, 0.25f);
+    TestTrue(TEXT("Winding up"), Boss->GetLungeState().IsWindingUp());
+    TestFalse(TEXT("No climbing during the windup"), Boss->ExposedCanClimbNow());
+    TestEqual(TEXT("Normal weight during the windup"), Movement->GravityScale, 1.5f);
+
+    Scene.Step(4, 0.25f);
+    TestTrue(TEXT("Dashing"), Boss->GetLungeState().IsLunging());
+    TestFalse(TEXT("No climbing during the dash"), Boss->ExposedCanClimbNow());
+    TestEqual(TEXT("Six times heavier during the dash"), Movement->GravityScale, 9.0f);
+
+    // Something throws the dashing boss upward: the next frame of the dash takes the rise away.
+    Movement->Velocity.Z = 800.0;
+    Scene.Step(1, 0.1f);
+    TestTrue(TEXT("Still dashing"), Boss->GetLungeState().IsLunging());
+    TestTrue(TEXT("The dash never rises"), Movement->Velocity.Z <= 0.0);
+    TestEqual(TEXT("Still six times heavier, not multiplied again"), Movement->GravityScale, 9.0f);
+
+    // In the air mid-dash it is driven down.
+    Movement->SetMovementMode(MOVE_Falling);
+    Movement->Velocity.Z = 300.0;
+    Scene.Step(1, 0.1f);
+    TestTrue(TEXT("Airborne mid-dash: driven down at the fall speed"), Movement->Velocity.Z <= -1500.0 + 0.5);
+    TestEqual(TEXT("And still at full speed forward"), static_cast<float>(Movement->Velocity.X), 1000.0f, 0.5f);
+
+    Scene.Step(2, 0.25f);
+    TestTrue(TEXT("The dash is over"), Boss->GetLungeState().Phase == EBossLungePhase::Cooldown);
+    TestEqual(TEXT("Normal weight again"), Movement->GravityScale, 1.5f);
+    TestTrue(TEXT("Climbing allowed again"), Boss->ExposedCanClimbNow());
+
+    // In the air (as after running off a ledge) no new combo starts until it lands.
+    Scene.Step(8, 0.25f);
+    TestTrue(TEXT("Cooldown over"), Boss->GetLungeState().Phase == EBossLungePhase::Idle);
+    Scene.Step(2, 0.25f);
+    TestTrue(TEXT("Airborne: no windup"), Boss->GetLungeState().Phase == EBossLungePhase::Idle);
+    Movement->SetMovementMode(MOVE_Walking);
+    Scene.Step(1, 0.25f);
+    TestTrue(TEXT("Back on the ground: the windup starts"), Boss->GetLungeState().IsWindingUp());
+
+    // Dying mid-dash does not leave the body heavy.
+    Scene.Step(4, 0.25f);
+    TestTrue(TEXT("Dashing again"), Boss->GetLungeState().IsLunging());
+    TestEqual(TEXT("Heavy again"), Movement->GravityScale, 9.0f);
+    Boss->GetHealth()->ApplyDamage(1000000.0f, nullptr);
+    TestEqual(TEXT("Death puts the weight back"), Movement->GravityScale, 1.5f);
+    return true;
+}
+
+namespace BossDashWallTest
+{
+    AActor* AddBlockingBox(UWorld* World, const FVector& Center, const FVector& Extent)
+    {
+        AActor* Actor = World->SpawnActor<AActor>();
+        UBoxComponent* Box = NewObject<UBoxComponent>(Actor, TEXT("Box"));
+        Box->SetBoxExtent(Extent);
+        Actor->SetRootComponent(Box);
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->RegisterComponent();
+        Box->SetWorldLocation(Center);
+        return Actor;
+    }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossSlimeDashIntoWallTest,
+    "GrantMoney.Boss.Slime.DashIntoAWallStaysOnTheGround",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossSlimeDashIntoWallTest::RunTest(const FString& Parameters)
+{
+    // The bug this guards against: a dash that hit an obstacle started climbing it (gravity off), and at
+    // dash speed that sent the boss up the face and into the air. Here the boss dashes at a player who
+    // stands behind a wall far taller than the boss.
+    constexpr double WallNearX = 800.0;
+    // Just above the floor, so it is standing on it from the first tick.
+    const FVector BossStart(500.0, 1000.0, 95.0);
+
+    BossSlimeTest::FScene Scene;
+    if (!Scene.Create(*this, BossStart, FVector(1100.0, 1000.0, 100.0)))
+    {
+        return false;
+    }
+
+    ATestBossSlime* Boss = Scene.Boss;
+    UWorld* World = Scene.World();
+    BossDashWallTest::AddBlockingBox(World, FVector(1000.0, 1000.0, -10.0), FVector(3000.0, 3000.0, 10.0));
+    BossDashWallTest::AddBlockingBox(World, FVector(WallNearX + 20.0, 1000.0, 500.0), FVector(20.0, 1500.0, 500.0));
+    TestTrue(TEXT("The boss can climb when it is not dashing"), Boss->ClimbSpeed > 0.0f);
+
+    const double HalfHeight = Boss->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    const double Radius = Boss->GetCapsuleComponent()->GetScaledCapsuleRadius();
+    auto Bottom = [Boss, HalfHeight]() { return Boss->GetActorLocation().Z - HalfHeight; };
+
+    constexpr float Step = 1.0f / 60.0f;
+    bool bDashed = false;
+    bool bDashOver = false;
+    bool bClimbedWhileDashing = false;
+    bool bFlewWhileDashing = false;
+    double HighestBottomWhileDashing = -1000.0;
+    double FurthestFront = -1000.0;
+    double BottomAtWindup = 0.0;
+
+    for (float Time = 0.0f; Time < 6.0f && !bDashOver; Time += Step)
+    {
+        Scene.WorldWrapper.TickTestWorld(Step);
+
+        const FBossLungeState& State = Boss->GetLungeState();
+        if (State.IsWindingUp() && !bDashed)
+        {
+            BottomAtWindup = Bottom();
+        }
+
+        if (State.IsLunging())
+        {
+            bDashed = true;
+            bClimbedWhileDashing |= Boss->IsClimbing();
+            bFlewWhileDashing |= Boss->GetCharacterMovement()->MovementMode == MOVE_Flying;
+            HighestBottomWhileDashing = FMath::Max(HighestBottomWhileDashing, Bottom());
+            FurthestFront = FMath::Max(FurthestFront, Boss->GetActorLocation().X + Radius);
+        }
+        else if (bDashed)
+        {
+            bDashOver = true;
+        }
+    }
+
+    if (!TestTrue(TEXT("The boss landed, wound up and dashed"), bDashed) || !TestTrue(TEXT("The dash ended"), bDashOver))
+    {
+        return false;
+    }
+
+    TestTrue(TEXT("The windup began on the ground"), BottomAtWindup < 5.0);
+    TestTrue(TEXT("The dash reached the wall"), FurthestFront > WallNearX - 20.0);
+    TestTrue(TEXT("The wall stopped it"), FurthestFront < WallNearX + 5.0);
+    TestFalse(TEXT("It did not start climbing during the dash"), bClimbedWhileDashing);
+    TestFalse(TEXT("Gravity was never turned off during the dash"), bFlewWhileDashing);
+    TestTrue(*FString::Printf(TEXT("It stayed on the ground (highest %.1f cm)"), HighestBottomWhileDashing), HighestBottomWhileDashing < 10.0);
+    TestEqual(TEXT("Normal weight after the dash"), Boss->GetCharacterMovement()->GravityScale, 1.0f, 0.01f);
     return true;
 }
 

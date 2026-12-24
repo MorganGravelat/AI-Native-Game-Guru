@@ -39,14 +39,23 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect RunCont
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
+Raw media stays outside Git. Keep the file names below unchanged.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-38-Timer-ScriptDocumentation.mp4` | One service owns elapsed time and transitions. | RunController AdvanceRun/TryTransition and event interfaces. |
-| `02-SCRUM-38-Timer-ScriptDocumentation.mp4` | Start only after the map and player are ready. | CheckRunReady, Starting to Active, and countdown. |
-| `03-SCRUM-38-Timer-ScriptDocumentation.mp4` | Pause stops the clock. | Pause/resume countdown; no entrance-animation close-up. |
-| `04-SCRUM-38-Timer-ScriptDocumentation.mp4` | Zero emits one transition for the later boss integration. | One BossPhase event/log; boss combat is Sprint 3. |
+### Setup for shots 02–04
+
+- Open **PlayGame1**, dock the **Output Log** and filter it with `RunController`.
+- After pressing Play, run `GrantMoney.PlayerHealth 100000` so you can't die mid-shot.
+
+| File | What to record |
+|---|---|
+| `01a-SCRUM-38-Timer-ScriptDocumentation.png` | The AI chat with the Reproduction prompt. |
+| `01b-SCRUM-38-Timer-ScriptDocumentation.png` | `RunController.cpp`, `AdvanceRun`: the start delay, adding time, and switching once at zero. |
+| `01c-SCRUM-38-Timer-ScriptDocumentation.png` | `RunController.cpp`, the `switch` in `TryTransition`. |
+| `01d-SCRUM-38-Timer-ScriptDocumentation.png` | `RunController.h` showing `OnStateChanged`, `OnTimeChanged`, `OnBossPhaseStarted`, **Run Duration Seconds** (180) and **Start Delay Seconds** (1). |
+| `02a-SCRUM-38-Timer-ScriptDocumentation.png` | `GrantMoneyGameMode.cpp`, `CheckRunReady` in frame. |
+| `02-SCRUM-38-Timer-ScriptDocumentation.mp4` | Press Play and record the first 3–4 s with game view and log visible: the map appears, the log shows "run starting" then "Starting -> Active", and the HUD timer starts counting down from 3:00. |
+| `03-SCRUM-38-Timer-ScriptDocumentation.mp4` | Let the timer run a few seconds, press Escape and hold 5 s on the frozen HUD timer, click **Resume** and let it continue from the same number. Optionally repeat with `GrantMoney.GiveXp 10` (the level-up screen also freezes it). |
+| `04-SCRUM-38-Timer-ScriptDocumentation.mp4` | F8 → select `RunController` → set **Run → Run Duration Seconds** to ~20 s past the current time (or run `GrantMoney.SkipToBoss`), F8, and watch the timer hit 0:00 with one log line "Active -> BossPhase". Cut as the boss arrives. |
 
 ## Verification handoff
 

@@ -76,7 +76,7 @@ void ARunController::AdvanceRun(float DeltaSeconds)
 		return;
 
 	default:
-		// BossPhase, Won and Lost: the survival clock no longer moves.
+		// BossPhase, PortalPhase and the final states: the survival clock no longer moves.
 		return;
 	}
 }
@@ -92,15 +92,39 @@ bool ARunController::RequestWin()
 	// handlers is what makes a same-tick win/loss deterministic regardless of call order: HealthComponent
 	// marks itself dead before OnDeath broadcasts, so this is already true if the player's own death this
 	// tick has been processed at all, even if RequestLoss for it has not been called yet.
-	if (const UHealthComponent* PlayerHealth = PlayerHealthComponent.Get())
+	if (IsPlayerDead())
 	{
-		if (PlayerHealth->IsDead())
-		{
-			return false;
-		}
+		return false;
 	}
 
 	return TryTransition(EGrantMoneyRunState::Won);
+}
+
+bool ARunController::IsPlayerDead() const
+{
+	const UHealthComponent* PlayerHealth = PlayerHealthComponent.Get();
+	return PlayerHealth && PlayerHealth->IsDead();
+}
+
+bool ARunController::RequestBossDefeated()
+{
+	return bBossDefeatOpensPortal ? RequestPortalPhase() : RequestWin();
+}
+
+bool ARunController::RequestPortalPhase()
+{
+	// The same rule as a win: a boss kill and a player death in one tick resolve to Lost.
+	return !IsPlayerDead() && TryTransition(EGrantMoneyRunState::PortalPhase);
+}
+
+bool ARunController::RequestLevelComplete()
+{
+	return !IsPlayerDead() && TryTransition(EGrantMoneyRunState::LevelComplete);
+}
+
+bool ARunController::IsFinalState(EGrantMoneyRunState InState)
+{
+	return InState == EGrantMoneyRunState::Won || InState == EGrantMoneyRunState::Lost || InState == EGrantMoneyRunState::LevelComplete;
 }
 
 bool ARunController::RequestLoss()
@@ -140,9 +164,13 @@ bool ARunController::TryTransition(EGrantMoneyRunState NewState)
 		bAllowed = NewState == EGrantMoneyRunState::BossPhase || NewState == EGrantMoneyRunState::Lost;
 		break;
 	case EGrantMoneyRunState::BossPhase:
-		bAllowed = NewState == EGrantMoneyRunState::Won || NewState == EGrantMoneyRunState::Lost;
+		bAllowed = NewState == EGrantMoneyRunState::Won || NewState == EGrantMoneyRunState::Lost || NewState == EGrantMoneyRunState::PortalPhase;
+		break;
+	case EGrantMoneyRunState::PortalPhase:
+		bAllowed = NewState == EGrantMoneyRunState::LevelComplete || NewState == EGrantMoneyRunState::Lost;
 		break;
 	default:
+		// Won, Lost and LevelComplete are final.
 		break;
 	}
 
@@ -181,6 +209,8 @@ FString ARunController::GetStateLabel(EGrantMoneyRunState InState)
 	case EGrantMoneyRunState::BossPhase: return TEXT("Boss Phase");
 	case EGrantMoneyRunState::Won:       return TEXT("Won");
 	case EGrantMoneyRunState::Lost:      return TEXT("Lost");
+	case EGrantMoneyRunState::PortalPhase:   return TEXT("Portal");
+	case EGrantMoneyRunState::LevelComplete: return TEXT("Level Complete");
 	}
 
 	return TEXT("Unknown");

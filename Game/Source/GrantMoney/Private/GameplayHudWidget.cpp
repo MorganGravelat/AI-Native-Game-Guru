@@ -19,12 +19,18 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "DashComponent.h"
 #include "EnemyBase.h"
 #include "EnemySpawner.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "GrantMoneyCampaign.h"
 #include "GrantMoneyPlayerCharacter.h"
 #include "HealthComponent.h"
 #include "LevelComponent.h"
+#include "Portal.h"
+#include "PortalLogic.h"
+#include "RunHUD.h"
 #include "RunHudFormat.h"
 #include "RunUiPolicy.h"
 #include "StatsComponent.h"
@@ -42,9 +48,12 @@ namespace
 	const FLinearColor Gold(1.0f, 0.82f, 0.25f, 1.0f);
 	const FLinearColor HealthRed(0.80f, 0.14f, 0.14f, 1.0f);
 	const FLinearColor XpBlue(0.20f, 0.60f, 1.0f, 1.0f);
+	const FLinearColor DashCyan(0.25f, 0.90f, 0.85f, 1.0f);
 	const FLinearColor BuffGreen(0.55f, 1.0f, 0.60f, 1.0f);
 	const FLinearColor BossPurple(0.80f, 0.30f, 1.0f, 1.0f);
 	const FLinearColor ToastGold(1.0f, 0.86f, 0.35f, 1.0f);
+	const FLinearColor PortalViolet(0.72f, 0.35f, 1.0f, 1.0f);
+	const FLinearColor PortalOpenCyan(0.30f, 0.90f, 1.0f, 1.0f);
 
 	FLinearColor ColorForState(EGrantMoneyRunState State)
 	{
@@ -55,6 +64,8 @@ namespace
 		case EGrantMoneyRunState::BossPhase: return FLinearColor(1.0f, 0.30f, 0.30f, 1.0f);
 		case EGrantMoneyRunState::Won:       return Gold;
 		case EGrantMoneyRunState::Lost:      return FLinearColor(1.0f, 0.45f, 0.15f, 1.0f);
+		case EGrantMoneyRunState::PortalPhase:   return PortalViolet;
+		case EGrantMoneyRunState::LevelComplete: return PortalOpenCyan;
 		}
 
 		return FLinearColor::White;
@@ -170,6 +181,7 @@ void UGameplayHudWidget::EnsureLayout()
 	AddTo(PlayerBox, LevelText, HAlign_Left, 0.0f);
 	AddTo(PlayerBox, MakeBar(340.0f, 30.0f, HealthRed, HealthBar, HealthLabel, 18), HAlign_Left, 6.0f);
 	AddTo(PlayerBox, MakeBar(340.0f, 22.0f, XpBlue, XpBar, XpLabel, 14), HAlign_Left, 6.0f);
+	AddTo(PlayerBox, MakeBar(200.0f, 18.0f, DashCyan, DashBar, DashLabel, 11), HAlign_Left, 6.0f);
 	AddTo(LeftColumn, MakePanel(PlayerBox), HAlign_Left, 0.0f);
 
 	UVerticalBox* BuffInner = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -196,6 +208,9 @@ void UGameplayHudWidget::EnsureLayout()
 
 	// Top centre: clock, phase, enemy count.
 	UVerticalBox* CentreBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	LevelLineText = MakeText(16, LabelGrey, true, ETextJustify::Center);
+	LevelLineText->SetVisibility(ESlateVisibility::Collapsed);
+	AddTo(CentreBox, LevelLineText, HAlign_Center, 0.0f);
 	TimerText = MakeText(54, FLinearColor::White, true, ETextJustify::Center);
 	AddTo(CentreBox, TimerText, HAlign_Center, 0.0f);
 	PhaseText = MakeText(22, FLinearColor::White, true, ETextJustify::Center);
@@ -225,6 +240,15 @@ void UGameplayHudWidget::EnsureLayout()
 	BossPanel = MakePanel(BossBox);
 	BossPanel->SetVisibility(ESlateVisibility::Collapsed);
 	Place(BossPanel, FAnchors(0.5f, 1.0f), FVector2D(0.5f, 1.0f), FVector2D(0.0f, -36.0f));
+
+	// Bottom centre, in the boss bar's place once the boss is gone: the portal's charge (SCRUM-X5).
+	UVerticalBox* PortalBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	PortalText = MakeText(22, PortalViolet, true, ETextJustify::Center);
+	AddTo(PortalBox, PortalText, HAlign_Center, 0.0f);
+	AddTo(PortalBox, MakeBar(760.0f, 28.0f, PortalViolet, PortalBar, PortalLabel, 16), HAlign_Center, 6.0f);
+	PortalPanel = MakePanel(PortalBox);
+	PortalPanel->SetVisibility(ESlateVisibility::Collapsed);
+	Place(PortalPanel, FAnchors(0.5f, 1.0f), FVector2D(0.5f, 1.0f), FVector2D(0.0f, -36.0f));
 
 	// Upper middle: boss arrival message and any spawn problem.
 	UVerticalBox* MessageBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -284,6 +308,7 @@ void UGameplayHudWidget::BindRun(ARunController* InRun)
 	RefreshClock();
 	RefreshPhase();
 	RefreshScore();
+	RefreshLevelLine();
 }
 
 void UGameplayHudWidget::BindPlayer(AGrantMoneyPlayerCharacter* InPlayer)
@@ -310,9 +335,17 @@ void UGameplayHudWidget::BindPlayer(AGrantMoneyPlayerCharacter* InPlayer)
 
 	RefreshHealth();
 	RefreshXp();
+	RefreshDash();
 	RefreshScore();
 	RefreshBuffs();
 	RefreshUpgrades();
+}
+
+void UGameplayHudWidget::BindPortal(APortal* InPortal)
+{
+	EnsureLayout();
+	Portal = InPortal;
+	RefreshPortal();
 }
 
 void UGameplayHudWidget::NativeDestruct()
@@ -366,6 +399,13 @@ void UGameplayHudWidget::ResolveSources(float DeltaTime)
 			Spawner = *It;
 			break;
 		}
+	}
+
+	// The portal only exists during the portal phase.
+	const ARunController* Controller = Run.Get();
+	if (!Portal.IsValid() && Controller && Controller->GetState() == EGrantMoneyRunState::PortalPhase)
+	{
+		Portal = APortal::Find(World);
 	}
 }
 
@@ -423,6 +463,7 @@ void UGameplayHudWidget::HandleRunStateChanged(EGrantMoneyRunState OldState, EGr
 	RefreshPhase();
 	RefreshClock();
 	RefreshScore();
+	RefreshLevelLine();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -441,12 +482,15 @@ void UGameplayHudWidget::RefreshAll()
 {
 	RefreshHealth();
 	RefreshXp();
+	RefreshDash();
 	RefreshScore();
 	RefreshClock();
 	RefreshPhase();
 	RefreshBuffs();
 	RefreshUpgrades();
 	RefreshBoss();
+	RefreshLevelLine();
+	RefreshPortal();
 	RefreshEnemyCount();
 }
 
@@ -475,11 +519,26 @@ void UGameplayHudWidget::RefreshXp()
 	}
 }
 
+void UGameplayHudWidget::RefreshDash()
+{
+	const AGrantMoneyPlayerCharacter* Bound = Player.Get();
+	const UDashComponent* Dash = Bound ? Bound->GetDash() : nullptr;
+
+	SetTextIfChanged(DashLabel, Dash ? FRunHudFormat::FormatDash(Dash->GetCharges(), Dash->GetMaxCharges(), Dash->GetCooldownRemaining()) : FString(TEXT("DASH  --")));
+	if (DashBar)
+	{
+		DashBar->SetPercent(Dash ? Dash->GetReadyFraction() : 0.0f);
+	}
+}
+
 void UGameplayHudWidget::RefreshScore()
 {
 	const AGrantMoneyPlayerCharacter* Bound = Player.Get();
 	const ARunController* Controller = Run.Get();
-	const int32 Score = FRunHudFormat::ComputeScore(Bound ? Bound->GetExperience() : 0.0f, Controller ? Controller->GetElapsedSeconds() : 0.0f);
+	// In a run of several levels the score counts the time survived on the levels already cleared too.
+	const UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this);
+	const float CarriedSeconds = Campaign ? Campaign->GetCarriedSurvivalSeconds() : 0.0f;
+	const int32 Score = FRunHudFormat::ComputeScore(Bound ? Bound->GetExperience() : 0.0f, CarriedSeconds + (Controller ? Controller->GetElapsedSeconds() : 0.0f));
 	SetTextIfChanged(ScoreText, FRunHudFormat::FormatScore(Score));
 }
 
@@ -566,7 +625,7 @@ void UGameplayHudWidget::RefreshUpgrades()
 
 	for (int32 Index = 0; Index < Picked.Num(); ++Index)
 	{
-		SetTextIfChanged(UpgradeRows[Index], FRunHudFormat::FormatUpgradeLine(Picked[Index].DisplayName, Picked[Index].Stacks, Picked[Index].MaxStacks));
+		SetTextIfChanged(UpgradeRows[Index], FRunHudFormat::FormatUpgradeLine(Picked[Index].DisplayName, Picked[Index].Stacks, Picked[Index].MaxStacks, Picked[Index].bIsAttack));
 	}
 }
 
@@ -600,6 +659,88 @@ void UGameplayHudWidget::RefreshBoss()
 	SetTextIfChanged(BossNameText, Boss->BossDisplayName);
 	SetTextIfChanged(BossLabel, FRunHudFormat::FormatHealth(Health->GetHealth(), Health->GetMaxHealth()));
 	BossBar->SetPercent(FRunHudFormat::SafeFraction(Health->GetHealth(), Health->GetMaxHealth()));
+}
+
+void UGameplayHudWidget::RefreshLevelLine()
+{
+	const UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this);
+	if (!Campaign)
+	{
+		LevelLineText->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	SetTextIfChanged(LevelLineText, FRunHudFormat::FormatLevelLine(Campaign->GetLevelNumber(), Campaign->GetLevelCount(), Campaign->GetCurrentLevelDisplayName()));
+	LevelLineText->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UGameplayHudWidget::RefreshPortal()
+{
+	const ARunController* Controller = Run.Get();
+	const APortal* Gate = Portal.Get();
+	const bool bShow = Gate && !Gate->HasBeenEntered() && Controller && Controller->GetState() == EGrantMoneyRunState::PortalPhase;
+	PortalPanel->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (!bShow)
+	{
+		return;
+	}
+
+	// Where the portal is, relative to the player and to the way the camera is looking.
+	const AGrantMoneyPlayerCharacter* Bound = Player.Get();
+	const FVector ToPortal = Bound ? Gate->GetActorLocation() - Bound->GetActorLocation() : FVector::ZeroVector;
+	const APlayerController* Controlling = GetOwningPlayer();
+	const float CameraYaw = (Controlling && Controlling->PlayerCameraManager) ? Controlling->PlayerCameraManager->GetCameraRotation().Yaw : 0.0f;
+
+	const bool bOpen = Gate->IsOpen();
+	SetTextIfChanged(PortalText, FPortalHint::FormatStatus(Gate->GetChargeProgress(), bOpen, Gate->IsOccupied(), static_cast<float>(ToPortal.Size2D()), FPortalHint::DescribeDirection(ToPortal, CameraYaw)));
+	PortalText->SetColorAndOpacity(FSlateColor(bOpen ? PortalOpenCyan : PortalViolet));
+	PortalBar->SetPercent(Gate->GetChargeProgress());
+	PortalBar->SetFillColorAndOpacity(bOpen ? PortalOpenCyan : PortalViolet);
+	SetTextIfChanged(PortalLabel, bOpen ? FString(TEXT("OPEN")) : FString::Printf(TEXT("%d%%"), FMath::FloorToInt32(Gate->GetChargeProgress() * 100.0f)));
+}
+
+void UGameplayHudWidget::ShowMessageToast(const FString& Text, float Seconds)
+{
+	EnsureLayout();
+	if (Text.IsEmpty())
+	{
+		return;
+	}
+
+	SetTextIfChanged(ToastText, Text);
+	ToastText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	ToastRemainingSeconds = FMath::Max(0.1f, Seconds);
+}
+
+void UGameplayHudWidget::ShowMessage(const UObject* WorldContextObject, const FString& Text, float Seconds)
+{
+	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	const ARunHUD* Hud = Controller ? Cast<ARunHUD>(Controller->GetHUD()) : nullptr;
+	if (UGameplayHudWidget* Widget = Hud ? Hud->GetGameplayHud() : nullptr)
+	{
+		Widget->ShowMessageToast(Text, Seconds);
+	}
+}
+
+FString UGameplayHudWidget::GetLevelLineText() const
+{
+	return (LevelLineText && LevelLineText->GetVisibility() != ESlateVisibility::Collapsed) ? LevelLineText->GetText().ToString() : FString();
+}
+
+FString UGameplayHudWidget::GetPortalText() const
+{
+	return PortalText ? PortalText->GetText().ToString() : FString();
+}
+
+float UGameplayHudWidget::GetPortalPercent() const
+{
+	return PortalBar ? PortalBar->GetPercent() : 0.0f;
+}
+
+bool UGameplayHudWidget::IsPortalPanelVisible() const
+{
+	return PortalPanel && PortalPanel->GetVisibility() != ESlateVisibility::Collapsed;
 }
 
 void UGameplayHudWidget::RefreshEnemyCount()
@@ -666,8 +807,10 @@ void UGameplayHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 		RefreshBuffs();
 	}
 
+	RefreshDash();
 	RefreshToast(InDeltaTime);
 	RefreshBoss();
+	RefreshPortal();
 	RefreshEnemyCount();
 }
 
@@ -691,6 +834,8 @@ FString UGameplayHudWidget::GetPhaseText() const { return TextOf(PhaseText); }
 FString UGameplayHudWidget::GetScoreText() const { return TextOf(ScoreText); }
 float UGameplayHudWidget::GetHealthPercent() const { return HealthBar ? HealthBar->GetPercent() : 0.0f; }
 float UGameplayHudWidget::GetXpPercent() const { return XpBar ? XpBar->GetPercent() : 0.0f; }
+FString UGameplayHudWidget::GetDashText() const { return TextOf(DashLabel); }
+float UGameplayHudWidget::GetDashPercent() const { return DashBar ? DashBar->GetPercent() : 0.0f; }
 FString UGameplayHudWidget::GetBuffRowText(int32 Index) const { return BuffRows.IsValidIndex(Index) ? TextOf(BuffRows[Index]) : FString(); }
 FString UGameplayHudWidget::GetUpgradeRowText(int32 Index) const { return UpgradeRows.IsValidIndex(Index) ? TextOf(UpgradeRows[Index]) : FString(); }
 FString UGameplayHudWidget::GetToastText() const { return TextOf(ToastText); }

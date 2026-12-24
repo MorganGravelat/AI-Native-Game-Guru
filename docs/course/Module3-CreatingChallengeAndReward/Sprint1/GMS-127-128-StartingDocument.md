@@ -326,25 +326,19 @@ Media/
     ├── 04-enemybase-header.png
     ├── 05-enemybase-details-panel.png
     ├── 06-enemybase-compile-success.png
-    ├── 07-slimeenemy-code.png
+    ├── 07a-slimeenemy-code.png
+    ├── 07b-slimeenemy-code.png
     ├── 08-slime-compile-success.png
     ├── 09-slime-placed-in-level.png
     ├── 10-test-a-one-slime.mp4
     ├── 11-test-b-moving-player.mp4
     ├── 12-test-c-player-stops.mp4
     ├── 13-test-d-multiple-slimes.mp4
-    ├── 14-test-e-no-valid-player.mp4
-    ├── 14b-test-e-no-target-warning-log.png
-    ├── 15-test-f-stop-restart-pie.mp4
     ├── 16-slowdown-distance-details.png
     ├── 17-fast-slime-slowdown-50.mp4
     ├── 18-fast-slime-slowdown-0-stutter.mp4
-    ├── 19-no-aicontroller-in-outliner.png
     ├── 20-pursuit-review-findings.png
-    ├── 21-decoupling-check.png
-    ├── 22-multi-slime-bumping.mp4
-    ├── 23-git-status-final.png
-    └── 24-final-verification.png
+    └── 21-decoupling-check.png
 ```
 
 Use these names, or update this list if you rename them.
@@ -362,23 +356,13 @@ git status
 
 ## Capture
 
-### Clip
-
 ```text
 00-baseline-no-enemies.mp4
-```
-
-Ideally recorded **before** any enemy code. That moment has passed, so this is a retroactive substitute: open `PlayGame1`, remove or hide the placed slime **without saving the map**, press Play, and walk around for 10–15 seconds to show a world with no enemies. Skip it if that is awkward, and say in the video that the baseline is a recreation.
-
-### Screenshot
-
-```text
 00-baseline-no-enemies.png
 01-branch-created.png
 ```
 
-- `00`: one frame from the clip above.
-- `01`: the terminal showing `GMS-127-128` from `git branch --show-current`.
+What to do for each shot is in the **Master Capture Checklist** at the end of this guide.
 
 ## Future Video Editor Use
 
@@ -408,8 +392,7 @@ What the AI found, in short (read from source, not tested):
 03-player-class-and-spawn.png
 ```
 
-- `02`: the AI's reply to the opening prompt, showing the files inspected and the findings.
-- `03`: `GrantMoneyPlayerCharacter.h` (the class declaration) beside the spawn override in `GrantMoneyGameMode.cpp`.
+What to do for each shot is in the **Master Capture Checklist** at the end of this guide.
 
 ## Future Video Editor Use
 
@@ -547,9 +530,7 @@ Nothing existing was modified.
 06-enemybase-compile-success.png
 ```
 
-- `04`: `EnemyBase.h`, showing the properties and the two virtual extension points.
-- `05`: the Details panel of a placed enemy, showing the `Enemy|Movement` category.
-- `06`: the build output showing `Result: Succeeded`. Keep any failure screenshots too.
+What to do for each shot is in the **Master Capture Checklist** at the end of this guide.
 
 ## Future Video Editor Use
 
@@ -683,14 +664,13 @@ Developer reported, after following these steps: *"I tested it like you said and
 ## Capture
 
 ```text
-07-slimeenemy-code.png
+07a-slimeenemy-code.png
+07b-slimeenemy-code.png
 08-slime-compile-success.png
 09-slime-placed-in-level.png
 ```
 
-- `07`: `SlimeEnemy.cpp`, showing how little it contains.
-- `08`: the build output showing `Result: Succeeded`.
-- `09`: the slime in `PlayGame1` and its Details panel.
+What to do for each shot is in the **Master Capture Checklist** at the end of this guide.
 
 The chase clip itself is `10-test-a-one-slime.mp4` (Step 7, Test A).
 
@@ -834,14 +814,10 @@ Compile first (close the Editor or press Ctrl+Alt+F11), then:
 16-slowdown-distance-details.png
 17-fast-slime-slowdown-50.mp4
 18-fast-slime-slowdown-0-stutter.mp4
-19-no-aicontroller-in-outliner.png
 20-pursuit-review-findings.png
 ```
 
-- `16`: the Details panel showing the `SlowdownDistance` property.
-- `17` and `18`: the same walk-away test with a fast slime (`MoveSpeed` about 800), once with `SlowdownDistance` 50 and once with 0, for a before/after comparison.
-- `19`: the World Outliner during Play with no `AIController` for the slime.
-- `20`: the AI's reply to the Step 6 review prompt.
+What to do for each shot is in the **Master Capture Checklist** at the end of this guide.
 
 ## Future Video Editor Use
 
@@ -1004,7 +980,7 @@ These need a developer decision. None is a defect.
 | 6 | Set `StopDistance` to 300. | It settles about 300 cm away instead. |
 
 **Status: Not performed.** Evidence so far: the developer reported the first version worked (not itemised). The corrected build: simulation only.
-**Capture:** `10-test-a-one-slime.mp4`, and `19-no-aicontroller-in-outliner.png` for step 4.
+**Capture:** `10-test-a-one-slime.mp4`.
 
 ### Test B — Moving player
 
@@ -1046,7 +1022,7 @@ These need a developer decision. None is a defect.
 | 4 | Walk far away, then come back. | Slimes that were queued free themselves and follow. |
 
 **Status: Not performed.** Evidence so far: simulation (see "Multi-Slime Findings").
-**Capture:** `13-test-d-multiple-slimes.mp4`, and `22-multi-slime-bumping.mp4` if you see bumping.
+**Capture:** `13-test-d-multiple-slimes.mp4`.
 
 ### Test E — No valid player
 
@@ -1061,7 +1037,6 @@ The project has no respawn system, so the cleanest way to have no player is Simu
 Re-acquiring a new player was shown only in the simulation (Step 6). It cannot be shown in the Editor without a respawn system.
 
 **Status: Not performed.** Evidence so far: simulation only (no target, no movement, one warning each).
-**Capture:** `14-test-e-no-valid-player.mp4` and `14b-test-e-no-target-warning-log.png`.
 
 ### Test F — Stop and restart PIE
 
@@ -1073,7 +1048,6 @@ Re-acquiring a new player was shown only in the simulation (Step 6). It cannot b
 | 4 | After the third run, search the Output Log for `Error`. | Nothing from `EnemyBase` or `SlimeEnemy`. |
 
 **Status: Not performed.** Evidence so far: none from a run. By source: the enemy code holds no mutable static state, which is why nothing should carry over.
-**Capture:** `15-test-f-stop-restart-pie.mp4`.
 
 ### Result Summary (fill in only from what you observed)
 
@@ -1092,15 +1066,9 @@ If a test fails, keep the footage and write down what you saw. Failures are usef
 
 ```text
 21-decoupling-check.png
-22-multi-slime-bumping.mp4
-23-git-status-final.png
-24-final-verification.png
 ```
 
-- `21`: a search of `EnemyBase.h` and `EnemyBase.cpp` for `slime`, `MapArrays` and `TileMap` returning nothing.
-- `22`: slimes bumping into each other, if you see it (optional).
-- `23`: `git status` showing only the four new source files, the docs folder, and the modified map.
-- `24`: the Output Log with no errors from the enemy classes, beside the filled-in Result Summary.
+What to do for each shot is in the **Master Capture Checklist** at the end of this guide.
 
 ## Future Video Editor Use
 
@@ -1344,23 +1312,17 @@ Whether each file below has been captured is for you to confirm. This table only
 | `04-enemybase-header.png` | _you confirm_ |
 | `05-enemybase-details-panel.png` | _you confirm_ |
 | `06-enemybase-compile-success.png` | _you confirm_ |
-| `07-slimeenemy-code.png` | _you confirm_ |
+| `07a-slimeenemy-code.png` / `07b-slimeenemy-code.png` | _you confirm_ |
 | `08-slime-compile-success.png` | _you confirm_ |
 | `09-slime-placed-in-level.png` | _you confirm_ |
 | `10-test-a-one-slime.mp4` | _you confirm_ |
 | `11-test-b-moving-player.mp4` | _you confirm_ |
 | `12-test-c-player-stops.mp4` | _you confirm_ |
 | `13-test-d-multiple-slimes.mp4` | _you confirm_ |
-| `14-test-e-no-valid-player.mp4` and `14b-test-e-no-target-warning-log.png` | _you confirm_ |
-| `15-test-f-stop-restart-pie.mp4` | _you confirm_ |
 | `16-slowdown-distance-details.png` | _you confirm_ |
 | `17-fast-slime-slowdown-50.mp4` and `18-fast-slime-slowdown-0-stutter.mp4` | _you confirm_ (optional pair) |
-| `19-no-aicontroller-in-outliner.png` | _you confirm_ |
 | `20-pursuit-review-findings.png` | _you confirm_ |
 | `21-decoupling-check.png` | _you confirm_ |
-| `22-multi-slime-bumping.mp4` | _you confirm_ (optional, only if you see it) |
-| `23-git-status-final.png` | _you confirm_ |
-| `24-final-verification.png` | _you confirm_ |
 
 ## Voice-Over Outline
 
@@ -1374,77 +1336,63 @@ Whether each file below has been captured is for you to confirm. This table only
 >
 > **The result (over `10`, `11` and `12`).** "It finds the player, follows, and stops at a set distance."
 >
-> **The review (over `17`, `18`, `19` and `20`).** "The first test passed, so why look again? Because it could not have failed. The player always outruns the slime, so we never saw it stutter against a slower target. We measured it, found a stop-and-go problem, and fixed it with a short slowdown zone."
+> **The review (over `17`, `18` and `20`).** "The first test passed, so why look again? Because it could not have failed. The player always outruns the slime, so we never saw it stutter against a slower target. We measured it, found a stop-and-go problem, and fixed it with a short slowdown zone."
 >
-> **Crowds (over `13` and `22`).** "One slime is steady. Several bump into each other. We checked that the pursuit code wasn't the cause by letting them overlap, and the wobble vanished. That is a crowd problem for a later ticket, not this one."
+> **Crowds (over `13`).** "One slime is steady. Several bump into each other. We checked that the pursuit code wasn't the cause by letting them overlap, and the wobble vanished. That is a crowd problem for a later ticket, not this one."
 >
-> **Robustness (over `14` and `15`).** "No player? Nothing moves, nothing crashes, and each slime says so once. Stop and restart? Nothing carries over."
+> **Robustness.** "No player? Nothing moves, nothing crashes, and each slime says so once. Stop and restart? Nothing carries over."
 >
 > **Closing.** "One base class, one slime, no pathfinding, and no changes to the player, the map or the camera."
 
 ---
 
-# Media Capture Rules (Recap)
-
-- Short clips, about **10–30 seconds**.
-- Record while building, not only the finished result.
-- Use the numbered names below so the editor can match footage to this document.
-- Raw video goes in the shared media folder, **not in Git**.
-- Failures are useful footage. Do not stage or delete them.
-
 # Master Capture Checklist
 
-Check each one off when the file exists in the shared media folder. **Nothing here has been captured yet, as far as the AI knows.** Folder: `Media/GMS127-128/`.
+Folder: `Media/GMS127-128/`. Keep every file name exactly as written so footage matches this document; gaps in the numbering are shots that were dropped. Show the Editor, the game and the prompts, not git, build output or test runs.
 
-**Paths.** All repo paths below are relative to the repo root, `C:\Dev\AI-Native-Game-Guru`. Line numbers are 1-based, as shown in VS Code.
+Today's build is ahead of this sprint (weapon, health, spawner, level-ups and Megabonk-style climbing came later). Code shots use the current files: frame only the parts named in the row and fold the later additions.
 
-**Which version to photograph (important).** `main` has moved on since this work was merged: ticket SCRUM-33 added health, damage and death to `EnemyBase`, so `EnemyBase.h` and `EnemyBase.cpp` on `main` no longer match this document, and the line numbers differ. Take the **code** screenshots of `EnemyBase` from the GMS-127/128 commit, `aabbe52` (it is in `main`'s history, so it is on GitHub). The slime files, `SlimeEnemy.h` and `SlimeEnemy.cpp`, are unchanged on `main`, so either version works for them. Two ways to see the right version:
+### Prompts and code
 
-- **On GitHub (easiest, and it highlights the lines for you):** open the link in the table, which ends with the line range, then screenshot.
-  Base link: `https://github.com/MorganGravelat/AI-Native-Game-Guru/blob/aabbe52/` followed by the file path and `#L<first>-L<last>`.
-- **In VS Code:** run `git show aabbe52:Game/Source/GrantMoney/Public/EnemyBase.h` in a terminal opened in the repo root. This prints the file, but without line numbers. For line numbers, use the GitHub link or the VS Code Timeline panel, then open the entry for commit `aabbe52`.
+| File | What to record |
+|---|---|
+| `01-branch-created.png` | The opening prompt in the AI chat (text under "The Opening Prompt (Preserved)"), framed on the "do NOT implement" list, the six behaviours to prove and "DO NOT MODIFY FILES YET." If the chat history is gone, paste it unsent into an empty chat box. |
+| `02-ai-inspection-findings.png` | The AI's reply to the opening prompt, framed on the findings: the player is `AGrantMoneyPlayerCharacter` (a Character), no enemy/health/damage code exists yet, and the ground has collision but no navigation mesh. |
+| `03-player-class-and-spawn.png` | IDE split view: `GrantMoneyPlayerCharacter.h` on the `AGrantMoneyPlayerCharacter : public ACharacter` line, and `GrantMoneyGameMode.cpp` at `SpawnDefaultPawnFor_Implementation`. |
+| `04-enemybase-header.png` | `EnemyBase.h` framed on the `AEnemyBase : public ACharacter` line, the Enemy\|Movement properties `MoveSpeed`, `StopDistance` and `SlowdownDistance`, and the virtual `FindTarget()` and `GetMoveDirection()`. Keep the later Traversal, Combat, Drops and Audio sections out of frame. |
+| `06-enemybase-compile-success.png` | The Step 4 prompt in the AI chat, then the AI's reply framed on why it chose `ACharacter` over `APawn`/`AActor` and its note that the code compiled but was not play-tested. |
+| `07a-slimeenemy-code.png` | `SlimeEnemy.h` framed on the `ASlimeEnemy : public AEnemyBase` line. |
+| `07b-slimeenemy-code.png` | The `ASlimeEnemy::ASlimeEnemy()` constructor in `SlimeEnemy.cpp` showing `MoveSpeed = 250`, `StopDistance = 80`, `InitCapsuleSize` and the engine sphere placeholder. Fold the later XP, sound and squish code. |
+| `08-slime-compile-success.png` | The Step 5 prompt ("Now implement GMS-128: the first slime enemy") and the AI's reply framed on the two new files, its Editor steps for placing a slime and its verification checklist. |
+| `20-pursuit-review-findings.png` | The Step 6 prompt ("Review ONLY the pursuit behavior…") and the AI's reply framed on Defect 1 (stop-and-go stutter, with before/after numbers) and Defect 2 (placed slimes got an AI controller). |
+| `21-decoupling-check.png` | `EnemyBase.cpp` at `AEnemyBase::FindTarget()`, framed on `return UGameplayStatics::GetPlayerPawn(this, 0);`. |
 
-The `GrantMoneyPlayerCharacter` and `GrantMoneyGameMode` lines are from the current `main`. Other tickets have edited the game mode since, so if the lines look off by a few, look for the function name given in the table.
+### Editor
 
-| File | What to show | Where it is (path and lines) | Notes |
-|---|---|---|---|
-| `00-baseline-no-enemies.mp4` / `.png` | The world with no enemy: walk around for 10–15 s | In the Editor: level `Game/Content/Maps/PlayGame1.umap`. No file to open. | Retroactive. Do not place or keep any `SlimeEnemy` in the level, and **do not save the map**. |
-| `01-branch-created.png` | The branch exists and holds the work | Terminal in the repo root: `git log --oneline -3 GMS-127-128`. The local branch `GMS-127-128` still exists. | `git branch --show-current` now prints `main`, because the branch was merged, so use the `git log` command instead. A screenshot of the merged pull request page on GitHub also works. |
-| `02-ai-inspection-findings.png` | The AI's reply to the opening prompt | The Copilot chat panel. No file. Scroll to the first reply, the one listing "Files inspected". | |
-| `03-player-class-and-spawn.png` | The player class and how it is spawned | `Game/Source/GrantMoney/Public/GrantMoneyPlayerCharacter.h`, **lines 16–26** (the comment block and `class AGrantMoneyPlayerCharacter : public ACharacter`). Then `Game/Source/GrantMoney/Private/GrantMoneyGameMode.cpp`, **lines 73–92** (`SpawnDefaultPawnFor_Implementation`). | Two screenshots stitched side by side, or two separate images named `03a-` and `03b-`. |
-| `04-enemybase-header.png` | The properties and the two virtual functions | `Game/Source/GrantMoney/Public/EnemyBase.h` **at commit `aabbe52`, lines 16–54**. That range runs from `UCLASS()` through `MoveSpeed` (line 28), `StopDistance` (33), `SlowdownDistance` (38), `FindTarget` (45) and `GetMoveDirection` (54). GitHub link: `.../blob/aabbe52/Game/Source/GrantMoney/Public/EnemyBase.h#L16-L54` | Use the `aabbe52` version, not current `main`. |
-| `05-enemybase-details-panel.png` | The Details panel of a placed enemy, **Enemy → Movement** category | In the Unreal Editor: select the placed `SlimeEnemy` in the World Outliner (level `PlayGame1`), then look at the **Details** panel. In the panel, the category is called **Enemy**, with a sub-category **Movement** (it is declared in code as `Enemy` then `Movement`, joined by a vertical bar). | Not a file. Shows `MoveSpeed`, `StopDistance` and `SlowdownDistance`. On current `main` there is also an **Enemy → Combat** category, from SCRUM-33. Crop it out or mention it. |
-| `06-enemybase-compile-success.png` | Build output with `Result: Succeeded` | Terminal, any folder: `"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" GrantMoneyEditor Win64 Development -Project="C:\Dev\AI-Native-Game-Guru\Game\GrantMoney.uproject" -WaitMutex -NoHotReload`. Screenshot the last lines. | Close the Editor first. Keep failures too. Retroactive: this builds today's `main`, not the original commit. Say so in the video. |
-| `07-slimeenemy-code.png` | `SlimeEnemy.cpp`, showing how little it contains | `Game/Source/GrantMoney/Private/SlimeEnemy.cpp`, **lines 18–39** (the whole constructor). Optional second shot: `Game/Source/GrantMoney/Public/SlimeEnemy.h`, **lines 16–29**, where line 17 is `class ASlimeEnemy : public AEnemyBase`. | Unchanged on `main`, so the current file is fine. |
-| `08-slime-compile-success.png` | Build output with `Result: Succeeded` | Same command as `06`. | Can be the same screenshot as `06`. Say so in the video. |
-| `09-slime-placed-in-level.png` | The slime in `PlayGame1` and its Details panel | In the Unreal Editor: level `Game/Content/Maps/PlayGame1.umap`. Select `SlimeEnemy` in the World Outliner. Show the viewport and the Details panel together. | Not a file. Do not save the map afterwards. |
-| `10-test-a-one-slime.mp4` | Test A: Play, the chase, the stop, `show collision` | In the Unreal Editor, Play in `PlayGame1`. Console command (the `` ` `` key): `show collision`. Open **Window → Output Log** and filter on `EnemyBase` to show the `is chasing` line. | Main result clip. |
-| `11-test-b-moving-player.mp4` | Test B: walk away, circle, reverse | Same: Play in `PlayGame1`. | |
-| `12-test-c-player-stops.mp4` | Test C: stop, wait, step away, stop again | Same. | |
-| `13-test-d-multiple-slimes.mp4` | Test D: four or five slimes at once | Same, with several `SlimeEnemy` actors placed in `PlayGame1`. | |
-| `14-test-e-no-valid-player.mp4` | Test E: no player, slimes idle | Same. Method: Simulate (Alt+S), or delete the player pawn in the Outliner while playing. | Say which method you used. |
-| `14b-test-e-no-target-warning-log.png` | The Output Log with one warning per slime | The Editor's **Window → Output Log**, filtered on `EnemyBase`. The line reads `EnemyBase: SlimeEnemy_… has no target yet; it will keep looking.` The same lines are saved in `Game/Saved/Logs/GrantMoney.log`. | One line per slime, not a stream. |
-| `15-test-f-stop-restart-pie.mp4` | Test F: three starts and stops | In the Unreal Editor: Play and Stop three times. | |
-| `16-slowdown-distance-details.png` | The Details panel with `SlowdownDistance` | In the Unreal Editor: select `SlimeEnemy`, Details panel, **Enemy → Movement** category. Code for reference: `EnemyBase.h` at `aabbe52`, **lines 35–38**. | Not a file. Default value is 50. |
-| `17-fast-slime-slowdown-50.mp4` | A fast slime (`MoveSpeed` about 800) trailing smoothly | In the Unreal Editor, during Play: eject (F8), select the slime in the Outliner, set `MoveSpeed` to 800 in Details. | Optional pair, for the before/after. |
-| `18-fast-slime-slowdown-0-stutter.mp4` | The same test with `SlowdownDistance` 0, showing stutter | Same, with `SlowdownDistance` set to 0. | Optional pair. Set it back to 50 afterwards. |
-| `19-no-aicontroller-in-outliner.png` | The World Outliner during Play with no `AIController` for the slime | In the Unreal Editor, during Play: the **World Outliner** panel, with the search box empty. The code that causes this: `Game/Source/GrantMoney/Private/EnemyBase.cpp` **at `aabbe52`, line 15** (`AutoPossessAI = EAutoPossessAI::Disabled;`). | Optional second shot: that one line. |
-| `20-pursuit-review-findings.png` | The AI's reply to the Step 6 review | The Copilot chat panel. No file. Scroll to the reply that starts with the "Defect 1" and "Defect 2" findings. | |
-| `21-decoupling-check.png` | A search of the enemy base finding nothing slime-specific | Search these two files for `slime`, `MapArrays`, `TileMap`: `Game/Source/GrantMoney/Public/EnemyBase.h` and `Game/Source/GrantMoney/Private/EnemyBase.cpp`. Use VS Code's search box (Ctrl+F) in each file, or run `Select-String -Path Game\Source\GrantMoney\Public\EnemyBase.h,Game\Source\GrantMoney\Private\EnemyBase.cpp -Pattern 'slime','MapArrays','TileMap'` in the repo root. | The shot should show "No results" or an empty output. Checked on current `main` as well, and it still finds nothing. |
-| `22-multi-slime-bumping.mp4` | Slimes bumping and wobbling | In the Unreal Editor, Play in `PlayGame1` with several slimes. Circle the player. | Optional, only if you see it. |
-| `23-git-status-final.png` | `git status` before committing | Terminal in the repo root: `git status`. | The work is already merged, so this is retroactive. A screenshot of the pull request's **Files changed** tab (five files) is a good substitute. Note that `Game/Content/Maps/PlayGame1.umap` currently shows as modified on `main`. |
-| `24-final-verification.png` | The Output Log with no enemy errors, beside the filled-in Result Summary | The Editor's **Window → Output Log** (filter on `EnemyBase` and on `Error`), beside the document `docs/course/Module3-CreatingChallengeAndReward/Sprint1/GMS-127-128-StartingDocument.md`, heading **"Result Summary (fill in only from what you observed)"** in Step 7. | Take it after Tests A to F, with real results typed in. |
+| File | What to record |
+|---|---|
+| `05-enemybase-details-panel.png` | Select a placed `BP_SlimeEnemy` in `PlayGame1`, type `Movement` in the Details search box and frame Move Speed, Stop Distance and Slowdown Distance under Enemy → Movement. |
+| `09-slime-placed-in-level.png` | Drag `BP_SlimeEnemy` (`Content/Characters/Slime`) into the `PlayGame1` viewport 5–10 m from the Player Start and press End to snap it to the floor. Keep it selected so the viewport, the Outliner highlight and Details (Enemy → Movement) are all in frame. |
+| `16-slowdown-distance-details.png` | Select a placed `BP_SlimeEnemy` and hover **Slowdown Distance** in Details → Enemy → Movement so its tooltip shows (default 50). |
 
-### Suggested Recording Order
+### Gameplay
 
-1. `00` first, if you still want it, before anything else changes the map.
-2. `01`, `02` and `03` from the investigation (screenshots only).
-3. `04` to `09` are screenshots of the code and the placed slime.
-4. Record `10` to `15` (Tests A to F) from the corrected build.
-5. Record `16` to `19` during or just after Test B and Test A.
-6. `20` and `21` from the review replies and a search.
-7. `22` if you see bumping in Test D.
-8. `23` and `24` last.
+Setup:
+
+- Open `PlayGame1`. Drag `BP_EnemySpawner` (`Content/Blueprints`) into the level and set Details → Difficulty `MaxActiveEnemiesAtStart` and `MaxActiveEnemiesAtEnd` to 0, so no extra slimes spawn (check with one 30 s Play first).
+- Place test slimes: drag `BP_SlimeEnemy` 5–10 m from the Player Start on open ground, away from obstacles and the boundary wall, and press End.
+- After every Play: console `GrantMoney.PlayerHealth 100000`, then F8 → select the player → StarterWeapon → Weapon → Damage 0 → F8 back. No kills means no XP and no level-up pause. These edits reset when Play stops.
+- Don't save the map.
+
+| File | What to record |
+|---|---|
+| `00-baseline-no-enemies.mp4` / `.png` | No slimes placed. Press Play and walk around the empty ground for 10–15 s, toward the boundary wall and back; grab one mid-clip frame as the `.png`. |
+| `10-test-a-one-slime.mp4` | One slime, Output Log docked and filtered on `EnemyBase`. Press Play and stand still: the `is chasing` line appears and the slime walks straight in, eases over the last half metre and stops about 80 cm away. Then type `show collision` for 5 s to show both capsules on the floor, and toggle it off. |
+| `11-test-b-moving-player.mp4` | One slime. Walk away in a straight line for 3–4 s, walk a full circle around the slime, then reverse direction suddenly; the slime keeps turning toward where you are now. |
+| `12-test-c-player-stops.mp4` | One slime. Run away for 2 s, stop and wait about 10 s while it catches up and settles without creeping; then step about 1 m away and stop again so it re-settles. |
+| `13-test-d-multiple-slimes.mp4` | Four or five slimes around the Player Start (at least 5 m out and 1 m apart, two on the same side; Alt+drag to copy). Press Play, stand still while they arrive and queue behind each other, walk a slow circle, then run far away and come back. |
+| `17-fast-slime-slowdown-50.mp4` | One slime. During Play press F8, set its Move Speed to 800 (faster than you) with Slowdown Distance left at 50, F8 back, and walk slowly away in a line so it trails you at a steady gap. |
+| `18-fast-slime-slowdown-0-stutter.mp4` | Same as `17` but with Slowdown Distance 0; walk away the same way so the slime stops and starts behind you. Use `slomo 0.3` if it is hard to see, then `slomo 1`. |
 
 ---
 
@@ -1488,7 +1436,8 @@ Explain what the base class knows, and what it deliberately does not.
 Use:
 
 ```text
-07-slimeenemy-code.png
+07a-slimeenemy-code.png
+07b-slimeenemy-code.png
 08-slime-compile-success.png
 09-slime-placed-in-level.png
 10-test-a-one-slime.mp4
@@ -1515,7 +1464,6 @@ Use:
 16-slowdown-distance-details.png
 17-fast-slime-slowdown-50.mp4
 18-fast-slime-slowdown-0-stutter.mp4
-19-no-aicontroller-in-outliner.png
 20-pursuit-review-findings.png
 ```
 
@@ -1527,14 +1475,10 @@ Use:
 
 ```text
 13-test-d-multiple-slimes.mp4
-22-multi-slime-bumping.mp4
-14-test-e-no-valid-player.mp4
-14b-test-e-no-target-warning-log.png
-15-test-f-stop-restart-pie.mp4
 21-decoupling-check.png
 ```
 
-Show several slimes, say honestly what they do when they meet, then show no-player and restart behaviour and the decoupling check.
+Show several slimes, say honestly what they do when they meet, then show the decoupling check.
 
 Suggested closing narration:
 

@@ -1,5 +1,7 @@
 # SCRUM-39 – Environmental Reward Totems
 
+> **Module 4 change:** a charged totem now opens a choice of powerups; see `Module4-FromPrototypeToProduct/Sprint3/SCRUM-X10-TotemPowerups-ScriptDocumentation.md`. To record this Module 3 version, place a `RewardTotemSpawner` in the level and untick `bOfferChoice`.
+
 ## Jira ownership and provenance
 
 **Teaching folder:** Module 3 Sprint 2. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
@@ -310,18 +312,29 @@ Part B section 9.
 ---
 
 # Media Capture List
-| # | File name | What |
-|---|---|---|
-| 1 | `SCRUM-39-01-totems-at-load.png` | Overview of the map with totems placed |
-| 2 | `SCRUM-39-02-bar-filling.mp4` | Player walks into range; bar fills |
-| 3 | `SCRUM-39-03-buff-active.mp4` | Speed and glow while buffed, then expiry |
-| 4 | `SCRUM-39-04-spent-totem.png` | Dark, spent totem |
-| 5 | `SCRUM-39-05-two-layouts.mp4` | Two PIE runs, different random layouts |
-| 6 | `SCRUM-39-06-tests.png` | `run_tests.py` result |
-| 7 | `SCRUM-39-07-effects-details.png` | Placed RewardTotemSpawner's Details panel: Effects Override / Random Effect Pool edited inline (C++ actor, not a Blueprint) |
-| 8 | `SCRUM-39-08-bar-before-after.png` | Charge bar as a white blob (pass 1) and as red on white (pass 2) |
-| 9 | `SCRUM-39-09-material-diag.png` | Diagnostic test output listing the material's real parameters and its Additive blend mode |
-| 10 | `SCRUM-39-10-permanent-buff-hud.mp4` | Totem used, gold BUFFS row and toast; then a timed `GiveBuff` row counting down |
-| 11 | `SCRUM-39-11-frenzy-with-upgrade.mp4` | Attack Speed upgrade, then Frenzy: attacks speed up further (pending check) |
 
-Keep raw media out of Git.
+Keep raw media out of Git, and keep the file names below unchanged so already-captured media still match (numbering has gaps where shots were dropped).
+
+### Setup for every PIE clip
+
+- Open **PlayGame1**, press Play and run `GrantMoney.PlayerHealth 100000`.
+- Three totems spawn each run: glowing pillars tinted by buff (green Swiftness, red Might, yellow Frenzy, blue Piercing) with a 2.5 m disc on the ground.
+- For overhead views press F8 and fly the camera up (right mouse + WASD/E); F8 again to return.
+- Level-ups pause the game; if one pops up, pick anything and cut it out.
+
+| File | What to record |
+|---|---|
+| `SCRUM-39-01-totems-at-load.png` | Play, wait 2 s, F8 and fly high until the boundary wall and all three totems are in view: pillars on open floor, well apart, none in walls or at the player start. |
+| `SCRUM-39-02-bar-filling.mp4` | Walk into a totem's disc, let the red bar fill about halfway, step out so it drains, then step back in until it fills completely (3 s). |
+| `SCRUM-39-03a-buff-active.png` | F8 → player selected, **CharacterMovement → Max Walk Speed** at ~600 before any buff. |
+| `SCRUM-39-03b-buff-active.png` | After activating the green Swiftness totem (or `GrantMoney.GiveTotemBuff Swiftness`), the same field at ~660. |
+| `SCRUM-39-03c-buff-active.png` | After running `GrantMoney.GiveBuff 8`, the same field at ~960. |
+| `SCRUM-39-03d-buff-active.png` | 8 s later, the same field back at ~660. |
+| `SCRUM-39-04-spent-totem.png` | Right after activating a totem, step back 2–3 m and stand in its range again for 3 s: a dark pillar with no disc that doesn't charge. |
+| `SCRUM-39-05-two-layouts.mp4` | Overhead view of the totems in one run, stop and Play again, same viewpoint: the totems are in different places (and usually colours). |
+| `SCRUM-39-07-effects-details.png` | Play → F8 → select `RewardTotemSpawner` → **Totems\|Reward → Random Effect Pool** with two entries expanded (Stat, Modifier Type, Magnitude, Permanent, Display Name), plus **Vary Buffs Across Totems** and **Color Totem By Buff** in view. |
+| `SCRUM-39-08a-bar-before-after.png` | A close shot of a half-full red bar on its white background. |
+| `SCRUM-39-08b-bar-before-after.png` | The pass-1 white blob from old footage. (Historical: only if an old image exists; skip it otherwise.) |
+| `SCRUM-39-10-permanent-buff-hud.mp4` | Activate a totem and hold on the HUD: a toast, then a gold BUFFS row with no countdown. Run `GrantMoney.GiveBuff 15`: a green row counts down and disappears while the gold row stays. |
+| `SCRUM-39-11-frenzy-with-upgrade.mp4` | Set **StarterWeapon → Weapon → Damage = 0**, `GrantMoney.GiveXp 10` and pick **Attack Speed**, watch the firing rhythm on a nearby slime for 5 s, run `GrantMoney.GiveTotemBuff Frenzy` and watch 5 s more. (Pending: never confirmed in PIE in the source.) |
+| `SCRUM-39-11a-frenzy-with-upgrade.png` | After the clip, F8 → player → **Stats → Modifiers** expanded, showing two Attack Interval entries. |

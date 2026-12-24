@@ -6,11 +6,13 @@
 #include "BossSlimeEnemy.h"
 #include "Components/BoxComponent.h"
 #include "EnemyBase.h"
+#include "EnemyEmergenceComponent.h"
 #include "EnemySpawner.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GrantMoneyPlayerCharacter.h"
 #include "HealthComponent.h"
+#include "StatsComponent.h"
 #include "RunController.h"
 #include "SlimeEnemy.h"
 #include "StarterWeaponComponent.h"
@@ -415,6 +417,211 @@ bool FBossEncounterLateSpawnIgnoredTest::RunTest(const FString& Parameters)
     Scene.Encounter->AttemptSpawn();
     TestEqual(TEXT("No boss in a lost run"), Scene.Encounter->GetBossSpawnCount(), 0);
     TestTrue(TEXT("Still Lost"), Scene.Run->GetState() == EGrantMoneyRunState::Lost);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossEncounterPortalPhaseTest,
+    "GrantMoney.Boss.Encounter.BossDeathOpensThePortalPhaseWhenALevelFollows",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossEncounterPortalPhaseTest::RunTest(const FString& Parameters)
+{
+    BossEncounterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    // A campaign level that is not the last one.
+    Scene.Run->bBossDefeatOpensPortal = true;
+    Scene.EnterBossPhase();
+    AEnemyBase* Boss = Scene.Encounter->GetBoss();
+    if (!TestNotNull(TEXT("The boss exists"), Boss))
+    {
+        return false;
+    }
+
+    Boss->GetHealth()->ApplyDamage(100000.0f, Scene.Player);
+    TestTrue(TEXT("The boss is dead"), Boss->GetHealth()->IsDead());
+    TestTrue(TEXT("The run is in the portal phase, not Won"), Scene.Run->GetState() == EGrantMoneyRunState::PortalPhase);
+    TestTrue(TEXT("The encounter is Defeated"), Scene.Encounter->GetState() == EBossEncounterState::Defeated);
+    TestEqual(TEXT("The portal phase was entered once"), Scene.CountTransitionsTo(EGrantMoneyRunState::PortalPhase), 1);
+    TestEqual(TEXT("The run was not won"), Scene.CountTransitionsTo(EGrantMoneyRunState::Won), 0);
+
+    // The player can still die here, and that is a loss.
+    Scene.Player->GetHealth()->ApplyDamage(100000.0f);
+    TestTrue(TEXT("Dying in the portal phase loses the run"), Scene.Run->GetState() == EGrantMoneyRunState::Lost);
+    TestTrue(TEXT("The encounter still says the boss was beaten"), Scene.Encounter->GetState() == EBossEncounterState::Defeated);
+    TestEqual(TEXT("No second boss"), Scene.Encounter->GetBossSpawnCount(), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossEncounterForcedPortalTest,
+    "GrantMoney.Boss.Encounter.ForcedPortalPhaseRemovesALivingBoss",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossEncounterForcedPortalTest::RunTest(const FString& Parameters)
+{
+    BossEncounterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    Scene.EnterBossPhase();
+    AEnemyBase* Boss = Scene.Encounter->GetBoss();
+    if (!TestNotNull(TEXT("The boss exists"), Boss))
+    {
+        return false;
+    }
+
+    // GrantMoney.SpawnPortal: the portal phase is asked for while the boss is alive.
+    TestTrue(TEXT("The portal phase can be forced from the boss phase"), Scene.Run->RequestPortalPhase());
+    TestTrue(TEXT("The encounter is over"), Scene.Encounter->GetState() == EBossEncounterState::Cancelled);
+    TestTrue(TEXT("The boss is leaving the level"), Boss->IsActorBeingDestroyed() || !IsValid(Boss));
+    TestTrue(TEXT("The run is in the portal phase"), Scene.Run->GetState() == EGrantMoneyRunState::PortalPhase);
+
+    // Nothing the encounter does afterwards brings a boss back.
+    Scene.Encounter->AttemptSpawn();
+    TestEqual(TEXT("No second boss"), Scene.Encounter->GetBossSpawnCount(), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossEncounterLevelScalingTest,
+    "GrantMoney.Boss.Encounter.LevelScalesAndRecoloursTheBoss",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossEncounterLevelScalingTest::RunTest(const FString& Parameters)
+{
+    const ABossEncounter* Defaults = GetDefault<ABossEncounter>();
+    TestEqual(TEXT("No health scaling by default"), Defaults->BossHealthMultiplier, 1.0f);
+    TestEqual(TEXT("No damage scaling by default"), Defaults->BossDamageMultiplier, 1.0f);
+    TestFalse(TEXT("No recolour by default"), Defaults->bTintBoss);
+
+    // The plain boss, for its numbers.
+    float BaseHealth = 0.0f;
+    float BaseDamage = 0.0f;
+    {
+        BossEncounterTest::FScene Scene;
+        if (!Scene.Create(*this))
+        {
+            return false;
+        }
+
+        Scene.EnterBossPhase();
+        const AEnemyBase* Boss = Scene.Encounter->GetBoss();
+        if (!TestNotNull(TEXT("The plain boss exists"), Boss))
+        {
+            return false;
+        }
+
+        BaseHealth = Boss->GetHealth()->GetMaxHealth();
+        BaseDamage = Boss->GetStats()->GetStat(EGrantMoneyStat::ContactDamage);
+        TestEqual(TEXT("The plain boss keeps its own colour"), Cast<ABossSlimeEnemy>(Boss)->BodyColor, GetDefault<ABossSlimeEnemy>()->BodyColor);
+    }
+
+    // Hell's boss: three times the health, harder hits, lava red.
+    BossEncounterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    const FLinearColor Lava(2.5f, 0.25f, 0.05f);
+    Scene.Encounter->BossHealthMultiplier = 3.0f;
+    Scene.Encounter->BossDamageMultiplier = 1.7f;
+    Scene.Encounter->bTintBoss = true;
+    Scene.Encounter->BossColor = Lava;
+    Scene.EnterBossPhase();
+
+    const AEnemyBase* Boss = Scene.Encounter->GetBoss();
+    if (!TestNotNull(TEXT("The scaled boss exists"), Boss))
+    {
+        return false;
+    }
+
+    TestEqual(TEXT("Boss health x3"), Boss->GetHealth()->GetMaxHealth(), BaseHealth * 3.0f, 0.5f);
+    TestEqual(TEXT("It arrives at full health"), Boss->GetHealth()->GetHealth(), BaseHealth * 3.0f, 0.5f);
+    TestEqual(TEXT("Boss damage x1.7"), Boss->GetStats()->GetStat(EGrantMoneyStat::ContactDamage), BaseDamage * 1.7f, 0.05f);
+    TestEqual(TEXT("The boss takes the level's colour"), Cast<ABossSlimeEnemy>(Boss)->BodyColor, Lava);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBossEncounterCatchUpTest,
+    "GrantMoney.Boss.Encounter.BossLeftFarBehindComesUpNearThePlayer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBossEncounterCatchUpTest::RunTest(const FString& Parameters)
+{
+    BossEncounterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    Scene.EnterBossPhase();
+    ABossSlimeEnemy* Boss = Cast<ABossSlimeEnemy>(Scene.Encounter->GetBoss());
+    if (!TestNotNull(TEXT("The boss is here"), Boss))
+    {
+        return false;
+    }
+
+    // In a test world nobody controls the player, so the boss is told whom to chase.
+    Boss->SetTargetOverride(Scene.Player);
+
+    // This map is only 20 m across, so "far" is scaled down with it. No attacks: only the chase matters here.
+    Boss->CatchUpDistance = 800.0f;
+    Boss->CatchUpMinDistance = 300.0f;
+    Boss->CatchUpMaxDistance = 600.0f;
+    Boss->LungeTriggerRange = 0.0f;
+    Boss->SlamCooldownSeconds = 1000.0f;
+    Boss->SkyFallHealthFraction = 0.0f;
+    const float ArrivalSeconds = Boss->FindComponentByClass<UEnemyEmergenceComponent>()->Duration;
+
+    auto Tick = [&Scene](float Seconds)
+    {
+        for (float Elapsed = 0.0f; Elapsed < Seconds; Elapsed += 0.05f)
+        {
+            Scene.WorldWrapper.TickTestWorld(0.05f);
+        }
+    };
+
+    // Up out of the ground, then far away in a corner.
+    Tick(2.0f);
+    TestFalse(TEXT("Arrived"), Boss->IsEmerging());
+    TestEqual(TEXT("Close enough at the start: no catching up"), Boss->GetCatchUps(), 0);
+    Boss->SetActorLocation(FVector(100.0, 100.0, 120.0), false, nullptr, ETeleportType::TeleportPhysics);
+
+    float Elapsed = 0.0f;
+    for (; Elapsed < 4.0f && (Boss->GetCatchUps() == 0 || Boss->IsEmerging()); Elapsed += 0.05f)
+    {
+        Scene.WorldWrapper.TickTestWorld(0.05f);
+    }
+
+    const float Distance = static_cast<float>(FVector::Dist2D(Boss->GetActorLocation(), BossEncounterTest::PlayerLocation));
+    TestEqual(TEXT("It caught up once"), Boss->GetCatchUps(), 1);
+    TestTrue(FString::Printf(TEXT("Quickly (%.2f s)"), Elapsed), Elapsed < 1.6f);
+    TestTrue(FString::Printf(TEXT("Next to the player (%.0f cm)"), Distance), Distance >= 299.0f && Distance <= 601.0f);
+    TestTrue(TEXT("On playable ground"), Scene.Map.Arena.IsFootprintPlayable(Boss->GetActorLocation(), Boss->GetSimpleCollisionRadius()));
+    TestFalse(TEXT("Visible and in the fight again"), Boss->IsHidden() || !Boss->CanBeTargeted());
+    // It goes back to its own arrival speed on its next frame.
+    Scene.WorldWrapper.TickTestWorld(0.05f);
+    TestEqual(TEXT("Its own arrival speed again"), Boss->FindComponentByClass<UEnemyEmergenceComponent>()->Duration, ArrivalSeconds);
+    TestTrue(TEXT("Same health: nothing is lost or restored"), Boss->GetHealth()->GetHealthFraction() == 1.0f);
+
+    // Never in the middle of an attack.
+    Boss->SetActorLocation(FVector(100.0, 100.0, 120.0), false, nullptr, ETeleportType::TeleportPhysics);
+    Boss->SlamCooldownSeconds = 0.0f;
+    Boss->ReadySlam();
+    Tick(0.3f);
+    if (Boss->IsSlamming())
+    {
+        TestEqual(TEXT("Not while slamming"), Boss->GetCatchUps(), 1);
+    }
     return true;
 }
 

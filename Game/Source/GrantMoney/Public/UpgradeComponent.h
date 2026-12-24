@@ -32,6 +32,10 @@ struct GRANTMONEY_API FGrantMoneyPickedUpgrade
 	// 0 = unlimited.
 	UPROPERTY(BlueprintReadOnly, Category = "Upgrade")
 	int32 MaxStacks = 0;
+
+	// True for an attack (FGrantMoneyUpgradeDefinition::bIsAttack): Stacks is then its level.
+	UPROPERTY(BlueprintReadOnly, Category = "Upgrade")
+	bool bIsAttack = false;
 };
 
 /**
@@ -67,9 +71,12 @@ public:
 	UUpgradeComponent();
 
 	// The upgrades this component can ever offer. Code defaults set five starter orb upgrades (Damage,
-	// Attack Speed, Penetration, Projectile Count, Move Speed); edit any entry, or add/remove entries, in
-	// the Details panel. AOE Explosion is implemented (AMagicOrbProjectile/UAttackHitComponent) but
-	// deliberately left out of this default list for now; add it back here to offer it again.
+	// Attack Speed, Penetration, Projectile Count, Move Speed), Quick Step (SCRUM-X1) and the SCRUM-X4
+	// set: four new attacks (Orbiting Blades, Shockwave, Chain Lightning, Dash Strike), each unlocked by
+	// its first pick and levelled by the rest, and Keen Edge (crit chance). Edit any entry, or add/remove
+	// entries, in the Details panel. AOE Explosion is implemented (AMagicOrbProjectile/
+	// UAttackHitComponent) but deliberately left out of this default list for now; add it back here to
+	// offer it again.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Upgrades")
 	TArray<FGrantMoneyUpgradeDefinition> AvailableUpgrades;
 
@@ -100,6 +107,28 @@ public:
 	// How many times Id has already been picked this run.
 	UFUNCTION(BlueprintPure, Category = "Upgrades")
 	int32 GetStackCount(FName Id) const;
+
+	// The definition in AvailableUpgrades with this Id, or null. Ids are not case sensitive.
+	const FGrantMoneyUpgradeDefinition* FindUpgrade(FName Id) const;
+
+	// Gives the owner Count picks of the upgrade Id directly, with no level-up and no choice (SCRUM-X4):
+	// the same stack count, stat modifier and OnUpgradeChosen broadcast as picking it Count times. Used by
+	// the GrantMoney.GiveUpgrade console command, and the way to put a saved set of upgrades back (for
+	// example after a level change). Never goes past the upgrade's MaxStacks. Returns how many picks were
+	// actually applied (0 for an unknown Id or one that is already maxed). Does not touch a choice that is
+	// waiting or being shown.
+	UFUNCTION(BlueprintCallable, Category = "Upgrades")
+	int32 GrantUpgrade(FName Id, int32 Count = 1);
+
+	// What a choice should call Upgrade right now, given how many of it the owner already has:
+	// "Damage", "New: Orbiting Blades", "Orbiting Blades II" (see FRunHudFormat::FormatUpgradeOfferTitle).
+	UFUNCTION(BlueprintPure, Category = "Upgrades")
+	FText GetOfferTitle(const FGrantMoneyUpgradeDefinition& Upgrade) const;
+
+	// The description a choice should show for Upgrade right now: StackDescription once the owner has
+	// at least one of it (and one is set), otherwise Description.
+	UFUNCTION(BlueprintPure, Category = "Upgrades")
+	FText GetOfferDescription(const FGrantMoneyUpgradeDefinition& Upgrade) const;
 
 	// Every upgrade picked this run, in the order it was first picked, with its current stack count.
 	UFUNCTION(BlueprintPure, Category = "Upgrades")

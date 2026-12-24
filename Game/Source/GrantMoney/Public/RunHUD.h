@@ -29,6 +29,11 @@ public:
 	// The widget while it exists, else null.
 	UGameplayHudWidget* GetGameplayHud() const { return GameplayHud; }
 
+	// Hides or shows the whole gameplay HUD. The main menu (SCRUM-X6) hides it while it is up. Remembered
+	// if the widget does not exist yet, so a HUD created behind the menu starts hidden.
+	void SetGameplayHudVisible(bool bVisible);
+	bool IsGameplayHudVisible() const { return bGameplayHudVisible; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -40,4 +45,6 @@ protected:
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UGameplayHudWidget> GameplayHud;
+
+	bool bGameplayHudVisible = true;
 };

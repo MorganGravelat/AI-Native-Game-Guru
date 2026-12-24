@@ -39,12 +39,16 @@ Read CLAUDE.md and inspect the existing checkout before editing. Inspect the imp
 
 ## Recording script and shot list
 
-Raw media stays outside Git. Shots use this guide's own media folder, so numbering is local. These are requested captures, not files already located.
+Raw media stays outside Git. Keep the file names below unchanged.
 
-| File | SAY | SHOW |
-|---|---|---|
-| `01-SCRUM-39-RewardPresentation-Addendum.mp4` | Visual lifetime should match the intended reward lifetime. | bShowAura and the actual reward configuration. |
-| `02-SCRUM-39-RewardPresentation-Addendum.mp4` | Turning off the aura must preserve the stat reward. | Activate a totem, inspect the buff, and verify no permanent unwanted glow. |
+| File | What to record |
+|---|---|
+| `01a-SCRUM-39-RewardPresentation-Addendum.png` | The AI chat with the Reproduction prompt. |
+| `01b-SCRUM-39-RewardPresentation-Addendum.png` | `RewardTotemSpawner.cpp` showing `Buff->bPermanent = true;` beside `Buff->bShowAura = false` and the four `AddBuff(...)` lines. |
+| `01c-SCRUM-39-RewardPresentation-Addendum.png` | `RewardTotem.cpp` showing `SpeedBoost->bShowAura = false;`. |
+| `01d-SCRUM-39-RewardPresentation-Addendum.png` | In Play → F8 → select `RewardTotemSpawner` → **Totems\|Reward → Random Effect Pool → [0]** expanded: **Permanent** ticked, **Show Aura** unticked. |
+| `02-SCRUM-39-RewardPresentation-Addendum.mp4` | In Play (`GrantMoney.PlayerHealth 100000`), stand in a totem's disc until the bar fills: no ring at the player's feet, a toast and a gold BUFFS row with no countdown. Then run `GrantMoney.GiveBuff 8` for contrast: a green countdown row and a glowing ring that both vanish after 8 s while the gold row stays. |
+| `02a-SCRUM-39-RewardPresentation-Addendum.png` | Right after the totem activates, F8 → select the player → **Stats → Modifiers** expanded, showing the new entry. |
 
 ## Verification handoff
 

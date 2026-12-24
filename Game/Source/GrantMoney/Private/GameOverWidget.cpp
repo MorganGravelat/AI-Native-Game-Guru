@@ -12,7 +12,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "RunController.h"
+#include "RunHudFormat.h"
 #include "GrantMoneyAudio.h"
+#include "GrantMoneyCampaign.h"
+#include "MapCameraPlayerController.h"
 
 UGameOverWidget::UGameOverWidget(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -34,9 +37,30 @@ void UGameOverWidget::NativeConstruct()
     {
         QuitButton->OnClicked.AddUniqueDynamic(this, &UGameOverWidget::HandleQuit);
     }
+
+    if (MainMenuButton)
+    {
+        MainMenuButton->OnClicked.AddUniqueDynamic(this, &UGameOverWidget::HandleMainMenu);
+    }
+}
+
+void UGameOverWidget::HandleMainMenu()
+{
+    GrantMoneyAudio::Play2D(this, ClickSound);
+
+    // The controller checks that going back is allowed and the game mode does it (SCRUM-X6).
+    if (AMapCameraPlayerController* MapPC = Cast<AMapCameraPlayerController>(GetOwningPlayer()))
+    {
+        MapPC->ReturnToMainMenu();
+    }
 }
 
 void UGameOverWidget::SetResults(float SurvivalSeconds, float Experience, const FText& Title)
+{
+    SetResultLines(FRunHudFormat::FormatResultTimeLine(SurvivalSeconds, 1, 1, 0, false), FRunHudFormat::FormatResultXpLine(Experience, SurvivalSeconds, 1), Title);
+}
+
+void UGameOverWidget::SetResultLines(const FString& TimeLine, const FString& XpLine, const FText& Title)
 {
     if (!Title.IsEmpty())
     {
@@ -68,12 +92,12 @@ void UGameOverWidget::SetResults(float SurvivalSeconds, float Experience, const 
 
     if (SurvivalTimeText)
     {
-        SurvivalTimeText->SetText(FText::FromString(FString::Printf(TEXT("Survived %s"), *ARunController::FormatClock(SurvivalSeconds))));
+        SurvivalTimeText->SetText(FText::FromString(TimeLine));
     }
 
     if (ExperienceText)
     {
-        ExperienceText->SetText(FText::FromString(FString::Printf(TEXT("XP: %d"), FMath::FloorToInt32(Experience))));
+        ExperienceText->SetText(FText::FromString(XpLine));
     }
 }
 
@@ -84,6 +108,13 @@ void UGameOverWidget::HandleRestart()
     // Reloading the level is the simplest reliable restart: a fresh UWorld recreates every actor (player,
     // enemies, projectiles, pickups) and every UWorldSubsystem (for example UCombatEventsSubsystem) from
     // scratch, so nothing from the previous run can leak into the next one.
+    // Restart is a new run: a campaign goes back to its first level and nothing the player earned is
+    // carried (SCRUM-X5). A single level starts the same level again.
+    if (UGrantMoneyCampaign* Campaign = UGrantMoneyCampaign::Get(this))
+    {
+        Campaign->ResetRun();
+    }
+
     UGameplayStatics::SetGamePaused(this, false);
     UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
 }

@@ -2,8 +2,11 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "AnimationStyleSettings.h"
 #include "BossSlimeEnemy.h"
+#include "Components/StaticMeshComponent.h"
 #include "SlimeEnemy.h"
+#include "Tests/EnemyRosterTestScene.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FSlimeSquishPoseTest,
@@ -61,6 +64,69 @@ bool FSlimeSquishDefaultsTest::RunTest(const FString& Parameters)
 
     // The boss squishes like a slime when walking; its lunge shape comes from GetSquishOverride.
     TestTrue(TEXT("The boss squishes too"), GetDefault<ABossSlimeEnemy>()->bSquishWhileMoving);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FSlimeSteppedSquishTest,
+    "GrantMoney.Run.Slime.SquishIsSteppedButKeepsItsSpeed",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FSlimeSteppedSquishTest::RunTest(const FString& Parameters)
+{
+    RosterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    UAnimationStyleSettings* Style = GetMutableDefault<UAnimationStyleSettings>();
+    const TGuardValue<bool> KeepStepped(Style->bSteppedPoses, true);
+    const TGuardValue<bool> KeepSlimes(Style->bStepSlimeBounce, true);
+    const TGuardValue<float> KeepRate(Style->PosesPerSecond, 12.0f);
+
+    AActor* Victim = Scene.AddVictim(FVector(2500.0, 1500.0, 90.0));
+    ASlimeEnemy* Slime = Scene.SpawnEnemy<ASlimeEnemy>(FVector(500.0, 1500.0, 40.0), Victim);
+    const UStaticMeshComponent* Mesh = Slime ? Slime->FindComponentByClass<UStaticMeshComponent>() : nullptr;
+    if (!TestNotNull(TEXT("A slime with a mesh"), Mesh))
+    {
+        return false;
+    }
+    Slime->SetActorTickEnabled(false);
+
+    // One second of walking: how often the shape changes, and how often it swings from growing to shrinking.
+    int32 Turns = 0;
+    auto CountShapes = [Slime, Mesh, &Turns]()
+    {
+        int32 Changes = 0;
+        double Last = Mesh->GetRelativeScale3D().Z;
+        double LastDirection = 0.0;
+        Turns = 0;
+        for (int32 Frame = 0; Frame < 60; ++Frame)
+        {
+            Slime->GetCharacterMovement()->Velocity = FVector(250.0, 0.0, 0.0);
+            Slime->Tick(1.0f / 60.0f);
+            Slime->ConsumeMovementInputVector();
+            const double Now = Mesh->GetRelativeScale3D().Z;
+            if (Now != Last)
+            {
+                ++Changes;
+                Turns += (Now - Last) * LastDirection < 0.0 ? 1 : 0;
+                LastDirection = Now - Last;
+            }
+            Last = Now;
+        }
+        return Changes;
+    };
+
+    // First let it get going.
+    CountShapes();
+    const int32 Stepped = CountShapes();
+    TestTrue(FString::Printf(TEXT("About 12 shapes in a second (%d)"), Stepped), Stepped >= 11 && Stepped <= 13);
+    TestTrue(FString::Printf(TEXT("still 1.5 bounces a second (%d turns)"), Turns), Turns >= 2 && Turns <= 4);
+
+    Style->bStepSlimeBounce = false;
+    TestTrue(TEXT("Switched off: smooth"), CountShapes() >= 55);
     return true;
 }
 

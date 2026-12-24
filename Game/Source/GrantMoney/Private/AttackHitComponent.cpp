@@ -2,11 +2,10 @@
 
 #include "AttackHitComponent.h"
 
+#include "CombatDamageSubsystem.h"
 #include "GameFramework/Actor.h"
-#include "GameFramework/DamageType.h"
 #include "GameFramework/Pawn.h"
 #include "HealthComponent.h"
-#include "Kismet/GameplayStatics.h"
 #include "StatsComponent.h"
 
 UAttackHitComponent::UAttackHitComponent()
@@ -92,9 +91,7 @@ EGrantMoneyHitResult UAttackHitComponent::TryHit(AActor* Target)
 	HitActors.Add(Target);
 	++DirectHitCount;
 
-	AActor* Owner = GetOwner();
-	const float Damage = GetDamage();
-	UGameplayStatics::ApplyDamage(Target, Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+	const float Damage = ApplyDamageTo(Target);
 
 	OnTargetHit.Broadcast(Target, Damage);
 
@@ -122,10 +119,18 @@ bool UAttackHitComponent::TryAreaHit(AActor* Target)
 	// Recorded first for the same reason TryHit does: damage can destroy the target before this returns.
 	HitActors.Add(Target);
 
-	AActor* Owner = GetOwner();
-	const float Damage = GetDamage();
-	UGameplayStatics::ApplyDamage(Target, Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+	const float Damage = ApplyDamageTo(Target);
 
 	OnTargetHit.Broadcast(Target, Damage);
 	return true;
+}
+
+float UAttackHitComponent::ApplyDamageTo(AActor* Target)
+{
+	// The shared player damage path (SCRUM-X4): the shooter's crit stats are rolled per hit, the damage
+	// goes through UGameplayStatics::ApplyDamage with the attack (the orb) as the damage causer, exactly
+	// as before, and the hit is reported for damage numbers. A shooter with no crit chance, or an attack
+	// with no instigator at all, deals exactly GetDamage().
+	AActor* Owner = GetOwner();
+	return UCombatDamageSubsystem::DealDamage(Owner->GetInstigator(), Target, GetDamage(), Owner).Damage;
 }

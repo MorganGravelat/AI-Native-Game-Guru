@@ -349,7 +349,7 @@ tests. The widget just shows them."
 ### 1. Ask before inventing
 - **SAY:** "The ticket asks for a score and buff timers. Neither existed, so the AI asked instead of
   guessing."
-- **SHOW:** the quiz question and `ComputeScore`. *(media 02)*
+- **SHOW:** the quiz question and `ComputeScore`. *(media 02a, 02b)*
 
 ### 2. The rules
 - **SAY:** "These few functions decide which screen may pause, unpause or take input."
@@ -360,14 +360,11 @@ tests. The widget just shows them."
   straight away. Restart a dozen times and there's still exactly one HUD."
 - **SHOW:** `BindPlayer`. *(media 04)*
 
-### 4. Tests
-- **SHOW:** `run_tests.py --filter GrantMoney.UI`. *(media 05)*
-
-### 5. Play it
+### 4. Play it
 - **DO:** at 1080p and a small window: GiveXp, level-up, pause, boss, death, victory, restart.
-  *(media 06 to 10)*
+  *(media 06 to 10; step-by-step in the Media Capture List)*
 
-### 6. Buffs
+### 5. Buffs
 - **SAY:** "Totem buffs are permanent now, so they sit in gold. A timed buff counts down in green, and a
   toast tells you what you just got."
 - **SHOW:** `GrantMoney.GiveTotemBuff Frenzy`, then `GrantMoney.GiveBuff 15`. *(media 11)*
@@ -386,18 +383,24 @@ the search looked for 'buff' and the existing one was called 'effect'."
 
 # Media Capture List
 
-Store under `Media/SCRUM-45/` (outside the repository). Only record what actually happens.
+Store under `Media/SCRUM-45/` (outside the repository). File names stay fixed so media you already captured still match; gaps in the numbering are shots that were dropped. Record what actually happens.
 
-| # | File | Type | Show | Proves |
-|---|---|---|---|---|
-| 01 | `01-branch.png` | Screenshot | `git branch --show-current` on `SCRUM-45-HUD` | Branch |
-| 02 | `02-score.png` | Screenshot | `FRunHudFormat::ComputeScore` and its constants | Score definition |
-| 03 | `03-ui-policy.png` | Screenshot | `RunUiPolicy.h` | Screen rules |
-| 04 | `04-bind-refresh.png` | Screenshot | `BindPlayer` / `BindRun` | Initial refresh, no stale subscriptions |
-| 05 | `05-tests-pass.png` | Screenshot | `run_tests.py --filter GrantMoney.UI` | Tests green |
-| 06 | `06-hud-1080p.png` | Screenshot | Full HUD at 1920×1080 | Layout and contrast |
-| 07 | `07-hud-small.png` | Screenshot | Same HUD in a small window | Nothing cut off |
-| 08 | `08-levelup-pause.mp4` | Clip | Level-up over the HUD; Esc does nothing; pause and Resume afterwards | Screen cooperation |
-| 09 | `09-boss-ui.mp4` | Clip | SkipToBoss: red phase, BOSS ARRIVED, boss bar draining | Boss readouts |
-| 10 | `10-results-restart.mp4` | Clip | Death → Game Over (Esc ignored) → Restart; Victory → Restart; one HUD each time | Terminal runs, no duplicates |
-| 11 | `11-buffs-toast.mp4` | Clip | Totem buff (gold row + toast) and a timed buff (green countdown) | Buff panel and toast |
+**Setup for the gameplay shots (off camera):**
+- Open `PlayGame1`, press **Play**, open the console (backtick) and type `GrantMoney.PlayerHealth 100000` so slimes don't kill you in about 10 s. For HUD screenshots use `GrantMoney.PlayerHealth 250` so the health bar shows a natural number.
+- The level-up menu pauses the game and covers the HUD: pick the card and wait a second before capturing.
+- HUD layout: top left level, health, XP, buffs and upgrades; top centre clock, phase, enemy count, toast; top right score; bottom boss bar.
+- Don't save the map.
+
+| File | What to record |
+|---|---|
+| `01-branch.png` | The prompt that started it: the **Scope** and **Request** rows from §5 AI Prompts by Stage ("Consolidate the placeholder UI into one readable gameplay HUD…") in the AI chat, with the AI's first reply listing the UI classes it read if you have it. |
+| `02a-score.png` | The AI's question asking where the score should come from and the developer's answer "a mix of XP and time" (or the **Score and buffs** row from §5). |
+| `02b-score.png` | `Public/RunHudFormat.h` with `ScorePerXp = 10`, `ScorePerSurvivalSecond = 5` and `ComputeScore` in frame. |
+| `03-ui-policy.png` | `Public/RunUiPolicy.h` showing the five functions: `IsTerminal`, `CanOpenPauseMenu`, `CanShowLevelUp`, `CanResumeFromPauseMenu`, `ShouldReturnToGameplayAfterLevelUp`. |
+| `04-bind-refresh.png` | `Private/GameplayHudWidget.cpp`, `BindPlayer`: the `UnbindPlayer()` call, the `AddUniqueDynamic` lines, and the refresh call that fills every value at once. |
+| `06-hud-1080p.png` | PIE in a New Editor Window at 1920×1080. `GrantMoney.PlayerHealth 250`, `GrantMoney.GiveXp 10` and pick an upgrade, `GrantMoney.GiveFrenzy`, then play about 20 s and screenshot with no menu open: every HUD element filled in. |
+| `07-hud-small.png` | Same as 06 with the window set to 1024×576: nothing cut off at the edges and the top-centre column not overlapping the side panels. |
+| `08-levelup-pause.mp4` | `GrantMoney.GiveXp 10`: the level-up menu pauses the game. Press the pause key (nothing happens), pick a card (the upgrade appears in the HUD list), then press the pause key again: the pause menu opens with "(paused)" in the phase text; click **Resume**. Use Standalone Game if the pause key is Esc. |
+| `09-boss-ui.mp4` | `GrantMoney.SkipToBoss` and hold on the HUD: clock at 0, phase changes, **BOSS ARRIVED** for about 4 s, boss bar with the boss's name at the bottom. `GrantMoney.BossHealth 600` and stand near the boss so the bar visibly drains. |
+| `10-results-restart.mp4` | Without raised health, die (slimes or `GrantMoney.DamagePlayer`); press the pause key on Game Over (nothing opens); click **Restart** to one clean HUD. Then win (`GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.BossHealth 200`, stand near the boss), Victory, **Restart**, one clean HUD again. |
+| `11-buffs-toast.mp4` | Stand at a reward totem until its bar fills (F8, search `RewardTotem` in the Outliner and double-click to find one; totems don't spawn in Simulate): a gold toast under the clock and a gold buff row with no timer. Shortcut: `GrantMoney.GiveTotemBuff Might`. Then `GrantMoney.GiveBuff 15`: a green row counts down and disappears, with a toast. |

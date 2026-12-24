@@ -4,12 +4,27 @@
 
 bool FRunUiPolicy::IsTerminal(EGrantMoneyRunState State)
 {
+	return ARunController::IsFinalState(State);
+}
+
+bool FRunUiPolicy::ShowsResultScreen(EGrantMoneyRunState State)
+{
 	return State == EGrantMoneyRunState::Won || State == EGrantMoneyRunState::Lost;
 }
 
-bool FRunUiPolicy::CanOpenPauseMenu(bool bRunFinished, bool bLevelUpShowing)
+bool FRunUiPolicy::CanStartRun(bool bMainMenuBlocking)
 {
-	return !bRunFinished && !bLevelUpShowing;
+	return !bMainMenuBlocking;
+}
+
+bool FRunUiPolicy::CanOpenPauseMenu(bool bRunFinished, bool bLevelUpShowing, bool bMainMenuShowing)
+{
+	return !bRunFinished && !bLevelUpShowing && !bMainMenuShowing;
+}
+
+bool FRunUiPolicy::CanReturnToMainMenu(bool bPauseMenuOpen, bool bResultShowing, bool bMainMenuShowing)
+{
+	return !bMainMenuShowing && (bPauseMenuOpen || bResultShowing);
 }
 
 bool FRunUiPolicy::CanShowLevelUp(bool bRunFinished)
@@ -22,7 +37,12 @@ bool FRunUiPolicy::CanResumeFromPauseMenu(bool bRunFinished, bool bLevelUpShowin
 	return !bRunFinished && !bLevelUpShowing;
 }
 
-bool FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(bool bRunFinished)
+bool FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(bool bRunFinished, bool bTotemOfferWaiting)
 {
-	return !bRunFinished;
+	return !bRunFinished && !bTotemOfferWaiting;
+}
+
+bool FRunUiPolicy::CanShowTotemOffer(bool bRunFinished, bool bLevelUpShowing)
+{
+	return !bRunFinished && !bLevelUpShowing;
 }

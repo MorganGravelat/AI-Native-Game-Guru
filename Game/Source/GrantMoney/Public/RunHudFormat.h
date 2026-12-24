@@ -40,10 +40,41 @@ struct GRANTMONEY_API FRunHudFormat
 
 	// "Damage" for a first pick, "Damage x3" for more, and "(max)" appended once a stack limit above 1 is
 	// reached (MaxStacks 0 = unlimited; a one-pick upgrade is not marked, it is trivially at its limit).
-	static FString FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks);
+	// An attack (bIsAttack, SCRUM-X4) is listed by level instead of by count: "Orbiting Blades",
+	// "Orbiting Blades II", ... "Orbiting Blades V (max)".
+	static FString FormatUpgradeLine(const FText& DisplayName, int32 Stacks, int32 MaxStacks, bool bIsAttack = false);
 
-	// The headline for the phase line: the state label, plus "(paused)" while the game is paused.
+	// What a level-up choice calls an upgrade the player already has CurrentStacks of. An ordinary upgrade
+	// is just its name. An attack reads "New: Orbiting Blades" while the player does not have it yet, and
+	// "Orbiting Blades II", "Orbiting Blades III", ... (the level the pick would take it to) once they do.
+	static FString FormatUpgradeOfferTitle(const FText& DisplayName, int32 CurrentStacks, bool bIsAttack);
+
+	// 1 -> "I", 4 -> "IV", 9 -> "IX". Outside 1..39 the plain number is returned instead.
+	static FString FormatRoman(int32 Value);
+
+	// The headline for the phase line: the state label, plus "(paused)" while the game is paused. The
+	// portal phase tells the player what to do instead of naming the state: "Portal: charge it!".
 	static FString FormatPhase(EGrantMoneyRunState State, bool bPaused);
+
+	// The HUD's level line (SCRUM-X5): "Level 2/3: Desert" in a run of several levels, just "Highlands"
+	// for a level on its own.
+	static FString FormatLevelLine(int32 LevelNumber, int32 LevelCount, const FText& LevelName);
+
+	// The toast shown when a level starts: "Level 2 of 3  -  Desert", or just the name for a level on its own.
+	static FString FormatLevelIntro(int32 LevelNumber, int32 LevelCount, const FText& LevelName);
+
+	// The result screen's time line. A single level reads as it always did: "Survived 3:00". A run of
+	// several levels adds how far it got: "Survived 9:12  -  3/3 levels" after a win, or
+	// "Survived 4:10  -  fell on level 2/3" after a loss. TotalSeconds covers every level of the run.
+	static FString FormatResultTimeLine(float TotalSeconds, int32 LevelNumber, int32 LevelCount, int32 LevelsCleared, bool bWon);
+
+	// The result screen's XP line: "XP: 420" for a single level, "XP: 420  -  Score 6,960" for a run of
+	// several levels (the score from the run's total XP and total time).
+	static FString FormatResultXpLine(float Experience, float TotalSeconds, int32 LevelCount);
+
+	// The dash readout. One stored dash: "DASH  READY", or "DASH  0.8s" while it recharges. Several:
+	// "DASH  x2" with the time to the next charge appended while one is missing ("DASH  x1  0.8s").
+	static FString FormatDash(int32 Charges, int32 MaxCharges, float CooldownRemainingSeconds);
 
 	// Percent as 0..1, safe against a zero or negative maximum.
 	static float SafeFraction(float Value, float Max);

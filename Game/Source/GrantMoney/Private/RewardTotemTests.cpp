@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GrantMoneyPlayerCharacter.h"
 #include "Engine/StaticMesh.h"
@@ -494,7 +495,8 @@ bool FRewardTotemCustomLookTest::RunTest(const FString& Parameters)
         return Found ? *Found : nullptr;
     };
 
-    ARewardTotem* Default = TotemTest::SpawnTotem(Scene);
+    // No custom mesh: the old glowing pillar (the default is now the stone shrine).
+    ARewardTotem* Default = TotemTest::SpawnTotem(Scene, [](ARewardTotem& Config) { Config.CustomMesh = nullptr; });
     ARewardTotem* MeshOnly = TotemTest::SpawnTotem(Scene, [Cube](ARewardTotem& Config)
     {
         Config.CustomMesh = Cube;
@@ -511,6 +513,8 @@ bool FRewardTotemCustomLookTest::RunTest(const FString& Parameters)
     }
 
     TestTrue(TEXT("Default pillar glows"), Cast<UMaterialInstanceDynamic>(PillarOf(Default)->GetMaterial(0)) != nullptr);
+    TestTrue(TEXT("The pillar is the engine cylinder"), PillarOf(Default)->GetStaticMesh() != nullptr && PillarOf(Default)->GetStaticMesh()->GetName() == TEXT("Cylinder"));
+    TestFalse(TEXT("The pillar has no crystal"), Default->GetCrystal()->IsVisible());
 
     TestTrue(TEXT("Custom mesh used"), PillarOf(MeshOnly)->GetStaticMesh() == Cube);
     TestTrue(TEXT("Custom mesh keeps its own material (no glow)"), Cast<UMaterialInstanceDynamic>(PillarOf(MeshOnly)->GetMaterial(0)) == nullptr);
@@ -547,4 +551,339 @@ bool FTotemRewardsDoNotGlowTest::RunTest(const FString& Parameters)
     return true;
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRewardTotemCrystalTest,
+    "GrantMoney.Rewards.Totem.ShrineCrystalBrightensAsItChargesAndStaysLit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRewardTotemCrystalTest::RunTest(const FString& Parameters)
+{
+    // The rule on its own.
+    TestEqual(TEXT("Empty bar: dark"), ARewardTotem::ComputeCrystalAlpha(ERewardTotemState::Ready, 0.0f), 0.0f);
+    TestEqual(TEXT("Half a bar: half lit"), ARewardTotem::ComputeCrystalAlpha(ERewardTotemState::Ready, 0.5f), 0.5f);
+    TestEqual(TEXT("Used: fully lit"), ARewardTotem::ComputeCrystalAlpha(ERewardTotemState::Spent, 0.0f), 1.0f);
+    TestEqual(TEXT("Cooling down: fully lit"), ARewardTotem::ComputeCrystalAlpha(ERewardTotemState::Cooldown, 0.0f), 1.0f);
+
+    EffectTest::FScene Scene;
+    if (!Scene.Create(*this, TotemTest::Far))
+    {
+        return false;
+    }
+
+    // Steady, so the brightness can be checked exactly (the breathing has its own test).
+    ARewardTotem* Totem = TotemTest::SpawnTotem(Scene, [](ARewardTotem& Config) { Config.CrystalPulseDepth = 0.0f; });
+    if (!TestNotNull(TEXT("Totem spawned"), Totem))
+    {
+        return false;
+    }
+
+    TArray<UStaticMeshComponent*> Meshes;
+    Totem->GetComponents(Meshes);
+    UStaticMeshComponent* const* Stone = Meshes.FindByPredicate([](const UStaticMeshComponent* Mesh) { return Mesh->GetFName() == TEXT("TotemMesh"); });
+    TestTrue(TEXT("It is the stone shrine"), Stone && (*Stone)->GetStaticMesh() && (*Stone)->GetStaticMesh()->GetName() == TEXT("SM_Shrine"));
+    TestTrue(TEXT("Standing on the ground"), Stone && FMath::IsNearlyZero((*Stone)->GetStaticMesh()->GetBoundingBox().Min.Z + (*Stone)->GetRelativeLocation().Z, 0.5));
+
+    UStaticMeshComponent* Crystal = Totem->GetCrystal();
+    UPointLightComponent* Light = Totem->GetCrystalLight();
+    if (!TestNotNull(TEXT("Has a crystal"), Crystal) || !TestNotNull(TEXT("And a light"), Light))
+    {
+        return false;
+    }
+    TestTrue(TEXT("The shrine crystal"), Crystal->GetStaticMesh() && Crystal->GetStaticMesh()->GetName() == TEXT("SM_ShrineCrystal"));
+    TestTrue(TEXT("Shown"), Crystal->IsVisible());
+    TestTrue(TEXT("Not in anyone's way"), Crystal->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+    TestTrue(TEXT("In the slot on the front, high up"), Crystal->GetRelativeLocation().Z > 120.0 && Crystal->GetRelativeLocation().Y > 10.0);
+
+    UMaterialInstanceDynamic* Gem = Cast<UMaterialInstanceDynamic>(Crystal->GetMaterial(0));
+    if (!TestNotNull(TEXT("The gem material can glow"), Gem))
+    {
+        return false;
+    }
+    TestTrue(TEXT("Made from the gemstone material"), Gem->GetMaterial() && Gem->GetMaterial()->GetName() == TEXT("M_Gemstone"));
+
+    auto GlowOf = [Gem]() { float Value = -1.0f; Gem->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Glow")), Value); return Value; };
+
+    Scene.Step(0.2f);
+    TestEqual(TEXT("Nobody near: barely glowing"), GlowOf(), Totem->CrystalMinGlow, 0.01f);
+    TestEqual(TEXT("By default an empty crystal is clear, with no glow"), GetDefault<ARewardTotem>()->CrystalMinGlow, 0.0f);
+    TestFalse(TEXT("And no light"), Light->IsVisible());
+
+    Scene.Player->SetActorLocation(TotemTest::Near);
+    Scene.Step(0.5f);
+    const float HalfGlow = GlowOf();
+    TestTrue(FString::Printf(TEXT("Half charged: half way to full glow (%.2f)"), HalfGlow), FMath::IsNearlyEqual(HalfGlow, FMath::Lerp(Totem->CrystalMinGlow, Totem->CrystalMaxGlow, 0.5f), 0.3f));
+    TestTrue(TEXT("Its light is on, part way"), Light->IsVisible() && Light->Intensity > 0.0f && Light->Intensity < Totem->CrystalLightIntensity);
+
+    Scene.Player->SetActorLocation(TotemTest::Far);
+    Scene.Step(0.25f);
+    TestTrue(TEXT("Leaving dims it again"), GlowOf() < HalfGlow - 0.5f);
+
+    Scene.Player->SetActorLocation(TotemTest::Near);
+    Scene.Step(1.2f);
+    TestTrue(TEXT("Used"), Totem->GetState() != ERewardTotemState::Ready);
+    TestEqual(TEXT("Fully lit"), GlowOf(), Totem->CrystalMaxGlow, 0.01f);
+    Scene.Player->SetActorLocation(TotemTest::Far);
+    Scene.Step(1.0f);
+    TestEqual(TEXT("And it stays lit"), GlowOf(), Totem->CrystalMaxGlow, 0.01f);
+    TestEqual(TEXT("With its light at full"), Light->Intensity, Totem->CrystalLightIntensity, 0.01f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRewardTotemSizeTest,
+    "GrantMoney.Rewards.Totem.ShrineSizeScalesStoneCrystalAndBar",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRewardTotemSizeTest::RunTest(const FString& Parameters)
+{
+    EffectTest::FScene Scene;
+    if (!Scene.Create(*this, TotemTest::Far))
+    {
+        return false;
+    }
+
+    ARewardTotem* Normal = TotemTest::SpawnTotem(Scene);
+    ARewardTotem* Big = TotemTest::SpawnTotem(Scene, [](ARewardTotem& Config) { Config.ShrineSize = 2.0f; });
+    if (!TestNotNull(TEXT("Spawned"), Normal) || !TestNotNull(TEXT("Spawned"), Big))
+    {
+        return false;
+    }
+
+    auto StoneOf = [](const ARewardTotem* Totem) -> UStaticMeshComponent*
+    {
+        TArray<UStaticMeshComponent*> Meshes;
+        Totem->GetComponents(Meshes);
+        UStaticMeshComponent* const* Found = Meshes.FindByPredicate([](const UStaticMeshComponent* Mesh) { return Mesh->GetFName() == TEXT("TotemMesh"); });
+        return Found ? *Found : nullptr;
+    };
+    auto BarZ = [](const ARewardTotem* Totem)
+    {
+        TArray<USceneComponent*> Parts;
+        Totem->GetComponents(Parts);
+        USceneComponent* const* Found = Parts.FindByPredicate([](const USceneComponent* Part) { return Part->GetFName() == TEXT("BarPivot"); });
+        return Found ? (*Found)->GetRelativeLocation().Z : -1.0;
+    };
+
+    TestTrue(TEXT("Twice the size"), StoneOf(Big)->GetRelativeScale3D().Equals(FVector(2.0)));
+    TestTrue(TEXT("Still standing on the ground"), FMath::IsNearlyZero(StoneOf(Big)->GetStaticMesh()->GetBoundingBox().Min.Z * 2.0 + StoneOf(Big)->GetRelativeLocation().Z, 0.5));
+
+    const FVector NormalCrystal = Normal->GetCrystal()->GetComponentLocation() - Normal->GetActorLocation();
+    const FVector BigCrystal = Big->GetCrystal()->GetComponentLocation() - Big->GetActorLocation();
+    TestTrue(FString::Printf(TEXT("The crystal stays in the slot, twice as high (%s vs %s)"), *BigCrystal.ToCompactString(), *NormalCrystal.ToCompactString()), BigCrystal.Equals(NormalCrystal * 2.0, 1.0));
+    TestTrue(TEXT("And twice as big"), Big->GetCrystal()->GetComponentScale().Equals(FVector(2.0), 0.01));
+    TestEqual(TEXT("The bar rises with it"), BarZ(Big), BarZ(Normal) * 2.0, 0.5);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRewardTotemCrystalBreathTest,
+    "GrantMoney.Rewards.Totem.ShrineCrystalBreathesAndWarmsAsItCharges",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRewardTotemCrystalBreathTest::RunTest(const FString& Parameters)
+{
+    // The breath on its own: bright, dims by Depth half way through, bright again.
+    TestEqual(TEXT("Starts bright"), ARewardTotem::ComputeCrystalPulse(0.0f, 2.0f, 0.4f), 1.0f, 0.001f);
+    TestEqual(TEXT("Dimmest half way"), ARewardTotem::ComputeCrystalPulse(1.0f, 2.0f, 0.4f), 0.6f, 0.001f);
+    TestEqual(TEXT("Bright again after one breath"), ARewardTotem::ComputeCrystalPulse(2.0f, 2.0f, 0.4f), 1.0f, 0.001f);
+    TestEqual(TEXT("No depth: steady"), ARewardTotem::ComputeCrystalPulse(1.0f, 2.0f, 0.0f), 1.0f, 0.001f);
+    for (float Time = 0.0f; Time < 4.0f; Time += 0.13f)
+    {
+        const float Pulse = ARewardTotem::ComputeCrystalPulse(Time, 2.5f, 0.35f);
+        TestTrue(TEXT("Never brighter than full, never below the depth"), Pulse <= 1.0001f && Pulse >= 0.6499f);
+    }
+
+    // The colour: cool with an empty bar, the glow colour when full, a hue in between part way.
+    const ARewardTotem* Defaults = GetDefault<ARewardTotem>();
+    TestTrue(TEXT("Empty: the start colour"), Defaults->ComputeCrystalColor(0.0f).Equals(Defaults->CrystalStartColor, 0.01f));
+    TestTrue(TEXT("Full: the glow colour"), Defaults->ComputeCrystalColor(1.0f).Equals(Defaults->CrystalGlowColor, 0.01f));
+    TestTrue(TEXT("The empty colour is cool"), Defaults->CrystalStartColor.B > Defaults->CrystalStartColor.R);
+    TestTrue(TEXT("The full colour is warm"), Defaults->CrystalGlowColor.R > Defaults->CrystalGlowColor.B);
+    const FLinearColor Half = Defaults->ComputeCrystalColor(0.5f);
+    TestFalse(TEXT("Half way is neither end"), Half.Equals(Defaults->CrystalStartColor, 0.05f) || Half.Equals(Defaults->CrystalGlowColor, 0.05f));
+    TestTrue(TEXT("Through a colour, not grey"), Half.LinearRGBToHSV().G > 0.5f);
+
+    // The light is soft and dim, not a bright spot.
+    TestTrue(TEXT("Dim"), Defaults->CrystalLightIntensity <= 20.0f);
+    TestTrue(TEXT("Wide"), Defaults->CrystalLightRadius >= 600.0f);
+    TestTrue(TEXT("Soft"), Defaults->CrystalLightSoftness > 0.0f && Defaults->CrystalLightShine < 1.0f);
+
+    // In the world: once used it keeps breathing, and its light takes the glow colour.
+    EffectTest::FScene Scene;
+    if (!Scene.Create(*this, TotemTest::Near))
+    {
+        return false;
+    }
+    ARewardTotem* Totem = TotemTest::SpawnTotem(Scene);
+    if (!TestNotNull(TEXT("Totem spawned"), Totem))
+    {
+        return false;
+    }
+    UPointLightComponent* Light = Totem->GetCrystalLight();
+    TestTrue(TEXT("The light is soft"), Light->SourceRadius > 0.0f && Light->SoftSourceRadius > 0.0f && Light->SpecularScale < 1.0f);
+
+    Scene.Step(1.0f);
+    Totem->Activate(Scene.Player);
+    TestTrue(TEXT("Used"), Totem->GetState() != ERewardTotemState::Ready);
+    TestTrue(TEXT("Still ticking, to breathe"), Totem->IsActorTickEnabled());
+
+    float Lowest = TNumericLimits<float>::Max();
+    float Highest = 0.0f;
+    for (int32 Frame = 0; Frame < 30; ++Frame)
+    {
+        Scene.Step(0.1f);
+        Lowest = FMath::Min(Lowest, Light->Intensity);
+        Highest = FMath::Max(Highest, Light->Intensity);
+    }
+    TestTrue(FString::Printf(TEXT("It breathes (%.2f to %.2f)"), Lowest, Highest), Highest - Lowest > Totem->CrystalLightIntensity * 0.15f);
+    TestTrue(TEXT("Never past full"), Highest <= Totem->CrystalLightIntensity + 0.01f);
+    TestTrue(TEXT("The light is the warm glow colour"), FLinearColor(Light->GetLightColor()).Equals(Totem->CrystalGlowColor, 0.05f));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRewardTotemBubbleTest,
+    "GrantMoney.Rewards.Totem.SoftBubbleShowsTheRangeAndGlowsWithTheCrystal",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRewardTotemBubbleTest::RunTest(const FString& Parameters)
+{
+    // The colour on its own: the crystal's colour, dim when empty, brighter when charged, breathing.
+    const ARewardTotem* Defaults = GetDefault<ARewardTotem>();
+    const FLinearColor Empty = Defaults->ComputeBubbleColor(0.0f, 1.0f);
+    const FLinearColor Full = Defaults->ComputeBubbleColor(1.0f, 1.0f);
+    TestTrue(TEXT("Visible before charging"), Empty.GetMax() > 0.05f);
+    TestTrue(TEXT("Cool when empty"), Empty.B > Empty.R);
+    TestTrue(TEXT("Warm when full"), Full.R > Full.B);
+    TestTrue(TEXT("Brighter when full"), Full.GetMax() > Empty.GetMax() * 1.5f);
+    TestTrue(TEXT("Breathes"), Defaults->ComputeBubbleColor(1.0f, 0.7f).GetMax() < Full.GetMax());
+    const FVector DefaultScale = Defaults->GetBubble()->GetRelativeScale3D();
+    TestTrue(TEXT("A low dome"), DefaultScale.Z > 0.0 && DefaultScale.Z < DefaultScale.X);
+    TestEqual(TEXT("250 cm across in radius by default"), Defaults->GetBubbleRadius(), 250.0f, 0.5f);
+
+    EffectTest::FScene Scene;
+    if (!Scene.Create(*this, TotemTest::Far))
+    {
+        return false;
+    }
+    ARewardTotem* Totem = TotemTest::SpawnTotem(Scene);
+    if (!TestNotNull(TEXT("Totem spawned"), Totem))
+    {
+        return false;
+    }
+
+    UStaticMeshComponent* Bubble = Totem->GetBubble();
+    UStaticMeshComponent* Ground = Totem->GetGroundGlow();
+    if (!TestNotNull(TEXT("Has a bubble"), Bubble) || !TestNotNull(TEXT("And a ground light"), Ground))
+    {
+        return false;
+    }
+
+    // Sized to the range: basic shapes are 100 cm across.
+    const double Diameter = 2.0 * Totem->GetBubbleRadius();
+    TestEqual(TEXT("The bubble is as wide as the range"), Bubble->Bounds.BoxExtent.X * 2.0, Diameter, 2.0);
+    TestTrue(TEXT("And lower than it is wide"), Bubble->Bounds.BoxExtent.Z < Bubble->Bounds.BoxExtent.X);
+    TestEqual(TEXT("The ground light too"), Ground->Bounds.BoxExtent.X * 2.0, Diameter, 2.0);
+    TestTrue(TEXT("Neither gets in the way"), Bubble->GetCollisionEnabled() == ECollisionEnabled::NoCollision && Ground->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+    TestTrue(TEXT("Neither casts a shadow"), !Bubble->CastShadow && !Ground->CastShadow);
+
+    // Scaled and moved like in the viewport: the bubble keeps it through a rebuild (the construction that runs
+    // on every edit), and the ground light follows it, just above the ground.
+    ARewardTotem* Wide = TotemTest::SpawnTotem(Scene, [](ARewardTotem& Config)
+    {
+        Config.GetBubble()->SetRelativeScale3D(FVector(7.5, 7.5, 3.0));
+        Config.GetBubble()->SetRelativeLocation(FVector(40.0, 0.0, 0.0));
+    });
+    if (TestNotNull(TEXT("Wide spawned"), Wide))
+    {
+        Wide->RerunConstructionScripts();
+        UStaticMeshComponent* WideBubble = Wide->GetBubble();
+        UStaticMeshComponent* WideGround = Wide->GetGroundGlow();
+        TestTrue(TEXT("The scale is kept"), WideBubble->GetRelativeScale3D().Equals(FVector(7.5, 7.5, 3.0)));
+        TestTrue(TEXT("And the move"), WideBubble->GetRelativeLocation().Equals(FVector(40.0, 0.0, 0.0)));
+        TestEqual(TEXT("A bigger bubble"), WideBubble->Bounds.BoxExtent.X * 2.0, 750.0, 3.0);
+        TestEqual(TEXT("Its ground light as wide"), WideGround->Bounds.BoxExtent.X * 2.0, 750.0, 3.0);
+        TestEqual(TEXT("Under it"), WideGround->GetComponentLocation().X - Wide->GetActorLocation().X, 40.0, 0.5);
+        TestEqual(TEXT("Just above the ground"), WideGround->GetComponentLocation().Z - Wide->GetActorLocation().Z, 3.0, 0.1);
+        TestEqual(TEXT("The bubble's radius"), Wide->GetBubbleRadius(), 375.0f, 0.5f);
+        Wide->Destroy();
+    }
+
+    UMaterialInstanceDynamic* BubbleGlow = Cast<UMaterialInstanceDynamic>(Bubble->GetMaterial(0));
+    UMaterialInstanceDynamic* GroundGlow = Cast<UMaterialInstanceDynamic>(Ground->GetMaterial(0));
+    if (!TestNotNull(TEXT("The bubble can glow"), BubbleGlow) || !TestNotNull(TEXT("The ground light can glow"), GroundGlow))
+    {
+        return false;
+    }
+    TestTrue(TEXT("The bubble material"), BubbleGlow->GetMaterial() && BubbleGlow->GetMaterial()->GetName() == TEXT("M_ShrineBubble"));
+    TestTrue(TEXT("The soft ground material"), GroundGlow->GetMaterial() && GroundGlow->GetMaterial()->GetName() == TEXT("M_ShrineGroundGlow"));
+
+    auto ColorOf = [](UMaterialInstanceDynamic* Glow) { FLinearColor Value(-1, -1, -1); Glow->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), Value); return Value; };
+
+    Scene.Step(0.2f);
+    const FLinearColor Idle = ColorOf(BubbleGlow);
+    TestTrue(TEXT("Shown and softly glowing before charging"), Bubble->IsVisible() && Idle.GetMax() > 0.05f);
+    TestTrue(TEXT("The ground is dimmer than the bubble"), ColorOf(GroundGlow).GetMax() < Idle.GetMax());
+
+    Scene.Player->SetActorLocation(TotemTest::Near);
+    Scene.Step(0.7f);
+    TestTrue(TEXT("Brighter and warmer while charging"), ColorOf(BubbleGlow).GetMax() > Idle.GetMax() && ColorOf(BubbleGlow).R > Idle.R);
+
+    Scene.Step(1.0f);
+    TestTrue(TEXT("Used"), Totem->GetState() != ERewardTotemState::Ready);
+    TestFalse(TEXT("Gone once used"), Bubble->IsVisible() || Ground->IsVisible());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRewardTotemBubbleChargeTest,
+    "GrantMoney.Rewards.Totem.ChargesWhenThePlayerTouchesTheBubble",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRewardTotemBubbleChargeTest::RunTest(const FString& Parameters)
+{
+    // The rule on its own: a 500 cm bubble (radius 250) at the origin.
+    const FTransform Round(FQuat::Identity, FVector::ZeroVector, FVector(5.0, 5.0, 2.75));
+    float Depth = 0.0f;
+    TestTrue(TEXT("The centre is inside"), ARewardTotem::IsTouchingBubble(Round, FVector::ZeroVector, 0.0f, Depth) && FMath::IsNearlyEqual(Depth, 1.0f));
+    TestTrue(TEXT("Just inside the edge"), ARewardTotem::IsTouchingBubble(Round, FVector(245.0, 0.0, 0.0), 0.0f, Depth));
+    TestFalse(TEXT("Just outside, with no width"), ARewardTotem::IsTouchingBubble(Round, FVector(260.0, 0.0, 0.0), 0.0f, Depth));
+    TestTrue(TEXT("Just outside, but its 34 cm body touches the bubble"), ARewardTotem::IsTouchingBubble(Round, FVector(280.0, 0.0, 0.0), 34.0f, Depth));
+    TestFalse(TEXT("Well outside"), ARewardTotem::IsTouchingBubble(Round, FVector(300.0, 0.0, 0.0), 34.0f, Depth));
+    TestTrue(TEXT("Height does not matter (standing on the dome's ground)"), ARewardTotem::IsTouchingBubble(Round, FVector(200.0, 0.0, 400.0), 0.0f, Depth));
+
+    // Stretched and moved: the bubble's own shape and place.
+    const FTransform Long(FQuat::Identity, FVector(100.0, 0.0, 0.0), FVector(10.0, 4.0, 2.0));
+    TestTrue(TEXT("Far along its long side"), ARewardTotem::IsTouchingBubble(Long, FVector(100.0 + 480.0, 0.0, 0.0), 0.0f, Depth));
+    TestFalse(TEXT("Not as far across its short side"), ARewardTotem::IsTouchingBubble(Long, FVector(100.0, 480.0, 0.0), 0.0f, Depth));
+    TestTrue(TEXT("Measured from where it was moved to"), ARewardTotem::IsTouchingBubble(Long, FVector(-350.0, 0.0, 0.0), 0.0f, Depth));
+
+    // In the world: a bigger bubble charges from its edge, with no separate range.
+    EffectTest::FScene Scene;
+    if (!Scene.Create(*this, TotemTest::Far))
+    {
+        return false;
+    }
+    ARewardTotem* Totem = TotemTest::SpawnTotem(Scene, [](ARewardTotem& Config)
+    {
+        Config.GetBubble()->SetRelativeScale3D(FVector(8.0, 8.0, 3.0));
+    });
+    if (!TestNotNull(TEXT("Totem spawned"), Totem))
+    {
+        return false;
+    }
+    const float Radius = Totem->GetBubbleRadius();
+    const float Body = Scene.Player->GetSimpleCollisionRadius();
+    TestEqual(TEXT("A 400 cm bubble"), Radius, 400.0f, 0.5f);
+
+    Scene.Player->SetActorLocation(FVector(Radius + Body + 30.0f, 0.0f, 100.0f));
+    Scene.Step(0.3f);
+    TestEqual(TEXT("Outside: no charge"), Totem->GetChargeProgress(), 0.0f);
+
+    Scene.Player->SetActorLocation(FVector(Radius + Body * 0.5f, 0.0f, 100.0f));
+    Scene.Step(0.3f);
+    TestTrue(FString::Printf(TEXT("Its edge touching the bubble: charging (%.2f)"), Totem->GetChargeProgress()), Totem->GetChargeProgress() > 0.1f);
+    return true;
+}
+
+#endif

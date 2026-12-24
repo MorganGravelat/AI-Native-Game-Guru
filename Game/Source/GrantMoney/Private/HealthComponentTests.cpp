@@ -246,4 +246,88 @@ bool FHealthComponentNoHealOnMaxGainTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FHealthComponentInvulnerabilityTest,
+    "GrantMoney.Combat.HealthComponent.InvulnerabilitySources",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FHealthComponentInvulnerabilityTest::RunTest(const FString& Parameters)
+{
+    HealthTest::FTestActor Test;
+    if (!Test.Create(*this, true, 100.0f))
+    {
+        return false;
+    }
+
+    UHealthComponent* Health = Test.Health;
+    TestFalse(TEXT("Takes damage by default"), Health->IsInvulnerable());
+
+    Health->AddInvulnerability(TEXT("Dash"));
+    TestTrue(TEXT("Invulnerable with one source"), Health->IsInvulnerable());
+    TestEqual(TEXT("Damage is ignored"), Health->ApplyDamage(40.0f), 0.0f);
+    TestEqual(TEXT("Health unchanged"), Health->GetHealth(), 100.0f);
+    TestEqual(TEXT("Even lethal damage is ignored"), Health->ApplyDamage(100000.0f), 0.0f);
+    TestFalse(TEXT("Not dead"), Health->IsDead());
+    TestEqual(TEXT("Ignored damage fires no event"), Test.Listener->HealthChangedCount, 0);
+
+    // Two sources: removing one is not enough. Adding the same name twice counts once.
+    Health->AddInvulnerability(TEXT("Portal"));
+    Health->AddInvulnerability(TEXT("Dash"));
+    Health->RemoveInvulnerability(TEXT("Dash"));
+    TestTrue(TEXT("Still invulnerable through the other source"), Health->IsInvulnerable());
+    Health->RemoveInvulnerability(TEXT("NeverAdded"));
+    TestTrue(TEXT("Removing an unknown source changes nothing"), Health->IsInvulnerable());
+    Health->RemoveInvulnerability(TEXT("Portal"));
+    TestFalse(TEXT("Vulnerable once every source is gone"), Health->IsInvulnerable());
+
+    TestEqual(TEXT("Damage lands again"), Health->ApplyDamage(40.0f), 40.0f);
+
+    // Healing is never blocked.
+    Health->AddInvulnerability(TEXT("Dash"));
+    TestEqual(TEXT("Healing works while invulnerable"), Health->Heal(15.0f), 15.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FHealthComponentRestoreFractionTest,
+    "GrantMoney.Combat.HealthComponent.RestoreHealthFractionIsNotAHit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FHealthComponentRestoreFractionTest::RunTest(const FString& Parameters)
+{
+    HealthTest::FTestActor Test;
+    if (!Test.Create(*this, true, 200.0f))
+    {
+        return false;
+    }
+
+    const int32 ChangesBefore = Test.Listener->HealthChangedCount;
+    Test.Health->RestoreHealthFraction(0.4f);
+    TestEqual(TEXT("40% of 200"), Test.Health->GetHealth(), 80.0f);
+    TestEqual(TEXT("Listeners are told, so health bars refresh"), Test.Listener->HealthChangedCount, ChangesBefore + 1);
+    TestEqual(TEXT("with the new health"), Test.Listener->LastHealth, 80.0f);
+    TestEqual(TEXT("and a delta of 0: it is not damage and not healing"), Test.Listener->LastDelta, 0.0f);
+    TestEqual(TEXT("Nobody died"), Test.Listener->DeathCount, 0);
+
+    Test.Health->RestoreHealthFraction(5.0f);
+    TestEqual(TEXT("Clamped at full"), Test.Health->GetHealth(), 200.0f);
+
+    Test.Health->RestoreHealthFraction(0.0f);
+    TestEqual(TEXT("A living owner keeps at least 1 health"), Test.Health->GetHealth(), 1.0f);
+    TestFalse(TEXT("and is not dead"), Test.Health->IsDead());
+
+    // Invulnerability does not block a restore (the player is invulnerable while travelling).
+    Test.Health->AddInvulnerability(TEXT("Portal"));
+    Test.Health->RestoreHealthFraction(0.5f);
+    TestEqual(TEXT("Restored while invulnerable"), Test.Health->GetHealth(), 100.0f);
+    Test.Health->RemoveInvulnerability(TEXT("Portal"));
+
+    // The dead stay dead.
+    Test.Health->ApplyDamage(1000.0f);
+    TestTrue(TEXT("Dead"), Test.Health->IsDead());
+    Test.Health->RestoreHealthFraction(1.0f);
+    TestEqual(TEXT("A restore does not revive"), Test.Health->GetHealth(), 0.0f);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
