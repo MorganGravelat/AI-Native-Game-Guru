@@ -1,5 +1,7 @@
 # SCRUM-X3 – Enemy Roster: Brute, Flyer, Spitter, Archer
 
+> **Update:** the Brute is now an ogre with a belly-flop slam that reaches further, jumps higher and throws other enemies (SCRUM-X13 §12). The Spitter is now a Mole that digs in to fire, aims right at the player, puts its circle on top of whatever they stand on and runs when reached (SCRUM-X13 §13). The Archer now looks like a dark wizard and throws fireballs. Its numbers are unchanged. See `Sprint3/SCRUM-X13-Characters-ScriptDocumentation.md`.
+
 ## Module 4 Sprint 2 – Development and Recording Guide
 
 `SCRUM-X3` is a placeholder key; it will be renamed once the Jira issue exists. All Module 4 work is on the single `Module4` branch.
@@ -88,6 +90,7 @@ Four enemy classes, two shared attack actors, one shared "ranged enemy" base, a 
 | `Private/EnemyDebugCommands.cpp` | The six console commands (not in shipping builds). |
 | `Private/Tests/EnemyRosterTestScene.h` | Test helper: a test world with a flat synthetic map, a floor and damageable stand-in victims. |
 | `Private/EnemyAttackMathTests.cpp`, `EnemyRosterTests.cpp`, `GroundTelegraphAttackTests.cpp`, `EnemyProjectileTests.cpp`, `RangedEnemyBaseTests.cpp`, `BruteEnemyTests.cpp`, `FlyerEnemyTests.cpp`, `SpitterEnemyTests.cpp`, `ArcherEnemyTests.cpp` | 29 tests in the new `GrantMoney.Enemies` area. |
+| `Public/EnemyRouting.h`, `Private/EnemyRouting.cpp`, `Private/EnemyRoutingTests.cpp` | Added later: `FEnemyRouting`, the way around a tree or prop (see "Going around obstacles" in §4), and its 5 tests. |
 
 ## Files Modified
 
@@ -142,7 +145,7 @@ AEnemySpawner ── Roster: TArray<FEnemyRosterEntry> ── FEnemyRoster::Sele
 
 **Ranged base.** Each tick `FKeepRangeMath::Decide` says Approach, Hold or Retreat (with hysteresis so it does not shuffle on a boundary). Whenever the target is within `AttackRange` and the cooldown is over it stops, turns red over `AimSeconds`, and `FireShot` runs. Once it starts aiming it always fires. It does not aim while climbing, and does not retreat off the map or backwards up a wall.
 
-**Spitter.** `FireShot` predicts where the player will be when the shot lands (`velocity × SpitFuseSeconds × SpitLeadStrength`, capped by `SpitMaxLeadDistance`), pulls that onto the map, puts it on the ground, and spawns the circle there. The damage timing is the circle's; the arcing blob is only a visual carried by the same actor.
+**Spitter.** With `SpitLeadStrength` above 0 (it is 0 now, see the last section) `FireShot` predicts where the player will be when the shot lands (`velocity × SpitFuseSeconds × SpitLeadStrength`, capped by `SpitMaxLeadDistance`), pulls that onto the map, puts it on the ground, and spawns the circle there. The damage timing is the circle's; the arcing blob is only a visual carried by the same actor.
 
 **Archer.** `FireShot` spawns an `AEnemyProjectile` aimed at the player's centre (in 3D, so it works across height). The arrow moves itself with a swept sphere each tick: it damages the first thing `CanEnemyAttackHurt` accepts, flies through enemies, stops at anything static that blocks pawns, and expires.
 
@@ -151,6 +154,15 @@ AEnemySpawner ── Roster: TArray<FEnemyRosterEntry> ── FEnemyRoster::Sele
 **Spawner.** Each slot of a batch rolls the roster: among entries whose `StartSeconds` has passed and whose `MaxAlive` is not used up, pick one by `Weight`. An entry with `PackSize` above 1 brings that many, placed within `PackSpreadRadius` of the first. The default roster's first entry has **no class**, which means "the spawner's `EnemyClass`". That is how `BP_EnemySpawner` keeps spawning `BP_SlimeEnemy` as its basic enemy without the Blueprint being touched.
 
 **How the player's weapon meets them.** `UStarterWeaponComponent` picks the nearest enemy by ground-plane distance and fires at the middle of its bounds in 3D, so orbs travel up to a hovering Flyer or a Brute in mid-leap. Nothing in the weapon was changed.
+
+**Going around obstacles (added later).** Enemies used to climb everything in their way, whole trees included. Now, when a wall or prop blocks an enemy, `FEnemyRouting::Plan` compares two times: climbing (height / `ClimbSpeed`) and the extra walking around it. It looks to both sides, nearest spots first, for one with an open way to the player and floor under it. If walking is quicker the enemy goes to that corner, then chases as usual; otherwise it climbs as before. Enemies still climb over each other.
+
+It stays cheap because nothing is planned until an enemy is actually blocked, the result is kept until the corner is reached, and at most 8 enemies plan in one frame (the rest wait a frame). Three detours in quick succession and the enemy climbs instead, so a dead end cannot hold it. The boss's split pieces do not use it: they climb at 900 cm/s.
+
+| Setting (any enemy Blueprint, Enemy > Traversal) | Default | Effect |
+|---|---|---|
+| `Max Detour Distance` | 600 cm | How far to the side it may go. Higher = walks around bigger things. 0 = always climbs. |
+| `Climb Speed` | 80 cm/s | Also decides the choice: the slower the climb, the more often it walks around. |
 
 ## 5. Design decisions
 
@@ -164,13 +176,14 @@ AEnemySpawner ── Roster: TArray<FEnemyRosterEntry> ── FEnemyRoster::Sele
 | The Flyer hovers 170 cm up and follows terrain height | Low enough to read as "at the player", high enough to clear the ground crowd. It asks the terrain for the height instead of colliding with it. |
 | The Flyer hatches from the ground like every enemy | The spawner already does this for all enemies; it then lifts off. No special case. |
 | Flyer contact damage needs the same height | The existing contact check is ground-plane only; without this a Flyer passing overhead would hurt. |
-| Spit aims with nearly full lead but a cap (0.9, 900 cm) | Punishes running in a straight line; changing direction or stopping is always safe. |
+| Spit aims at where the player stands (`SpitLeadStrength` 0; it was 0.9) | The developer asked for it after playing: keep moving and you are safe. The lead aim is still there to turn up. |
 | A jump does not clear the spit circle (`MaxHeightAbove` 220 cm, jump is 160 cm) | "The player has to move out of the way." Lower it to let a jump dodge. |
 | Arrows have no lead by default | "A simple ranged projectile user." `ArrowLeadStrength` is there to raise. |
 | Telegraphs and arrows disappear if their owner dies | Kills are rewarded. `bCancelIfOwnerDies` on each actor turns it off. |
 | Roster entries unlock by survival **seconds** | Easy to read in the Details panel and to line up with a recording ("flyers from 0:30"). |
 | A pack uses one batch slot | Flyers arrive as a group even while batches are still one enemy. Each member still counts toward the cap. |
 | Ranged enemies keep (small) contact damage | Standing on a Spitter should not be free. |
+| Ways around are found with a few collision checks, not a navigation mesh | The maps are generated when the level starts, so a navigation mesh would have to be rebuilt each time and kept in step with climbing. The need is only short detours. |
 
 ## 6. Step-by-Step Implementation
 
@@ -230,7 +243,7 @@ For reference: the player runs at 600 cm/s and the starter orb does 10 damage.
 
 **`ARangedEnemyBase`** (Spitter / Archer values) – *Ranged → Movement:* `PreferredRangeMin` 550 / 650 cm, `PreferredRangeMax` 950 / 1050 cm, `RangeHysteresis` 80 cm, `RetreatSpeedScale` 0.6. *Ranged → Attack:* `AttackRange` 1200 / 1250 cm, `AimSeconds` 0.4 / 0.6, `ShotCooldownSeconds` 3.5 / 2.2, `FirstShotDelaySeconds` 1.0 / 0.8. *Ranged → Visual:* `BodyColor`, `AimColor`.
 
-**`ASpitterEnemy`** – *Spitter → Spit:* `SpitFuseSeconds` 1.4, `SpitRadius` 170 cm, `SpitDamage` 15, `SpitLeadStrength` 0.9, `SpitMaxLeadDistance` 900 cm, `TelegraphClass`.
+**`ASpitterEnemy`** – *Spitter → Spit:* `SpitFuseSeconds` 1.4, `SpitRadius` 170 cm, `SpitDamage` 15, `SpitLeadStrength` 0, `SpitMaxLeadDistance` 900 cm (only used with a lead), `TelegraphClass`.
 
 **`AArcherEnemy`** – *Archer → Arrow:* `ArrowSpeed` 800 cm/s, `ArrowDamage` 10, `ArrowLifetimeSeconds` 3, `ArrowLeadStrength` 0, `ProjectileClass`.
 
@@ -250,7 +263,7 @@ For reference: the player runs at 600 cm/s and the starter orb does 10 damage.
 | 3 | `SpitterEnemy` | 1.5 | 100 | 2 | 1 |
 | 4 | `BruteEnemy` | 1 | 130 | 2 | 1 |
 
-*Difficulty:* `SwarmIntervalScale` 0.7. The Module 3 interval, batch and cap values are unchanged; the roster changes what spawns, and a flyer pack adds up to two extra enemies to its batch (still under the cap).
+*Difficulty:* `SwarmIntervalScale` 0.7. The Module 3 interval, batch and cap values were unchanged at this point (raised later, see the last section); the roster changes what spawns, and a flyer pack adds up to two extra enemies to its batch (still under the cap).
 
 **Console commands (not in shipping builds):**
 
@@ -275,6 +288,7 @@ For reference: the player runs at 600 cm/s and the starter orb does 10 damage.
 | Spawner | "Give the spawner a roster: class, weight, the time it starts appearing, a max alive, a pack size. Slimes from the start, then flyers, archers, spitters and brutes phasing in, tuned gently. BP_EnemySpawner has BP_SlimeEnemy saved as its enemy class and must keep working without me opening it. I also need a way to swap the roster per level later and to force maximum spawning." |
 | Recording tools | "Add console commands so I can film each enemy alone: spawn one by name near me, stop the normal spawner, clear the arena, and switch my weapon off." |
 | Verification | "Write tests for every behaviour in a ticking test world where it matters: the arrow hits, is blocked and expires; the circle hurts only inside and only once; the slam throws a real player character and does no damage; the flyer's drop lands on the floor. Run every area you touched and then the whole suite once. List what only I can check by playing." |
+| Going around obstacles (later) | "Enemies pursue in a straight line, but is there a simple system we can set up for them to move around objects when it makes more sense, like if a tree is in their way? I don't want them to climb over the entire tree. Would it be costly performance wise to have them quickly route around things that can be navigated in a second rather than ten seconds over?" |
 
 ## 9. Common Mistakes
 
@@ -310,6 +324,9 @@ The first draft of the default-roster test rolled the roster about 35 times and 
 | `python scripts/run_tests.py --filter GrantMoney.Enemies` (first run) | 27 of 29 (§9.4) |
 | Same, after fixing the two test expectations | 29 of 29 |
 | `python scripts/run_tests.py` (whole suite, once, after the last source change) | **278 of 278**: Audio 4, Boss 25, Combat 33, Effects 12, Enemies 29, Environment 3, Levels 2, Map 4, Movement 17, Pickups 29, Progression 13, Rewards 22, Run 32, Terrain 17, UI 12, Weapons 24 |
+| Going around obstacles, later: `--filter GrantMoney.Enemies+GrantMoney.Combat+GrantMoney.Boss+GrantMoney.Terrain` | **167 of 167** |
+
+Going around obstacles: `Enemies.Routing` has `TakesTheQuickerWay`, `NeverWalksOffALedge`, `WalksAroundATree`, `ClimbsOutOfADeadEnd` and `CrowdGetsPastTreesCheaply`. Measured in the last one, on the development computer in an Editor build: one plan around a tree took 5.8 microseconds (7 checks). 80 enemies reaching a row of trees made 25 detours, at most 2 starting in one frame, and 78 were past the trees after 10 seconds. That is the cost of planning only, not the game's frame rate.
 
 New tests (33):
 
@@ -345,6 +362,7 @@ None of the following has been observed:
 - Whether the arrow is easy enough to see and to sidestep.
 - The default roster in a full 3-minute run: whether it is still beatable, and whether the mix feels right. The numbers were chosen on paper.
 - `BP_EnemySpawner` showing the five default roster entries and still spawning `BP_SlimeEnemy`.
+- Going around the real trees and props: the tests use a plain trunk and boxes, not the game's meshes and their collision shapes.
 - Every console command as typed.
 - Enemy types on the boss phase (those alive stay alive, as slimes do) and on Highlands.
 - Frame rate with telegraphs and arrows in a full crowd.
@@ -364,11 +382,15 @@ None of the following has been observed:
 10. Does an arrow stop at a wall or prop?
 11. Do `GrantMoney.SpawnerEnabled 0` and `GrantMoney.ClearEnemies` leave an empty arena?
 12. Is a default run still beatable?
+13. Do enemies walk around trees and small props instead of climbing them?
+14. Do they still climb a long cliff?
 
 Per the project workflow these are asked as a yes/no quiz; this guide will record only whether everything was confirmed.
 
 ## 11. Known Limitations
 
+- Going around is for short detours. An enemy does not plan a way through a maze or look for a distant ramp, and an obstacle tagged `GrantMoney.NoEnemyClimb` is still only slid along.
+- A prop is seen by its collision shape. If a tree's shape is much wider than its trunk, enemies walk around the whole shape.
 - No line of sight: an Archer fires at a player behind a wall (the arrow hits the wall), and a Spitter lobs over anything.
 - The Brute's leap ignores what is between it and the landing spot, and lands on the map even if a prop stands there (the movement component pushes it out).
 - The Flyer still collides with walls and props; it clears hills by asking the terrain for its height, not by ignoring collision. A prop taller than its hover height stops it until the player moves.
@@ -401,6 +423,7 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 | 6 | Wrote 33 tests. Two failed builds (§9.2, §9.3), then 27 of 29; fixed two test expectations (§9.4). | None needed. |
 | 7 | Reviewed the behaviour on paper and fixed three things no test had asked about (§9.5, §9.6). | None needed. |
 | 8 | Ran the whole suite once: 278 of 278. | Play checks left to the developer (§10 Pending). |
+| 9 | Later: added `FEnemyRouting` so enemies walk around what is quicker to walk around. | The developer saw enemies climbing whole trees, and asked what a fix would cost in performance. |
 
 ---
 
@@ -426,7 +449,7 @@ Save to `C:\Dev\Media\Module4\Sprint2\SCRUM-X3\` (outside the repository). Recor
 | `01a-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | The **Plan** prompt from §8 in the AI chat. |
 | `01b-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | The AI's reply listing what is shared (ranged base, ground telegraph, enemy projectile) and the files it will add, if you have it. |
 | `02a-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | `Public/EnemyAttackMath.h`: `EBruteLeapPhase` and `FBruteLeapState`. |
-| `02b-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | `Private/BruteEnemy.cpp`: `PlanLeap` (the landing spot: stand-off, then the clamp to the map). |
+| `02b-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | `Private/EnemyBase.cpp`: `PlanLeapLanding` (the landing spot: stand-off, then the clamp to the map). |
 | `02c-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | `Private/EnemyAttackMath.cpp`: `FLeadAimMath::PredictPosition` and `ClampToArena`. |
 | `02d-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | `Private/GroundTelegraphAttack.cpp`, `Detonate`: the loop over targets, from the `IsInside` check to the damage call. |
 | `02e-SCRUM-X3-EnemyRoster-ScriptDocumentation.png` | `Private/EnemyProjectile.cpp`, `Advance`: the loop over hits (enemies skipped, target hit, wall blocked). |
@@ -445,3 +468,96 @@ Save to `C:\Dev\Media\Module4\Sprint2\SCRUM-X3\` (outside the repository). Recor
 | `10-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` | The roster over a run, shortened: `GrantMoney.ClearEnemies`, `GrantMoney.SpawnerEnabled 1`, weapon on. `GrantMoney.SpawnerTime 10` and hold for a few batches (slimes only); `GrantMoney.SpawnerTime 60` (a flyer pack arrives); `GrantMoney.SpawnerTime 170` (all five types). `GrantMoney.SpawnerTime -1` afterwards. |
 | `11-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` | Live tuning. Clean arena, weapon off, `GrantMoney.SpawnEnemy Spitter 1 800`. **F8**, select the Spitter, set **Spit Radius** to 400 and **Spit Fuse Seconds** to 3, **F8** back: the next circle is large and slow. Then the same on a Brute with **Slam Knockback Speed** 2500. |
 | `12-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` | Highlands: `GrantMoney.Highlands`, then the setup commands again, `GrantMoney.SpawnEnemy Flyer 4 1500` from the far side of a hill (they come over it), and `GrantMoney.SpawnEnemy Spitter 1 800` while standing on a plateau (the circle sits on the plateau). |
+| `13-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` | Going around. Clean arena, weapon off, stand with a tree between you and the spawn side, `GrantMoney.SpawnEnemy Slime 10 1200`: they walk around the trunk. Then **F8**, select one slime, set **Enemy > Traversal > Max Detour Distance** to 0, **F8** back: that one climbs the tree. |
+
+---
+
+## Update: Bigger crowds that keep up (December 2026)
+
+**Prompt:** "So now the difficulty system needs a revamp in the sense that the game starts introducing slimes in the first 2 minutes, then the next 2 minutes picks another enemy type to start introducing and so on every 2 minute chunk adding an enemy type for the level, there needs to be way more enemies spawning and if the player gets far away from an enemy then they can shrink into the ground and reappear near the player at a distance and continue pursuing them, sometimes they can appear in front of the player at a certain distance, basically just not on top of them but at the normal spawn radius and there needs to be more enemies"
+
+**One new type every two minutes.** Slimes from the start, then a new type at 2:00, 4:00, 6:00 and 8:00. Earlier types keep coming. `AEnemySpawner::RandomizeEnemyOrder` mixes up which type gets which time at the start of each level, so two runs differ. The times themselves are `StartSeconds` in each level's roster. The order chosen is in the Output Log.
+
+**More enemies.** The last play session's log showed the old spawner allowing 7 enemies at two minutes.
+
+| On the spawner | Before | Now |
+|---|---|---|
+| Most alive, start / end | 6 / 30 | 16 / 110 (Desert x1.2, Hell x1.4) |
+| Spawned per batch, start / end | 1 / 4 | 2 / 8 |
+| Seconds between batches, start / end | 3.5 / 0.75 | 1.5 / 0.6 |
+| `DifficultyCurveExponent` | 1.6 | 1.25 (less of a slow start) |
+
+**Left behind.** An enemy more than `LeftBehindDistance` (2200 cm) from the player shrinks into the ground. It comes up again in the normal spawn ring (900 to 1500 cm; 600 to 1500 in Hell), `ReappearAheadChance` (35%) of the time within 35 degrees of where the player is heading. It is the same enemy with the same health, and it cannot hurt or be hurt until it has risen. `LeftBehindDistance` 0 turns this off.
+
+| File | Change |
+|---|---|
+| `EnemySpawner` | The numbers, `RandomizeEnemyOrder`, `AdvanceLeftBehind`, `FindReappearLocation`. |
+| `EnemyRoster` | `ShuffleOrder`. |
+| `EnemyEmergenceComponent` | The rising animation can also run backwards (`BeginSinking`). |
+| `EnemyBase` | `BeginSinking`, `IsSunk`, `RiseAt`. A Brute never sinks in mid-leap; a slime leaves its squish first. |
+| `GrantMoneyLevelSelection.cpp`, `GrantMoneyGameMode.cpp` | The level rosters, and the call that mixes up the order. |
+
+**Why it is built this way**
+
+- A sinking enemy counts as "emerging". Every enemy type already stands still, holds its fire and cannot be targeted while emerging, so no type needed its own rule.
+- It moves instead of being deleted and spawned again: its health, its type and the enemy count stay right, and nobody gets XP for it.
+- At most 6 come up every 0.2 seconds, so a whole crowd left behind never costs one long frame.
+- It goes on through the boss fight and the portal, when nothing new spawns.
+
+**Verification.** 300 of 300 tests passed for `GrantMoney.Run`, `Enemies`, `Levels`, `Campaign`, `Boss`, `Combat`, `Terrain`, `Map`, `Weapons` and `Portal`. New: `Enemies.Roster.OrderIsMixedUpButTheTimesStay`, `Run.Emergence.SinksAndRisesBackToTheSameShape`, and in `Run.EnemySpawner`: `BlueprintSpawnerHasTheBigCrowds`, `LeftBehindEnemiesReappearNearThePlayer`, `SomeReappearAheadOfThePlayer`, `FullCrowdKeepsUpWithARunningPlayer`. In that last one 110 enemies cost 3.1 ms a frame on average and 7.2 ms at worst, on flat ground, game code only: drawing is not included.
+
+**Not verified in the Editor:** how the crowds feel, the frame rate, the sinking and rising. Yes/no:
+
+1. Are there enough enemies from the first minute on, without being hopeless?
+2. Does a new enemy type show up at 2:00, 4:00, 6:00 and 8:00?
+3. When you outrun a crowd, do the ones behind shrink away and others rise near you, some in front?
+4. Do they ever come up too close?
+5. Does the game stay smooth near the end of a round?
+6. Do level-ups come too often now that there is more to kill?
+
+**Known limits.** Only enemies from the normal spawner do this: not the boss, its swarm, the Desert's extra flyer swarms or enemies from `GrantMoney.SpawnEnemy`.
+
+**Media:**
+
+| File | What to record |
+|---|---|
+| `14-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` | Big crowds: `GrantMoney.SkipMainMenu 1`, Play, `GrantMoney.PlayerHealth 100000`. Film the first 20 seconds, then `GrantMoney.SpawnerTime 300` and 20 more, then `GrantMoney.SpawnerTime 590` and 20 more. Keep the enemy count at the top in frame. |
+| `15-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` | Left behind: with a crowd around you, run, dash and slide away in a straight line. Turn the camera back to show the ones behind shrinking into the ground, then forward to show others rising ahead. |
+
+---
+
+## Update: Breathing room, fairer shots and circles that chase (December 2026)
+
+**Prompt:** "So things from playing I noticed, the spawn rate is a tad bit too fast refilling up the enemy amounts and they come back almost instantly the player should be able to somewhat escape the mobs or at least gain breathing room when they kill a ton of them, having them spawn in front of the player is cool but space that out more to only punish fast moving players. The spitter enemies should target where the player is standing. The archers should have a more readable projectile for the player like a red arrow that is slightly more noticable like larger. The brute slam circle and the boss slam circle plus the phase 2 half health slam circle should persue the player at lets say 60% the base player walking speed when they start the level"
+
+**Spawning**
+
+| On the spawner | Before | Now |
+|---|---|---|
+| Seconds between batches, start / end | 1.5 / 0.6 | 2.0 / 1.0 |
+| Spawned per batch, start / end | 2 / 8 | 2 / 6 |
+| `LeftBehindDistance` | 2200 cm | 2800 cm |
+| Time a left-behind enemy is gone | about 1 s | `ReturnSecondsMin` to `ReturnSecondsMax`: 5 to 9 s |
+| Coming up ahead | 35% of them, for everyone, 900 to 1500 cm away | Only for a player averaging more than `AheadMinSpeed` (850 cm/s; they start at 600), up to 35% at `AheadFullSpeed` (1500). 1500 to 2200 cm away, at most one every 1.5 s |
+
+- **Breather.** Killing 35% of the enemies allowed right now (at least 10) within about five seconds stops all spawning and returning for `BreatherSeconds` (5). Not during the portal charge.
+- **Long climbs.** An enemy that has climbed for `MaxClimbSeconds` (3) and is still well below the player counts as left behind. The taller cliffs (SCRUM-X2 guide) would otherwise collect a crowd hanging on the wall.
+- The most enemies alive at once did not change.
+
+**Shots.** The Spitter aims at where the player stands. The Archer's arrow is bright red and about twice as long and thick; what it hits (`HitRadius` 14 cm) did not grow with it.
+
+**Circles that chase.** The Brute's circle follows the player at `SlamChaseSpeed` 0.6 of the speed the player starts a level with (360 cm/s), until it lands. Speed upgrades help the player and not the circle. The boss's two circles do the same (SCRUM-X9 guide). `AEnemyBase::ChaseLanding` is the one rule for all three.
+
+**Found by a test.** `Enemies.AttackMath.ChasingCirclesCanBeOutrunButNotIgnored` runs a player without upgrades away from each circle, a third of a second after it appears. The boss's slam caught them every time, so its windup went from 0.9 to 1.3 seconds. A player who only strolls away is still caught by all three.
+
+**A bug found along the way.** `Boss.Swarm.EachSlimeIsASliceOfTheHealthBar` failed about one time in three: a slime that stood on another was carried off the map when the test moved the lower one. The game did the same to anything standing on an enemy that sinks and comes up elsewhere, and a sunk enemy could still be bumped into. A sunk enemy now has no collision, and the return test puts a second enemy on its back. The two areas then passed 13 times in a row.
+
+**Verification.** 367 of 367 tests passed for `GrantMoney.Run`, `Enemies`, `Levels`, `Campaign`, `Boss`, `Combat`, `Terrain`, `Map`, `Portal`, `Movement`, `Rewards` and `Weapons`. New or extended: that test, `Run.EnemySpawner.ManyQuickKillsEarnABreather`, `LeftBehindStaysAwayForAWhileAndLongClimbsCount`, `SomeReappearAheadOfThePlayer` and `Enemies.BruteEnemy.*`.
+
+**Not verified in the Editor.** Yes/no:
+
+1. After you wipe out a big group, do you get a few seconds of calm?
+2. Can you shake off a crowd by running, at least for a while?
+3. Do enemies come up ahead of you only when you are really moving fast?
+4. Is the arrow easy to see coming?
+5. Can you outrun the Brute's circle, and does it catch you if you hesitate?

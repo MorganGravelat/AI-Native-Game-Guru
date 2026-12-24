@@ -166,7 +166,7 @@ The orb reaches it through `UAttackHitComponent` (the orb stays the damage cause
 damage = (AttackDamageAtLevel + FlatBonus × DamageBonusShare) × (1 + PercentBonus)
 ```
 
-`FlatBonus` is the sum of the player's additive `Damage` modifiers (the *Damage* upgrade, +3 a pick). `PercentBonus` is the sum of the multiplicative ones (*Might*, +10% a totem). `DamageBonusShare` is per attack. A crit multiplies the result by `CritMultiplier` (2).
+`FlatBonus` is the sum of the player's additive `Damage` modifiers (the *Damage* upgrade, +3 a pick). `PercentBonus` is the sum of the multiplicative ones (*Might* from the totem menu, SCRUM-X10). `DamageBonusShare` is per attack. A crit multiplies the result by `CritMultiplier` (2).
 
 | Attack | `AttackDamageAtLevel` | `DamageBonusShare` | Then |
 |---|---|---|---|

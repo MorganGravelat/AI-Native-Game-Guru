@@ -122,7 +122,7 @@ bool FSpawnArena::FromRenderer(const ATileMapRenderer* Renderer, FSpawnArena& Ou
 	}
 
 	OutArena.MapToWorld = Renderer->GetActorTransform();
-	OutArena.CellSize = ATileMapRenderer::GetCellSize();
+	OutArena.CellSize = Renderer->GetCellSize();
 	OutArena.Terrain = Renderer->GetTerrain();
 	return true;
 }

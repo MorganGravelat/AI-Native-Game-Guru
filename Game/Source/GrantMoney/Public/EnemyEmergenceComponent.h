@@ -49,6 +49,13 @@ public:
 	// of 0, or no valid visual, it finishes at once. Does nothing if already emerging.
 	void Begin(USceneComponent* Visual);
 
+	// The same animation backwards: shrinks Visual into the ground. It then stays flat (IsSunk) until Begin or
+	// Cancel. Fires no event. Does nothing while an animation is running.
+	void BeginSinking(USceneComponent* Visual);
+
+	bool IsSinking() const { return bSinking; }
+	bool IsSunk() const { return bSunk; }
+
 	// Stops the animation and puts the visual back to its normal shape. Fires no event.
 	void Cancel();
 
@@ -71,6 +78,7 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
+	void CaptureRestPose(USceneComponent* Visual);
 	void ApplyProgress(float Progress);
 	void Finish();
 	void StopTicking();
@@ -83,4 +91,6 @@ private:
 	float RestBottomLocalZ = 0.0f;
 	float Elapsed = 0.0f;
 	bool bEmerging = false;
+	bool bSinking = false;
+	bool bSunk = false;
 };

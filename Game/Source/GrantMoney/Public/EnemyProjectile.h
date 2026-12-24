@@ -67,7 +67,7 @@ public:
 	bool bCancelIfOwnerDies = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile|Visual")
-	FLinearColor Color = FLinearColor(1.0f, 0.85f, 0.25f);
+	FLinearColor Color = FLinearColor(1.0f, 0.01f, 0.01f);
 
 	// Played where the shot hits a target. Empty for silence.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile|Audio")
@@ -84,7 +84,8 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Projectile")
 	TObjectPtr<USceneComponent> Root;
 
-	// Temporary look: a thin shaft with a cone tip, pointing along the flight. Visual only.
+	// Temporary look: a thick shaft with a big cone tip, pointing along the flight. Visual only: HitRadius, which is
+	// smaller, decides what it hits.
 	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
 	TObjectPtr<UStaticMeshComponent> ShaftMesh;
 

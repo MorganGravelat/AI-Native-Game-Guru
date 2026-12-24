@@ -58,6 +58,23 @@ int32 FEnemyRoster::SelectIndex(TConstArrayView<FEnemyRosterEntry> Entries, floa
 	return LastEligible;
 }
 
+void FEnemyRoster::ShuffleOrder(TArray<FEnemyRosterEntry>& Entries, const FRandomStream& Stream)
+{
+	TArray<int32> Later;
+	for (int32 Index = 0; Index < Entries.Num(); ++Index)
+	{
+		if (Entries[Index].StartSeconds > 0.0f)
+		{
+			Later.Add(Index);
+		}
+	}
+
+	for (int32 Index = Later.Num() - 1; Index > 0; --Index)
+	{
+		Swap(Entries[Later[Index]].StartSeconds, Entries[Later[Stream.RandRange(0, Index)]].StartSeconds);
+	}
+}
+
 int32 FEnemyRoster::ComputePackCount(const FEnemyRosterEntry& Entry, int32 AliveOfType, int32 FreeSlots)
 {
 	int32 Count = FMath::Max(1, Entry.PackSize);

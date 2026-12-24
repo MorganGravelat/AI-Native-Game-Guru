@@ -6,7 +6,9 @@
 #include "CombatEventsSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "ContactDamageComponent.h"
+#include "EnemyAttackMath.h"
 #include "EnemyEmergenceComponent.h"
+#include "EnemyRouting.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -40,9 +42,50 @@ namespace
 	// While climbing, this much of the input pushes into the obstacle to stay against it; the rest is up.
 	constexpr float ClimbPushIntoWall = 0.25f;
 
+	// Going around obstacles. After choosing to climb, an enemy does not plan again for this long (s).
+	constexpr double ClimbCommitSeconds = 0.5;
+
+	// A climb that goes on within this time is still the same climb.
+	constexpr double ClimbBreakSeconds = 1.0;
+
+	// The player's running speed, for a target that has no MoveSpeed stat (cm/s).
+	constexpr float DefaultTargetSpeed = 600.0f;
+
+	// How fast the end of a leap changes height (cm/s).
+	constexpr double LandingHeightSpeed = 2500.0;
+	// This many detours, each within DetourRepeatSeconds of the last, and it climbs instead.
+	constexpr int32 MaxDetoursInARow = 3;
+	constexpr double DetourRepeatSeconds = 3.0;
+	// Time allowed to reach a corner: the walking time times this, plus a little.
+	constexpr double RouteTimeFactor = 1.5;
+	constexpr double RouteExtraSeconds = 0.5;
+	// A detour is dropped once the target is more than 60 degrees (cosine) from where it was.
+	constexpr double RouteMinTargetDot = 0.5;
+
+	// True if this enemy may plan now: counts the plans made at the current world time.
+	bool TakeRoutePlanSlot(const UWorld& World)
+	{
+		static TWeakObjectPtr<const UWorld> CountedWorld;
+		static double CountedTime = -1.0;
+		static int32 Count = 0;
+
+		const double Now = World.GetTimeSeconds();
+		if (CountedWorld.Get() != &World || CountedTime != Now)
+		{
+			CountedWorld = &World;
+			CountedTime = Now;
+			Count = 0;
+		}
+
+		return ++Count <= AEnemyBase::MaxRoutePlansPerFrame;
+	}
+
 	// How far above and below a point the floor is looked for when there is no map to ask (cm).
 	constexpr double GroundTraceUp = 100.0;
 	constexpr double GroundTraceDown = 5000.0;
+
+	// Padding kept between the landing footprint and the edge of the playable map (cm).
+	constexpr float LandingBoundsPadding = 10.0f;
 
 	// The floor under Location, by a downward trace against static level geometry. False if nothing is there.
 	bool TraceGroundZ(const UWorld* World, const AActor* Ignored, const FVector& Location, double& OutGroundZ)
@@ -117,6 +160,9 @@ AEnemyBase::AEnemyBase()
 	// With no controller, character movement would otherwise not run at all.
 	Movement->bRunPhysicsWithNoController = true;
 
+	// Movable props answer to the player only (APhysicsProp).
+	Movement->bEnablePhysicsInteraction = false;
+
 	// ACharacter's own constructor sets this to No (so players cannot casually stand on each other's
 	// heads), which would otherwise stop an enemy that has climbed onto another from standing on top of
 	// it (SCRUM-29). Enemies specifically want to pile up, so it is turned back on here.
@@ -150,6 +196,71 @@ void AEnemyBase::HandleEmergenceFinished(UEnemyEmergenceComponent* FinishedEmerg
 	bIsEmerging = false;
 }
 
+bool AEnemyBase::CanSink() const
+{
+	return !bIsEmerging && !Health->IsDead() && !IsActorBeingDestroyed();
+}
+
+bool AEnemyBase::IsSunk() const
+{
+	return bIsSinking && Emergence->IsSunk();
+}
+
+bool AEnemyBase::IsReadyToRise() const
+{
+	return IsSunk() && GetWorld() && GetWorld()->GetTimeSeconds() >= RiseTime;
+}
+
+float AEnemyBase::GetClimbSeconds() const
+{
+	return bIsClimbing && GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds() - ClimbStartTime) : 0.0f;
+}
+
+void AEnemyBase::BeginSinking(float SecondsAway)
+{
+	if (!CanSink())
+	{
+		return;
+	}
+
+	if (bIsClimbing)
+	{
+		StopClimbing(FVector::ZeroVector);
+	}
+
+	// No falling while it shrinks: it may be half-way up a cliff.
+	bHasRoute = false;
+	RiseTime = GetWorld()->GetTimeSeconds() + FMath::Max(0.0f, SecondsAway);
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	PrepareToSink();
+	bIsEmerging = true;
+	bIsSinking = true;
+	Emergence->BeginSinking(GetEmergenceVisual());
+}
+
+void AEnemyBase::RiseAt(const FVector& CapsuleCentre, const FRotator& Facing)
+{
+	if (!IsSunk() || Health->IsDead() || IsActorBeingDestroyed())
+	{
+		return;
+	}
+
+	GetCharacterMovement()->StopMovementImmediately();
+	SetActorLocationAndRotation(CapsuleCentre, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+
+	// What it was doing about the obstacles over there no longer matters.
+	ClimbUntilTime = 0.0;
+	DetoursInARow = 0;
+
+	SetActorHiddenInGame(false);
+	SetActorEnableCollision(true);
+	bIsSinking = false;
+	bIsEmerging = false;
+	BeginEmergence();
+}
+
 bool AEnemyBase::CanBeTargeted() const
 {
 	return !bIsEmerging && !IsActorBeingDestroyed() && !Health->IsDead();
@@ -170,6 +281,9 @@ bool AEnemyBase::ApplyKnockback(FVector LaunchVelocity)
 		bIsClimbing = false;
 		GetCharacterMovement()->bOrientRotationToMovement = bOrientedToMovementBeforeClimb;
 	}
+
+	// Thrown somewhere else: the old corner no longer matters.
+	bHasRoute = false;
 
 	LaunchCharacter(Scaled, true, true);
 	return true;
@@ -209,6 +323,8 @@ void AEnemyBase::HandleDeath(AActor* Killer)
 
 	// A death mid-emergence leaves the body in its normal shape, not frozen flat.
 	bIsEmerging = false;
+	bIsSinking = false;
+	SetActorHiddenInGame(false);
 	Emergence->Cancel();
 
 	// Drop before the enemy is removed, at the spot it died.
@@ -314,6 +430,81 @@ double AEnemyBase::FindGroundZ(const FVector& Location, double FallbackZ)
 	return TraceGroundZ(GetWorld(), this, Location, GroundZ) ? GroundZ : FallbackZ;
 }
 
+bool AEnemyBase::PlanLeapLanding(float MinRange, float MaxRange, float StandOff, FVector& OutLandingGroundPoint)
+{
+	const AActor* TargetActor = GetTarget();
+	if (!IsValid(TargetActor))
+	{
+		return false;
+	}
+
+	const float Distance = static_cast<float>(GetFlatOffsetToTarget().Size());
+	if (Distance < MinRange || Distance > MaxRange)
+	{
+		return false;
+	}
+
+	float TargetRadius = 0.0f;
+	float TargetHalfHeight = 0.0f;
+	TargetActor->GetSimpleCollisionCylinder(TargetRadius, TargetHalfHeight);
+	const float OwnRadius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float OwnHalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+	// Both points at ground level: the leaper's feet, and the ground under the target.
+	const FVector OwnFeet = GetActorLocation() - FVector(0.0, 0.0, OwnHalfHeight);
+	const FVector TargetFeet = TargetActor->GetActorLocation() - FVector(0.0, 0.0, TargetHalfHeight);
+	FVector Landing = FLeapMath::ComputeLandingPoint(OwnFeet, TargetFeet, OwnRadius + TargetRadius + StandOff, MaxRange);
+
+	if (ResolveArena())
+	{
+		// Pulled back toward where it stands until the whole body fits on the map; Z becomes the ground there.
+		Landing = FLeadAimMath::ClampToArena(GetArena(), OwnFeet, Landing, OwnRadius + LandingBoundsPadding);
+	}
+	else
+	{
+		Landing.Z = FindGroundZ(Landing, TargetFeet.Z);
+	}
+
+	OutLandingGroundPoint = Landing;
+	return true;
+}
+
+float AEnemyBase::GetBodyGap(float StandOff) const
+{
+	float TargetRadius = 0.0f;
+	float TargetHalfHeight = 0.0f;
+	if (const AActor* TargetActor = GetTarget())
+	{
+		TargetActor->GetSimpleCollisionCylinder(TargetRadius, TargetHalfHeight);
+	}
+	return GetCapsuleComponent()->GetScaledCapsuleRadius() + TargetRadius + StandOff;
+}
+
+FVector AEnemyBase::ChaseLanding(const FVector& GroundPoint, float SpeedFraction, float StopShort, float Radius, float DeltaSeconds)
+{
+	const AActor* TargetActor = GetTarget();
+	if (!IsValid(TargetActor) || SpeedFraction <= 0.0f)
+	{
+		return GroundPoint;
+	}
+
+	const UStatsComponent* TargetStats = TargetActor->FindComponentByClass<UStatsComponent>();
+	const float NormalSpeed = TargetStats && TargetStats->HasStat(EGrantMoneyStat::MoveSpeed) ? TargetStats->GetBaseStat(EGrantMoneyStat::MoveSpeed) : DefaultTargetSpeed;
+	FVector Moved = FLeapMath::ChasePoint(GroundPoint, TargetActor->GetActorLocation(), NormalSpeed * SpeedFraction, DeltaSeconds, StopShort);
+	if (ResolveArena())
+	{
+		return FLeadAimMath::ClampToArena(GetArena(), GroundPoint, Moved, Radius + LandingBoundsPadding);
+	}
+
+	Moved.Z = FindGroundZ(Moved, GroundPoint.Z);
+	return Moved;
+}
+
+FVector AEnemyBase::FollowLanding(const FVector& ArcEnd, const FVector& GroundPoint, float HalfHeight, float DeltaSeconds)
+{
+	return FVector(GroundPoint.X, GroundPoint.Y, FMath::FInterpConstantTo(ArcEnd.Z, GroundPoint.Z + HalfHeight, static_cast<double>(DeltaSeconds), LandingHeightSpeed));
+}
+
 bool AEnemyBase::CanEnemyAttackHurt(const AActor* Actor)
 {
 	if (!IsValid(Actor) || Actor->IsA<AEnemyBase>())
@@ -415,6 +606,13 @@ void AEnemyBase::Tick(float DeltaTime)
 	// Rising out of the ground: no chasing and no hitting until the animation is done.
 	if (bIsEmerging)
 	{
+		// Shrunk away completely: nothing left to see or bump into until it rises again. An enemy that was standing
+		// on it drops to the ground now, instead of being carried along when this one is moved.
+		if (IsSunk() && !IsHidden())
+		{
+			SetActorHiddenInGame(true);
+			SetActorEnableCollision(false);
+		}
 		return;
 	}
 
@@ -518,8 +716,11 @@ void AEnemyBase::MoveTowardTarget()
 	Movement->MaxStepHeight = MaxStepHeight;
 	Movement->SetWalkableFloorAngle(MaxWalkableFloorAngle);
 
-	const FVector Direction = GetMoveDirection();
-	UpdateClimbing(Direction);
+	FVector Direction = FollowRoute(GetMoveDirection());
+	FHitResult Obstacle;
+	const bool bBlocked = ClimbSpeed > 0.0f && CanClimbNow() && FindClimbableObstacle(Direction, Obstacle)
+		&& ShouldClimbObstacle(Obstacle, Direction);
+	UpdateClimbing(Direction, bBlocked);
 
 	if (bIsClimbing)
 	{
@@ -536,6 +737,101 @@ void AEnemyBase::MoveTowardTarget()
 	{
 		AddMovementInput(Direction, 1.0f);
 	}
+}
+
+FVector AEnemyBase::FollowRoute(const FVector& Direction)
+{
+	if (!bHasRoute)
+	{
+		return Direction;
+	}
+
+	const FVector ToCorner(RouteCorner.X - GetActorLocation().X, RouteCorner.Y - GetActorLocation().Y, 0.0);
+	const bool bReached = FVector::DotProduct(ToCorner, RouteLeg) <= 0.0;
+	const bool bTargetMoved = FVector::DotProduct(Direction, RouteWantedDirection) < RouteMinTargetDot;
+	if (bReached || bTargetMoved || !CanClimbNow() || GetWorld()->GetTimeSeconds() >= RouteEndTime)
+	{
+		// A target that stopped being chased (a windup, close enough) gives a zero Direction and ends it too.
+		bHasRoute = false;
+		return Direction;
+	}
+
+	return ToCorner.GetSafeNormal();
+}
+
+bool AEnemyBase::ShouldClimbObstacle(const FHitResult& Obstacle, FVector& InOutDirection)
+{
+	// Other characters move out of the way by themselves; the crowd piles over itself as before.
+	const UPrimitiveComponent* Component = Obstacle.GetComponent();
+	if (MaxDetourDistance <= 0.0f || (Component && Component->GetCollisionObjectType() == ECC_Pawn))
+	{
+		return true;
+	}
+
+	const UWorld* World = GetWorld();
+	const double Now = World->GetTimeSeconds();
+	if (bHasRoute)
+	{
+		// Something blocks the way to the corner. Look again from here, toward the target, next frame.
+		bHasRoute = false;
+		return bIsClimbing;
+	}
+
+	// Already decided to climb this, or dropping back onto a face it was climbing.
+	if (Now < ClimbUntilTime || (!bIsClimbing && !GetCharacterMovement()->IsMovingOnGround()))
+	{
+		ClimbUntilTime = Now + ClimbCommitSeconds;
+		return true;
+	}
+
+	if (Now - LastDetourTime > DetourRepeatSeconds)
+	{
+		DetoursInARow = 0;
+	}
+
+	if (DetoursInARow < MaxDetoursInARow)
+	{
+		if (!TakeRoutePlanSlot(*World))
+		{
+			return bIsClimbing;
+		}
+
+		FEnemyRouteQuery Query;
+		Query.World = World;
+		Query.Start = GetActorLocation();
+		Query.Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+		Query.HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		Query.Goal = Query.Start + InOutDirection * GetFlatOffsetToTarget().Size();
+		Query.ImpactPoint = Obstacle.ImpactPoint;
+		Query.ImpactNormal = Obstacle.ImpactNormal;
+		Query.WalkSpeed = MoveSpeed;
+		Query.ClimbSpeed = ClimbSpeed;
+		Query.MaxDetourDistance = MaxDetourDistance;
+		Query.StepHeight = MaxStepHeight;
+		Query.WalkableFloorZ = GetCharacterMovement()->GetWalkableFloorZ();
+		Query.Channel = GetCapsuleComponent()->GetCollisionObjectType();
+		Query.QueryParams = FCollisionQueryParams(SCENE_QUERY_STAT(EnemyRoute), false, this);
+		GetCharacterMovement()->InitCollisionParams(Query.QueryParams, Query.ResponseParams);
+		Query.QueryParams.AddIgnoredActor(Target);
+
+		const FEnemyRoute Route = FEnemyRouting::Plan(Query);
+		if (Route.bGoAround)
+		{
+			const FVector ToCorner(Route.Corner.X - Query.Start.X, Route.Corner.Y - Query.Start.Y, 0.0);
+			bHasRoute = true;
+			RouteCorner = Route.Corner;
+			RouteLeg = ToCorner.GetSafeNormal();
+			RouteWantedDirection = InOutDirection;
+			RouteEndTime = Now + ToCorner.Size() / MoveSpeed * RouteTimeFactor + RouteExtraSeconds;
+			LastDetourTime = Now;
+			++DetoursInARow;
+			InOutDirection = RouteLeg;
+			return false;
+		}
+	}
+
+	ClimbUntilTime = Now + ClimbCommitSeconds;
+	return true;
 }
 
 bool AEnemyBase::IsClimbableSurface(const FVector& SurfaceNormal, const FVector& MoveDirection, float WalkableFloorZ)
@@ -601,15 +897,17 @@ bool AEnemyBase::FindClimbableObstacle(const FVector& Direction, FHitResult& Out
 	return IsClimbableSurface(OutHit.ImpactNormal, Direction, GetCharacterMovement()->GetWalkableFloorZ());
 }
 
-void AEnemyBase::UpdateClimbing(const FVector& Direction)
+void AEnemyBase::UpdateClimbing(const FVector& Direction, bool bBlocked)
 {
-	FHitResult Hit;
-	const bool bBlocked = ClimbSpeed > 0.0f && CanClimbNow() && FindClimbableObstacle(Direction, Hit);
-
 	if (bBlocked && !bIsClimbing)
 	{
 		UCharacterMovementComponent* Movement = GetCharacterMovement();
 		bIsClimbing = true;
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (Now - LastClimbTime > ClimbBreakSeconds)
+		{
+			ClimbStartTime = Now;
+		}
 		bOrientedToMovementBeforeClimb = Movement->bOrientRotationToMovement;
 		Movement->bOrientRotationToMovement = false;
 		Movement->SetMovementMode(MOVE_Flying);
@@ -621,6 +919,8 @@ void AEnemyBase::UpdateClimbing(const FVector& Direction)
 
 	if (bIsClimbing)
 	{
+		LastClimbTime = GetWorld()->GetTimeSeconds();
+
 		// Keep facing the obstacle, upright.
 		SetActorRotation(Direction.Rotation());
 	}

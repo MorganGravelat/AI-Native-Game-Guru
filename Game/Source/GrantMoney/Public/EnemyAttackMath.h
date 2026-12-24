@@ -94,6 +94,10 @@ public:
 	// MaxDistance from Start. A target closer than StandOff gives Start (a hop on the spot).
 	static FVector ComputeLandingPoint(const FVector& Start, const FVector& Target, float StandOff, float MaxDistance);
 
+	// Moves Point over the ground plane toward Target at Speed for DeltaSeconds, and stops StopShort away from it.
+	// Z is kept. This is how a slam's circle follows the player.
+	static FVector ChasePoint(const FVector& Point, const FVector& Target, float Speed, float DeltaSeconds, float StopShort);
+
 	// Position on the leap arc. Alpha 0 = Start, 1 = End; in between a straight line plus a parabola that
 	// peaks ApexHeight above that line at the halfway point.
 	static FVector ComputeArcPosition(const FVector& Start, const FVector& End, float ApexHeight, float Alpha);

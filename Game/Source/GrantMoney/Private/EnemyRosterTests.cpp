@@ -105,4 +105,48 @@ bool FEnemyRosterSelectionTest::RunTest(const FString& Parameters)
     return true;
 }
 
-#endif
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemyRosterShuffleTest,
+    "GrantMoney.Enemies.Roster.OrderIsMixedUpButTheTimesStay",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemyRosterShuffleTest::RunTest(const FString& Parameters)
+{
+    TArray<FEnemyRosterEntry> Original;
+    for (int32 Index = 0; Index < 5; ++Index)
+    {
+        // The weight tells the entries apart.
+        Original.Emplace(nullptr, 1.0f + Index, 120.0f * Index);
+    }
+
+    const FRandomStream Stream(2026);
+    TSet<float> SecondType;
+    for (int32 Run = 0; Run < 100; ++Run)
+    {
+        TArray<FEnemyRosterEntry> Entries = Original;
+        FEnemyRoster::ShuffleOrder(Entries, Stream);
+
+        TSet<float> Times;
+        for (const FEnemyRosterEntry& Entry : Entries)
+        {
+            Times.Add(Entry.StartSeconds);
+            if (Entry.StartSeconds == 120.0f)
+            {
+                SecondType.Add(Entry.Weight);
+            }
+        }
+        if (Times.Num() != 5 || Entries[0].StartSeconds != 0.0f)
+        {
+            AddError(TEXT("The first type must stay first, and every time must be used once"));
+            return false;
+        }
+    }
+    TestEqual(TEXT("Any of the four later types can be the one at two minutes"), SecondType.Num(), 4);
+
+    TArray<FEnemyRosterEntry> Empty;
+    FEnemyRoster::ShuffleOrder(Empty, Stream);
+    TestTrue(TEXT("An empty roster is fine"), Empty.IsEmpty());
+    return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

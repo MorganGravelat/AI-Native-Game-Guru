@@ -116,6 +116,9 @@ public:
 	// the ground. With bShowLob, a small shot arcs from LobStart and arrives as the circle fills.
 	void Begin(const FVector& GroundPoint, bool bShowLob = false, const FVector& LobStart = FVector::ZeroVector);
 
+	// Moves the circle, for an attack that follows its target. The fuse is not affected.
+	void MoveTo(const FVector& InGroundPoint);
+
 	// Moves the fuse forward by game time. Tick calls this; tests call it directly.
 	void Advance(float DeltaSeconds);
 

@@ -2,6 +2,7 @@
 
 #include "CombatDamageSubsystem.h"
 
+#include "EnemyBase.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -144,7 +145,9 @@ FCombatDamageResult UCombatDamageSubsystem::DealDamage(AActor* Attacker, AActor*
 	}
 
 	// Read before the hit: damage can kill the target, and a killed enemy is destroyed.
-	const UHealthComponent* TargetHealth = Target->FindComponentByClass<UHealthComponent>();
+	// A piece of the split boss has no health of its own to lose: GetHitHealth gives the boss's.
+	const AEnemyBase* TargetEnemy = Cast<AEnemyBase>(Target);
+	const UHealthComponent* TargetHealth = TargetEnemy ? TargetEnemy->GetHitHealth() : Target->FindComponentByClass<UHealthComponent>();
 	const float HealthBefore = TargetHealth ? TargetHealth->GetHealth() : 0.0f;
 
 	FVector BoundsOrigin;

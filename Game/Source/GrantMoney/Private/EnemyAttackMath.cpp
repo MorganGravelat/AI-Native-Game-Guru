@@ -112,6 +112,14 @@ FVector FLeapMath::ComputeLandingPoint(const FVector& Start, const FVector& Targ
 	return Landing;
 }
 
+FVector FLeapMath::ChasePoint(const FVector& Point, const FVector& Target, float Speed, float DeltaSeconds, float StopShort)
+{
+	const FVector Offset(Target.X - Point.X, Target.Y - Point.Y, 0.0);
+	const double Room = Offset.Size() - FMath::Max(0.0f, StopShort);
+	const double Step = FMath::Min(Room, static_cast<double>(FMath::Max(0.0f, Speed) * FMath::Max(0.0f, DeltaSeconds)));
+	return Step > 0.0 ? Point + Offset.GetSafeNormal() * Step : Point;
+}
+
 FVector FLeapMath::ComputeArcPosition(const FVector& Start, const FVector& End, float ApexHeight, float Alpha)
 {
 	const double T = FMath::Clamp(static_cast<double>(Alpha), 0.0, 1.0);

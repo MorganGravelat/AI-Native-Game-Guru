@@ -61,6 +61,10 @@ public:
 	// is eligible.
 	static int32 SelectIndex(TConstArrayView<FEnemyRosterEntry> Entries, float ElapsedSeconds, TConstArrayView<int32> AliveCounts, float Roll01);
 
+	// Deals the StartSeconds of the entries that are not there from the start out again at random, so a level
+	// brings the same enemy types at the same times but in a different order each run.
+	static void ShuffleOrder(TArray<FEnemyRosterEntry>& Entries, const FRandomStream& Stream);
+
 	// How many enemies to spawn for a picked entry: its PackSize, cut down so that neither its MaxAlive nor
 	// the spawner's free slots are exceeded. 0 when there is no room at all.
 	static int32 ComputePackCount(const FEnemyRosterEntry& Entry, int32 AliveOfType, int32 FreeSlots);

@@ -12,10 +12,11 @@
 
 namespace
 {
-	// Shaft: 6 cm thick, 70 cm long. The engine cylinder's axis is Z, so it is pitched to lie along X.
-	const FVector ShaftScale(0.06, 0.06, 0.7);
-	const FVector TipScale(0.16, 0.16, 0.22);
-	constexpr double TipForwardOffset = 40.0;
+	// Twice the size of a real arrow, to be seen in a crowd. Shaft: 13 cm thick, 130 cm long. The engine cylinder's
+	// axis is Z, so it is pitched to lie along X.
+	const FVector ShaftScale(0.13, 0.13, 1.3);
+	const FVector TipScale(0.42, 0.42, 0.5);
+	constexpr double TipForwardOffset = 80.0;
 
 	// Long frames are split so a shot never moves further than this in one sweep (cm).
 	constexpr double MaxSweepLength = 200.0;
@@ -106,6 +107,7 @@ void AEnemyProjectile::Advance(float DeltaSeconds)
 	FCollisionObjectQueryParams ObjectTypes;
 	ObjectTypes.AddObjectTypesToQuery(ECC_Pawn);
 	ObjectTypes.AddObjectTypesToQuery(ECC_WorldStatic);
+	ObjectTypes.AddObjectTypesToQuery(ECC_PhysicsBody);
 
 	while (Remaining > UE_KINDA_SMALL_NUMBER)
 	{
@@ -145,8 +147,9 @@ void AEnemyProjectile::Advance(float DeltaSeconds)
 				return;
 			}
 
-			// Level geometry: static, and solid to pawns. Triggers and pickups are not.
-			if (HitComponent->GetCollisionObjectType() == ECC_WorldStatic && HitComponent->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			// Level geometry: static or a movable prop, and solid to pawns. Triggers and pickups are not.
+			const ECollisionChannel HitType = HitComponent->GetCollisionObjectType();
+			if ((HitType == ECC_WorldStatic || HitType == ECC_PhysicsBody) && HitComponent->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
 			{
 				SetActorLocation(Start + Direction * Hit.Distance);
 				End(EEnemyProjectileEnd::Blocked);

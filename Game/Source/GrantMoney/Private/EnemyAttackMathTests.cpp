@@ -2,6 +2,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "BossSlimeEnemy.h"
+#include "BruteEnemy.h"
 #include "EnemyAttackMath.h"
 #include "EnemySpawnPlacement.h"
 
@@ -344,6 +346,61 @@ bool FRangedShotStateTest::RunTest(const FString& Parameters)
     State.Reset(0.5f);
     TestFalse(TEXT("Reset stops the aim"), State.bAiming);
     TestTrue(TEXT("And waits before trying again"), State.Advance(Settings, 0.4f, true) == ERangedShotEvent::None);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FChasePointTest,
+    "GrantMoney.Enemies.AttackMath.ChasingCirclesCanBeOutrunButNotIgnored",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FChasePointTest::RunTest(const FString& Parameters)
+{
+    const FVector Start(0.0, 0.0, 50.0);
+    TestTrue(TEXT("Moves at the speed given and keeps its height"), FLeapMath::ChasePoint(Start, FVector(1000.0, 0.0, 900.0), 300.0f, 0.5f, 0.0f).Equals(FVector(150.0, 0.0, 50.0), 0.01));
+    TestTrue(TEXT("Never past the target"), FLeapMath::ChasePoint(Start, FVector(100.0, 0.0, 0.0), 300.0f, 5.0f, 0.0f).Equals(FVector(100.0, 0.0, 50.0), 0.01));
+    TestTrue(TEXT("Stops short"), FLeapMath::ChasePoint(Start, FVector(100.0, 0.0, 0.0), 300.0f, 5.0f, 40.0f).Equals(FVector(60.0, 0.0, 50.0), 0.01));
+    TestTrue(TEXT("Stays put when it is closer than that"), FLeapMath::ChasePoint(Start, FVector(20.0, 0.0, 0.0), 300.0f, 5.0f, 40.0f).Equals(Start, 0.01));
+
+    // A player with no upgrades who runs straight on, a third of a second after the circle appears, gets out.
+    // One who walks at half speed does not.
+    const ABruteEnemy* Brute = GetDefault<ABruteEnemy>();
+    const ABossSlimeEnemy* Boss = GetDefault<ABossSlimeEnemy>();
+    struct FCase
+    {
+        const TCHAR* Name;
+        float ChaseSpeed;
+        float ChaseSeconds;
+        float LastSeconds;
+        float Radius;
+        float Gap;
+    };
+    const FCase Cases[] = {
+        { TEXT("Brute slam"), Brute->SlamChaseSpeed, Brute->LeapWindupSeconds + Brute->LeapMinAirSeconds, 0.0f, Brute->SlamRadius, Brute->LeapStandOff + 94.0f },
+        { TEXT("Boss slam"), Boss->SlamChaseSpeed, Boss->SlamWindupSeconds + Boss->SlamMinAirSeconds, 0.0f, Boss->SlamRadius, 144.0f },
+        { TEXT("Sky fall"), Boss->SkyChaseSpeed, 4.0f, Boss->SkyBlackoutSeconds, Boss->SkyImpactRadius, 0.0f },
+    };
+    for (const FCase& Case : Cases)
+    {
+        auto GetsOut = [&Case](double PlayerSpeed)
+        {
+            constexpr float Step = 0.01f;
+            constexpr float Reaction = 0.33f;
+            FVector Circle(-Case.Gap, 0.0, 0.0);
+            FVector Player = FVector::ZeroVector;
+            for (float Time = 0.0f; Time < Case.ChaseSeconds + Case.LastSeconds; Time += Step)
+            {
+                Player.X += Time >= Reaction ? PlayerSpeed * Step : 0.0;
+                if (Time < Case.ChaseSeconds)
+                {
+                    Circle = FLeapMath::ChasePoint(Circle, Player, 600.0f * Case.ChaseSpeed, Step, Case.Gap);
+                }
+            }
+            return FVector::Dist2D(Circle, Player) > Case.Radius;
+        };
+        TestTrue(FString::Printf(TEXT("%s: running away works"), Case.Name), GetsOut(600.0));
+        TestFalse(FString::Printf(TEXT("%s: strolling away does not"), Case.Name), GetsOut(300.0));
+    }
     return true;
 }
 

@@ -79,6 +79,15 @@ void AGroundTelegraphAttack::Begin(const FVector& InGroundPoint, bool bInShowLob
 	GrantMoneyAudio::PlayAtLocation(this, WarningSound, GroundPoint);
 }
 
+void AGroundTelegraphAttack::MoveTo(const FVector& InGroundPoint)
+{
+	if (bBegun && !State.bDetonated)
+	{
+		GroundPoint = InGroundPoint;
+		SetActorLocation(GroundPoint);
+	}
+}
+
 void AGroundTelegraphAttack::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -246,6 +255,13 @@ bool AGroundTelegraphAttack::ApplyKnockbackTo(AActor* Target) const
 	if (AGrantMoneyPlayerCharacter* Player = Cast<AGrantMoneyPlayerCharacter>(Target))
 	{
 		return Player->ApplyKnockback(Launch, bKnockbackIgnoresDash);
+	}
+
+	// Enemies too: it respects their weight and any move they refuse to be knocked out of, and takes an enemy
+	// that was climbing properly off its wall. A plain launch would leave it thinking it still climbs.
+	if (AEnemyBase* Enemy = Cast<AEnemyBase>(Target))
+	{
+		return Enemy->ApplyKnockback(Launch);
 	}
 
 	if (ACharacter* Character = Cast<ACharacter>(Target))

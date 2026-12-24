@@ -18,12 +18,13 @@ class UStatsComponent;
 /**
  * Reusable base for simple enemies that walk straight at the player.
  * It finds a target, moves toward it, and damages it on contact through a
- * UContactDamageComponent (damage = the ContactDamage stat). There is no pathfinding,
+ * UContactDamageComponent (damage = the ContactDamage stat). There is no navigation mesh,
  * and no AI controller is needed.
  *
  * Pursuit is handled by the standard ACharacter/UCharacterMovementComponent: AddMovementInput toward the
- * target each tick. Enemies never path around anything (SCRUM-29, Megabonk-style). When a wall, prop or
- * another enemy blocks the straight line to the target, the enemy slides up its face at a steady
+ * target each tick. When a wall or prop blocks the straight line, the enemy walks around it if that is
+ * quicker than climbing it (FEnemyRouting, MaxDetourDistance); this is only worked out at the moment it is
+ * blocked. Otherwise, and whenever another enemy is in the way, it slides up the face at a steady
  * ClimbSpeed (the movement component's Flying mode, so no gravity while climbing), then carries on over
  * the top toward the target. Anything tagged NoClimbTag, such as the map boundary wall, is never climbed,
  * so climbing cannot take an enemy out of the playable area; against those the movement component's own
@@ -70,6 +71,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Traversal", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float ClimbSpeed = 80.0f;
 
+	// Furthest to the side (cm) the enemy goes to get around a wall or prop instead of climbing it. It only
+	// goes around when the extra walking takes less time than the climb. 0 = always climb.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Traversal", meta = (ClampMin = "0.0", Units = "cm"))
+	float MaxDetourDistance = 600.0f;
+
 	// Tallest bump the enemy simply walks over (an instant step, like stairs for a player), applied to
 	// GetCharacterMovement()->MaxStepHeight. Kept small so real obstacles are climbed at ClimbSpeed
 	// instead; this only smooths over seams and tiny lips. Must stay well under the boundary wall's height.
@@ -91,6 +97,14 @@ public:
 	// True while the enemy is sliding up an obstacle.
 	UFUNCTION(BlueprintPure, Category = "Enemy|Traversal")
 	bool IsClimbing() const { return bIsClimbing; }
+
+	// True while the enemy is walking to the corner of an obstacle it is going around.
+	UFUNCTION(BlueprintPure, Category = "Enemy|Traversal")
+	bool IsGoingAround() const { return bHasRoute; }
+
+	// Most enemies that may work out a way around in one frame. The rest wait a frame, so a whole crowd
+	// reaching a wall together never causes a hitch.
+	static constexpr int32 MaxRoutePlansPerFrame = 8;
 
 	// The climbing rule on its own: true if a blocking surface with this normal, hit while moving along
 	// MoveDirection (flat), is a wall to climb rather than ground to walk on. It must be too steep to walk
@@ -142,13 +156,38 @@ public:
 	// Does nothing if the enemy is dead or already emerging.
 	void BeginEmergence();
 
-	// True from BeginEmergence until the animation finishes (or the enemy dies).
+	// Left far behind the player: shrinks into the ground, then waits there unseen (IsSunk) until RiseAt puts
+	// it somewhere else. All that time it counts as emerging, so it neither chases, hurts nor can be hit.
+	// Its health and everything else about it stay as they are. It can rise again SecondsAway from now.
+	void BeginSinking(float SecondsAway = 0.0f);
+
+	// False while it should not be interrupted: dead, emerging, or in the middle of a special move.
+	virtual bool CanSink() const;
+
+	// Shrunk away and waiting to be moved.
+	bool IsSunk() const;
+
+	// Sunk, and its time underground is over.
+	bool IsReadyToRise() const;
+
+	// Seconds it has been climbing, short breaks included. 0 when it is not.
+	float GetClimbSeconds() const;
+
+	// Moves a sunk enemy to this capsule centre and has it rise out of the ground there.
+	void RiseAt(const FVector& CapsuleCentre, const FRotator& Facing);
+
+	// True from BeginEmergence until the animation finishes (or the enemy dies), and from BeginSinking until
+	// the enemy has risen again.
 	UFUNCTION(BlueprintPure, Category = "Enemy|Emergence")
 	bool IsEmerging() const { return bIsEmerging; }
 
 	// True if automatic weapons may choose this enemy: it is alive, not being removed and not emerging.
 	UFUNCTION(BlueprintPure, Category = "Enemy|Combat")
-	bool CanBeTargeted() const;
+	virtual bool CanBeTargeted() const;
+
+	// The health a hit on this enemy lowers: its own, unless it is part of something bigger (a piece of the
+	// split boss). Damage numbers read it to tell whether a hit counted.
+	virtual UHealthComponent* GetHitHealth() const { return Health; }
 
 	// How much of a player attack's knockback this enemy takes (SCRUM-X4): 1 = all of it, 0.5 = half the
 	// launch speed, 0 = cannot be shoved at all (the boss).
@@ -250,9 +289,29 @@ protected:
 	// else a downward trace against the level, else FallbackZ.
 	double FindGroundZ(const FVector& Location, double FallbackZ);
 
+	// Where a leap at the current target comes down (a ground point): StandOff plus both bodies' radii short of
+	// the target, at most MaxRange away, and pulled back until the whole body fits on the map. False if there is
+	// no target or it is not between MinRange and MaxRange away. Shared by the Brute's leap and the boss's slam.
+	bool PlanLeapLanding(float MinRange, float MaxRange, float StandOff, FVector& OutLandingGroundPoint);
+
+	// The distance between this enemy's centre and the target's at which StandOff is left between their bodies.
+	float GetBodyGap(float StandOff) const;
+
+	// Where a slam's landing spot (a ground point) has moved to after DeltaSeconds of following the target at
+	// SpeedFraction of the target's normal running speed: the speed it starts a level with, whatever upgrades it
+	// has since. Stops StopShort away from the target and keeps a body of Radius on the map.
+	FVector ChaseLanding(const FVector& GroundPoint, float SpeedFraction, float StopShort, float Radius, float DeltaSeconds);
+
+	// The end of a leap's arc for a landing spot that moves. Its height follows quickly rather than at once, so
+	// the leaper does not jump in the air as the spot crosses the edge of a cliff.
+	static FVector FollowLanding(const FVector& ArcEnd, const FVector& GroundPoint, float HalfHeight, float DeltaSeconds);
+
 	// The component that rises out of the ground during emergence, or null for no visual (emergence then
 	// takes no time). Enemy types return their mesh here; a replacement mesh only needs to be returned from here.
 	virtual USceneComponent* GetEmergenceVisual() const { return nullptr; }
+
+	// Called just before the visual starts to shrink: put it in its normal pose if something else animates it.
+	virtual void PrepareToSink() {}
 
 	// Timing and starting shape of the emergence. Edit Duration and FlattenedScale on it.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Emergence")
@@ -286,14 +345,21 @@ protected:
 	// thrown into the air. An enemy already on a wall lets go as soon as this turns false.
 	virtual bool CanClimbNow() const { return true; }
 
-	// Starts or stops climbing depending on whether a climbable obstacle is directly ahead.
-	void UpdateClimbing(const FVector& Direction);
+	// Starts or stops climbing. bBlocked: a climbable obstacle is directly ahead and is to be climbed.
+	void UpdateClimbing(const FVector& Direction, bool bBlocked);
 
 	// Stops climbing. With a Direction, the enemy leaves the wall moving that way, so it carries on over
 	// the top instead of dropping back down in front of the obstacle.
 	void StopClimbing(const FVector& Direction);
 
 private:
+	// The direction to walk this tick: toward the corner while going around something, else Direction.
+	FVector FollowRoute(const FVector& Direction);
+
+	// Called when Obstacle blocks the way. True if it is to be climbed. False if the enemy goes around it
+	// (InOutDirection then points at the corner) or has to wait a frame for its turn to plan.
+	bool ShouldClimbObstacle(const FHitResult& Obstacle, FVector& InOutDirection);
+
 	// Bound to Health->OnDeath; forwards to HandleDeath.
 	UFUNCTION()
 	void HandleHealthDepleted(UHealthComponent* DepletedHealth, AActor* DamageCauser);
@@ -308,7 +374,32 @@ private:
 
 	bool bIsEmerging = false;
 
+	// From BeginSinking until RiseAt. bIsEmerging is on as well.
+	bool bIsSinking = false;
+
+	// World time from which it may rise again.
+	double RiseTime = 0.0;
+
+	// World times of the start of this climb and of the last moment on the wall.
+	double ClimbStartTime = 0.0;
+	double LastClimbTime = -100.0;
+
 	bool bIsClimbing = false;
+
+	// Going around an obstacle: the corner to reach, the way walked to it, and the direction it wanted to go
+	// when this was planned. Dropped at RouteEndTime (world seconds) if the corner was never reached.
+	bool bHasRoute = false;
+	FVector RouteCorner = FVector::ZeroVector;
+	FVector RouteLeg = FVector::ZeroVector;
+	FVector RouteWantedDirection = FVector::ZeroVector;
+	double RouteEndTime = 0.0;
+
+	// Until then (world seconds) it climbs what is in front of it without planning again.
+	double ClimbUntilTime = 0.0;
+
+	// Detours taken shortly after one another, and when the last began: in a dead end it climbs out.
+	int32 DetoursInARow = 0;
+	double LastDetourTime = 0.0;
 
 	// Set by ApplyDifficultyScaling.
 	float AttackDamageScale = 1.0f;
