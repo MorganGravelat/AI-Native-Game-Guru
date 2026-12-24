@@ -4,7 +4,7 @@ Module 4 turns the Module 3 vertical slice into a first full demo: more enemy ty
 three themed levels joined by a portal, a dash and a jump, more attacks, a player model slot and a
 main menu.
 
-The Jira keys below are placeholders (`SCRUM-X1` … `SCRUM-X8`). They will be renamed to the real keys
+The Jira keys below are placeholders (`SCRUM-X1` … `SCRUM-X13`). They will be renamed to the real keys
 once the Jira issues exist. All work is on the single `Module4` branch, one commit (or a few) per
 feature.
 
@@ -12,7 +12,7 @@ feature.
 
 | Key | Feature | Guide |
 |---|---|---|
-| SCRUM-X1 | Player movement: jump and dash | `Sprint1/SCRUM-X1-JumpAndDash-ScriptDocumentation.md` |
+| SCRUM-X1 | Player movement: jump, dash and momentum slide | `Sprint1/SCRUM-X1-JumpAndDash-ScriptDocumentation.md` |
 | SCRUM-X2 | Terrain: blocky hills from a seed, and the experimental Highlands map | `Sprint1/SCRUM-X2-Terrain-ScriptDocumentation.md` |
 | SCRUM-X3 | Enemy roster: Brute, Flyer, Spitter, Archer (plus the existing Slime) | `Sprint2/SCRUM-X3-EnemyRoster-ScriptDocumentation.md` |
 | SCRUM-X4 | Combat variety: new attacks offered through upgrades | `Sprint2/SCRUM-X4-CombatVariety-ScriptDocumentation.md` |
@@ -20,6 +20,11 @@ feature.
 | SCRUM-X6 | Main menu | `Sprint3/SCRUM-X6-MainMenu-ScriptDocumentation.md` |
 | SCRUM-X7 | Player character model slot | `Sprint3/SCRUM-X7-PlayerModel-ScriptDocumentation.md` |
 | SCRUM-X8 | Module 4 wrap-up: full shot list and handoff | `Module4-ShotList.md` |
+| SCRUM-X9 | Boss attacks: the splitting slam, and the sky fall with its mini slimes | `Sprint3/SCRUM-X9-BossAttacks-ScriptDocumentation.md` |
+| SCRUM-X10 | Totem powerups: the choice menu of a charged totem | `Sprint3/SCRUM-X10-TotemPowerups-ScriptDocumentation.md` |
+| SCRUM-X11 | Environment assets: trees, rocks, ruins and grass | `Sprint3/SCRUM-X11-EnvironmentAssets-ScriptDocumentation.md` |
+| SCRUM-X12 | Stylized terrain material: the forest ground | `Sprint3/SCRUM-X12-TerrainMaterial-ScriptDocumentation.md` |
+| SCRUM-X13 | Dark wizard with fireballs, and the main character | `Sprint3/SCRUM-X13-Characters-ScriptDocumentation.md` |
 
 The order matters: the jump exists before the terrain that needs it, the terrain exists before the
 flying enemy and the levels that use it, and the levels exist before the menu that picks one.
@@ -42,9 +47,9 @@ Five enemy types in total. All use placeholder engine shapes until models are im
 | Enemy | Behaviour |
 |---|---|
 | Slime (exists) | Approaches and slides toward the player; contact damage. |
-| Brute | Slow and tough. Leaps at the player and slams down; the slam knocks the player back and does no damage. |
+| Brute | Slow and tough. Leaps at the player and slams down; the slam knocks the player back and does no damage. Its landing circle follows the player at 60% of their starting speed. |
 | Flyer | Approaches quickly through the air, ignores terrain, dies quickly. |
-| Spitter | Lobs a shot that lands on a red ground circle. The circle fills with red, then the area takes damage. It aims ahead of a moving player. |
+| Spitter | Lobs a shot that lands on a red ground circle. The circle fills with red, then the area takes damage. It aims at where the player stands. |
 | Archer | Keeps its distance and fires straight arrows the player has to sidestep. |
 
 ### Levels and portal (SCRUM-X5)
@@ -55,6 +60,9 @@ Five enemy types in total. All use placeholder engine shapes until models are im
   the player while it charges. At full charge the player goes through to the next level.
 - The player's level, XP, upgrades, permanent buffs and stats carry over between levels in one run and
   reset on Restart.
+- Every level starts with slimes and adds one enemy type every two minutes, in a random order each run.
+  Enemies left far behind sink into the ground and come up near the player (SCRUM-X3 guide, last section).
+- Every level lasts ten minutes and gets harder the whole way (SCRUM-X5 guide, section 4 update).
 - All levels load the same map file. A level definition (theme colours, layout, terrain seed, enemy
   mix, run length) decides what gets built. The experimental **Highlands** map is a fourth definition
   outside the campaign, reachable from the main menu.

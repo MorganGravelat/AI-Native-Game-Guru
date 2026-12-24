@@ -3,6 +3,7 @@
 
 #include "GrantMoneyGameMode.h"
 
+#include "DifficultyProjectSettings.h"
 #include "TimerManager.h"
 #include "BossEncounter.h"
 #include "Components/CapsuleComponent.h"
@@ -38,6 +39,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "SkyLightingActor.h"
+#include "UObject/ConstructorHelpers.h"
 #include "TileMapRenderer.h"
 
 namespace
@@ -54,7 +56,8 @@ AGrantMoneyGameMode::AGrantMoneyGameMode()
 {
 	PlayerCharacterClass = AGrantMoneyPlayerCharacter::StaticClass();
 	CameraPawnClass = AMapCameraPawn::StaticClass();
-	SkyLightingClass = ASkyLightingActor::StaticClass();
+	static ConstructorHelpers::FClassFinder<ASkyLightingActor> SkyBlueprint(TEXT("/Game/Blueprints/BP_SkyLighting"));
+	SkyLightingClass = SkyBlueprint.Succeeded() ? SkyBlueprint.Class.Get() : ASkyLightingActor::StaticClass();
 	RunControllerClass = ARunController::StaticClass();
 	EnemySpawnerClass = AEnemySpawner::StaticClass();
 	RewardTotemSpawnerClass = ARewardTotemSpawner::StaticClass();
@@ -396,6 +399,8 @@ void AGrantMoneyGameMode::PrepareRun()
 		FGrantMoneyLevelDefinition Definition;
 		if (Campaign->GetCurrentDefinition(Definition))
 		{
+			// The developer's own numbers, from Project Settings > Game > Difficulty.
+			GetDefault<UDifficultyProjectSettings>()->Difficulty.ApplyTo(Definition);
 			ApplyLevelDefinition(Definition);
 		}
 	}
@@ -477,12 +482,24 @@ void AGrantMoneyGameMode::ApplyLevelDefinition(const FGrantMoneyLevelDefinition&
 		if (!Definition.Roster.IsEmpty())
 		{
 			Spawner->SetRoster(Definition.Roster);
+			Spawner->RandomizeEnemyOrder();
+		}
+
+		if (Definition.DifficultyRampSeconds > 0.0f)
+		{
+			Spawner->DifficultyRampSeconds = Definition.DifficultyRampSeconds;
+			Spawner->bMatchRoundTimer = false;
 		}
 
 		Spawner->EnemyHealthMultiplier = Definition.EnemyHealthMultiplier;
+		Spawner->EnemyHealthGrowth = Definition.EnemyHealthGrowth;
 		Spawner->EnemyDamageMultiplier = Definition.EnemyDamageMultiplier;
 		Spawner->MaxActiveEnemiesAtStart = FMath::Max(0, FMath::RoundToInt32(Spawner->MaxActiveEnemiesAtStart * Definition.EnemyCapMultiplier));
 		Spawner->MaxActiveEnemiesAtEnd = FMath::Max(0, FMath::RoundToInt32(Spawner->MaxActiveEnemiesAtEnd * Definition.EnemyCapMultiplier));
+
+		const float SpawnSpeed = FMath::Max(0.1f, Definition.SpawnSpeedMultiplier);
+		Spawner->SpawnIntervalAtStart /= SpawnSpeed;
+		Spawner->SpawnIntervalAtEnd /= SpawnSpeed;
 
 		if (Definition.EnemySpawnMinDistance > 0.0f)
 		{

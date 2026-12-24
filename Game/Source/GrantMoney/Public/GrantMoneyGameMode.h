@@ -60,6 +60,9 @@ class GRANTMONEY_API AGrantMoneyGameMode : public AGameModeBase
 	GENERATED_BODY()
 
 public:
+	// The sky lighting actor spawned when a level has none (BP_SkyLighting by default).
+	TSubclassOf<ASkyLightingActor> GetSkyLightingClass() const { return SkyLightingClass; }
+
 	AGrantMoneyGameMode();
 
 	// Always returns PlayerCharacterClass, even if the Blueprint still saves an older DefaultPawnClass.
@@ -173,9 +176,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Classes")
 	TSubclassOf<AMapCameraPawn> CameraPawnClass;
 
-	// Defaults to ASkyLightingActor. Spawned only when the level has no ASkyLightingActor. Null disables it.
+	// Defaults to BP_SkyLighting (/Game/Blueprints), where the sun, sky light and Sky Mood are set; the plain
+	// ASkyLightingActor if that is missing. Spawned only when the level has no ASkyLightingActor. Null disables it.
 	UPROPERTY(EditDefaultsOnly, Category = "Classes")
 	TSubclassOf<ASkyLightingActor> SkyLightingClass;
+
 
 	// Defaults to ARunController (3 minute run). Spawned only when the level has no ARunController. Make a
 	// Blueprint child to change the duration for every level, or place one in a level to change it for that level.

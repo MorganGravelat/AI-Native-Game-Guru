@@ -5,6 +5,7 @@
 #include "ArcherEnemy.h"
 #include "BossEncounter.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "EnemySpawner.h"
 #include "Engine/Engine.h"
@@ -99,7 +100,7 @@ bool FGrantMoneyCampaignDefaultTest::RunTest(const FString& Parameters)
 
     FGrantMoneyLevelDefinition Definition;
     TestTrue(TEXT("Its definition is the Plains one"), Campaign->GetCurrentDefinition(Definition) && Definition.Id == UGrantMoneyLevelSelection::PlainsId);
-    TestTrue(TEXT("which changes nothing about the run"), Definition.Roster.IsEmpty() && Definition.EnemyHealthMultiplier == 1.0f);
+    TestTrue(TEXT("so a plain Play gets the ten-minute run, with enemies at their normal strength at the start"), Definition.RunDurationSeconds == 600.0f && Definition.EnemyHealthMultiplier == 1.0f);
 
     Campaign->NotifyLevelStarted();
     TestTrue(TEXT("The run is in progress once the level starts"), Campaign->HasRunInProgress());
@@ -409,8 +410,6 @@ bool FGrantMoneyGameModeLevelDefinitionTest::RunTest(const FString& Parameters)
         return false;
     }
 
-    const float DurationBefore = Run->RunDurationSeconds;
-    const TArray<FEnemyRosterEntry> RosterBefore = Spawner->Roster;
     const int32 CapStartBefore = Spawner->MaxActiveEnemiesAtStart;
     const int32 CapEndBefore = Spawner->MaxActiveEnemiesAtEnd;
     const int32 AttemptsBefore = Spawner->MaxPlacementAttempts;
@@ -425,10 +424,26 @@ bool FGrantMoneyGameModeLevelDefinitionTest::RunTest(const FString& Parameters)
         return false;
     }
 
-    // Grassy Plains: every value is "leave it alone", so the level is exactly Module 3's.
+    // Grassy Plains: a ten-minute run with its own ramp and roster; the rest is "leave it alone".
     GameMode->ApplyLevelDefinition(*Plains);
-    TestEqual(TEXT("Plains keeps the run's length"), Run->RunDurationSeconds, DurationBefore);
-    TestEqual(TEXT("Plains keeps the spawner's roster"), Spawner->Roster.Num(), RosterBefore.Num());
+    TestEqual(TEXT("Plains' run length"), Run->RunDurationSeconds, Plains->RunDurationSeconds);
+    TestEqual(TEXT("Plains gets harder for the whole round"), Spawner->GetRampSeconds(), Plains->RunDurationSeconds);
+    TestEqual(TEXT("Plains' health growth"), Spawner->EnemyHealthGrowth, Plains->EnemyHealthGrowth);
+    TestEqual(TEXT("Plains' roster"), Spawner->Roster.Num(), Plains->Roster.Num());
+
+    // Harder minute by minute, up to the very end of the ten minutes.
+    float PreviousInterval = TNumericLimits<float>::Max();
+    float PreviousHealth = 0.0f;
+    for (int32 Minute = 0; Minute <= 10; ++Minute)
+    {
+        Spawner->SetElapsedSecondsOverride(Minute * 60.0f);
+        TestTrue(FString::Printf(TEXT("Minute %d: batches come faster"), Minute), Spawner->GetCurrentSpawnInterval() < PreviousInterval);
+        TestTrue(FString::Printf(TEXT("Minute %d: enemies are tougher"), Minute), Spawner->GetCurrentHealthMultiplier() > PreviousHealth);
+        PreviousInterval = Spawner->GetCurrentSpawnInterval();
+        PreviousHealth = Spawner->GetCurrentHealthMultiplier();
+    }
+    TestEqual(TEXT("Full health growth at ten minutes"), PreviousHealth, Plains->EnemyHealthGrowth, 0.001f);
+    Spawner->SetElapsedSecondsOverride(-1.0f);
     TestEqual(TEXT("Plains keeps the cap at the start"), Spawner->MaxActiveEnemiesAtStart, CapStartBefore);
     TestEqual(TEXT("and at the end"), Spawner->MaxActiveEnemiesAtEnd, CapEndBefore);
     TestEqual(TEXT("Plains does not scale enemies"), Spawner->EnemyHealthMultiplier, 1.0f);
@@ -442,6 +457,7 @@ bool FGrantMoneyGameModeLevelDefinitionTest::RunTest(const FString& Parameters)
     // Hell: everything the definition says reaches the run, the spawner and the boss.
     GameMode->ApplyLevelDefinition(*Hell);
     TestEqual(TEXT("Hell's run length"), Run->RunDurationSeconds, Hell->RunDurationSeconds);
+    TestEqual(TEXT("and it gets harder for the whole round too"), Spawner->GetRampSeconds(), Hell->RunDurationSeconds);
     TestEqual(TEXT("Hell's roster"), Spawner->Roster.Num(), Hell->Roster.Num());
     TestEqual(TEXT("Hell's enemy health"), Spawner->EnemyHealthMultiplier, Hell->EnemyHealthMultiplier);
     TestEqual(TEXT("Hell's enemy damage"), Spawner->EnemyDamageMultiplier, Hell->EnemyDamageMultiplier);
@@ -518,9 +534,88 @@ bool FSkyLightingTintTest::RunTest(const FString& Parameters)
     }
 
     Sky->ApplyTint(Hell->Sky);
-    TestEqual(TEXT("The sun takes the level's strength"), Sky->GetSun()->Intensity, Hell->Sky.SunIntensity);
+    TestEqual(TEXT("The sun takes the level's strength, with the mood"), Sky->GetSun()->Intensity, Hell->Sky.SunIntensity * Sky->SunBrightness, 0.001f);
     TestTrue(TEXT("The sun turns red"), Sky->GetSun()->LightColor.R > Sky->GetSun()->LightColor.B + 60);
-    TestEqual(TEXT("The ambient light takes the level's strength"), Sky->GetSkyLight()->Intensity, Hell->Sky.SkyLightIntensity);
+    TestEqual(TEXT("The ambient light takes the level's strength, with the mood"), Sky->GetSkyLight()->Intensity, Hell->Sky.SkyLightIntensity * Sky->AmbientBrightness, 0.001f);
+    TestFalse(TEXT("Hell keeps automatic exposure"), Sky->GetExposure()->Settings.bOverride_AutoExposureMinBrightness || Sky->GetExposure()->Settings.bOverride_AutoExposureMaxBrightness);
+
+    // Highlands holds one brightness.
+    const FGrantMoneyLevelDefinition* Highlands = Levels.Selection->FindDefinition(UGrantMoneyLevelSelection::HighlandsId);
+    if (!TestNotNull(TEXT("Highlands"), Highlands))
+    {
+        return false;
+    }
+
+    FLevelSkyTint Dark = Highlands->Sky;
+    TestTrue(TEXT("Highlands has a fixed exposure"), Dark.bEnabled && Dark.bFixedExposure);
+    Dark.FixedExposure = 0.5f;
+    Sky->ApplyTint(Dark);
+    const FPostProcessSettings& Exposure = Sky->GetExposure()->Settings;
+    TestTrue(TEXT("It applies everywhere in the level"), Sky->GetExposure()->bEnabled && Sky->GetExposure()->bUnbound);
+    TestTrue(TEXT("Both limits are set"), Exposure.bOverride_AutoExposureMinBrightness && Exposure.bOverride_AutoExposureMaxBrightness);
+    TestTrue(TEXT("to the same value, so nothing adapts"), Exposure.AutoExposureMinBrightness == 0.5f && Exposure.AutoExposureMaxBrightness == 0.5f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FSkyLightingMoodTest,
+    "GrantMoney.Campaign.Sky.MoodDimsTheWorldOnTopOfTheLevelSky",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FSkyLightingMoodTest::RunTest(const FString& Parameters)
+{
+    FTestWorldWrapper WorldWrapper;
+    if (!WorldWrapper.CreateTestWorld(EWorldType::Game) || !WorldWrapper.BeginPlayInTestWorld())
+    {
+        WorldWrapper.ForwardErrorMessages(this);
+        return false;
+    }
+
+    // The defaults: a touch dimmer, with deeper shade.
+    const ASkyLightingActor* Defaults = GetDefault<ASkyLightingActor>();
+    TestTrue(TEXT("The sun is a little dimmer"), Defaults->SunBrightness < 1.0f && Defaults->SunBrightness >= 0.7f);
+    TestTrue(TEXT("The ambient light more so"), Defaults->AmbientBrightness < Defaults->SunBrightness && Defaults->AmbientBrightness >= 0.4f);
+    TestTrue(TEXT("The picture slightly darker, not dark"), Defaults->PictureBrightness < 0.0f && Defaults->PictureBrightness > -1.0f);
+
+    // The game spawns the sky Blueprint, where the lighting is edited.
+    const UClass* SkyClass = GetDefault<AGrantMoneyGameMode>()->GetSkyLightingClass();
+    TestTrue(TEXT("The game mode uses BP_SkyLighting"), SkyClass && SkyClass->GetName() == TEXT("BP_SkyLighting_C") && SkyClass->IsChildOf(ASkyLightingActor::StaticClass()));
+
+    // Spawned, the mood is applied to the lights' own strengths.
+    ASkyLightingActor* Sky = WorldWrapper.GetTestWorld()->SpawnActor<ASkyLightingActor>();
+    if (!TestNotNull(TEXT("Sky"), Sky))
+    {
+        return false;
+    }
+    const float Sun = Sky->GetSun()->Intensity / Defaults->SunBrightness;
+    const float Ambient = Sky->GetSkyLight()->Intensity / Defaults->AmbientBrightness;
+    TestEqual(TEXT("The sun starts at its own strength with the mood"), Sun, 5.0f, 0.001f);
+    TestTrue(TEXT("And the picture is a touch darker"), Sky->GetExposure()->bEnabled && FMath::IsNearlyEqual(Sky->GetExposure()->Settings.AutoExposureBias, Defaults->PictureBrightness));
+    Sky->SetMood(0.8f, 0.5f, -0.3f);
+    TestEqual(TEXT("Sun scaled"), Sky->GetSun()->Intensity, Sun * 0.8f, 0.001f);
+    TestEqual(TEXT("Ambient scaled"), Sky->GetSkyLight()->Intensity, Ambient * 0.5f, 0.001f);
+    const FPostProcessSettings& Settings = Sky->GetExposure()->Settings;
+    TestTrue(TEXT("The picture is darkened everywhere"), Sky->GetExposure()->bEnabled && Settings.bOverride_AutoExposureBias && FMath::IsNearlyEqual(Settings.AutoExposureBias, -0.3f));
+    TestFalse(TEXT("Exposure still adapts"), Settings.bOverride_AutoExposureMinBrightness);
+
+    // Setting it again does not stack.
+    Sky->SetMood(0.8f, 0.5f, -0.3f);
+    TestEqual(TEXT("No stacking"), Sky->GetSun()->Intensity, Sun * 0.8f, 0.001f);
+
+    // A level tint takes the mood on top of its own strengths.
+    FLevelSkyTint Tint;
+    Tint.bEnabled = true;
+    Tint.SunIntensity = 10.0f;
+    Tint.SkyLightIntensity = 2.0f;
+    Sky->ApplyTint(Tint);
+    TestEqual(TEXT("The level's sun, with the mood"), Sky->GetSun()->Intensity, 8.0f, 0.001f);
+    TestEqual(TEXT("The level's ambient, with the mood"), Sky->GetSkyLight()->Intensity, 1.0f, 0.001f);
+
+    // Neutral puts the level back exactly, and the exposure stops being touched.
+    Sky->SetMood(1.0f, 1.0f, 0.0f);
+    TestEqual(TEXT("Sun back"), Sky->GetSun()->Intensity, 10.0f, 0.001f);
+    TestEqual(TEXT("Ambient back"), Sky->GetSkyLight()->Intensity, 2.0f, 0.001f);
+    TestFalse(TEXT("Exposure left alone"), Sky->GetExposure()->bEnabled);
     return true;
 }
 

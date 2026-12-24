@@ -1,10 +1,10 @@
 # Module 4: shot list
 
-Every shot from the seven Module 4 guides' `| File | What to record |` tables, in one checklist. Each item is the guide's own text; the guide has the full context, the tunable values and the yes/no play checks. Only record; the voice-over is written later.
+Every shot from the eleven Module 4 guides' `| File | What to record |` tables, in one checklist. Each item is the guide's own text; the guide has the full context, the tunable values and the yes/no play checks. Only record; the voice-over is written later.
 
-The 43 code screenshots (the `02a`, `02b` … items) are already rendered and saved in their folders, so they are not listed here. 107 items remain.
+The 43 code screenshots (the `02a`, `02b` … items) are already rendered and saved in their folders, so they are not listed here, except the ones for the December additions (the slide, the ten-minute run, SCRUM-X9 and SCRUM-X10), which still have to be made. 164 items remain.
 
-The Jira keys are placeholders (`SCRUM-X1` … `SCRUM-X7`) until the real issues exist. **Save to** is relative to `C:\Dev\Media\Module4\`.
+The Jira keys are placeholders (`SCRUM-X1` … `SCRUM-X13`) until the real issues exist. **Save to** is relative to `C:\Dev\Media\Module4\`.
 
 ## Before you record (applies to everything)
 
@@ -36,6 +36,9 @@ The Jira keys are placeholders (`SCRUM-X1` … `SCRUM-X7`) until the real issues
 | `GrantMoney.PlayerWeapon <0|1>` / `GrantMoney.StarterWeapon <0|1>` | All automatic attacks off/on / only the orb |
 | `GrantMoney.CritChance <0..1> [mult]` / `GrantMoney.DamageNumbers <0|1>` | Force crits / toggle damage numbers |
 | `GrantMoney.StartCampaign` / `NextLevel` / `CampaignStatus` | Campaign control (NextLevel carries progress) |
+| `GrantMoney.BossSlam` / `GrantMoney.BossSkyFall` | The boss's splitting slam / its sky fall, without waiting |
+| `GrantMoney.TotemOffer` | Open a charged totem's powerup menu |
+| `GrantMoney.Scenery <props> [grass]` | Place the level's scenery again with these amounts (Highlands) |
 | `GrantMoney.KillBoss` / `SpawnPortal` / `PortalCharge <0..1>` | Skip to the portal and its charge |
 | `GrantMoney.LevelTwist <0|1>` / `GrantMoney.TwistNow` | Level twists off/on / fire one now |
 | `GrantMoney.PlayerVisual <AssetPath|none>` | Swap the player's visual data asset |
@@ -69,6 +72,11 @@ Setup:
 - [ ] `08-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` — Tuning live: `GrantMoney.DashCooldown 0.3` and dash repeatedly; `GrantMoney.DashCharges 3` and dash three times in a row, with the HUD reading `DASH  x3` then counting down; then `GrantMoney.DashCharges 1 1` and `GrantMoney.DashCooldown 1.5`.
 - [ ] `09a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — `GrantMoney.GiveXp 50` (repeat until it appears): the level-up choice showing **Quick Step – Dash recharges 15% sooner**.
 - [ ] `09-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` — Pick Quick Step, then dash and hold on the HUD: the upgrade row lists Quick Step and the dash bar refills faster than before. Then open the pause menu and press Space and Left Shift (nothing happens), and resume.
+- [ ] `10a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — The slide prompt and description (Update: the slide) in the AI chat.
+- [ ] `10b-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — `Private/SlideLogic.cpp`: `FSlideMath::ComputeVelocity` (steering, friction, slope).
+- [ ] `10c-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` — **Edit → Project Settings → Game → Player Slide**: the whole page.
+- [ ] `11-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` — Slide. `GrantMoney.Highlands`. Run and hold Left Ctrl on flat ground (a gradual stop), down a wide slope (speeds up), then up one (slows quickly). Then a gentle curve and a sharp turn. Then dash with Left Ctrl held (the slide keeps the dash's speed and wears down).
+- [ ] `12-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` — Chaining. Slide down a slope, jump at the bottom, land with Left Ctrl held and glide on; then let go and hop with well-timed jumps, keeping the speed.
 
 ### SCRUM-X2: Terrain and the Highlands map
 Guide: `Sprint1/SCRUM-X2-Terrain-ScriptDocumentation.md` · Save to: `Sprint1\SCRUM-X2\`
@@ -98,6 +106,8 @@ Setup:
 - [ ] `10b-SCRUM-X2-Terrain-ScriptDocumentation.png` — `show collision` on Highlands from an F8 view: the collision columns and a tilted ramp slab. `show collision` again to turn it off.
 - [ ] `11-SCRUM-X2-Terrain-ScriptDocumentation.mp4` — Level 1 with hills: `GrantMoney.SetLevel 1` (the flat Module 3 map), hold; `GrantMoney.Hills 1`, hold on the same map with hills and its tile textures on top; `GrantMoney.Hills 0`, flat again.
 - [ ] `12-SCRUM-X2-Terrain-ScriptDocumentation.mp4` — Live tuning in the Editor (not playing): with **TileMapRenderer** selected and **Generate Terrain** ticked, drag **Max Height Steps** from 4 to 1 and back, then **Plateau Bias** from 0 to 1, then change **Seed**, watching the viewport rebuild. Untick and don't save.
+- [ ] `13-SCRUM-X2-Terrain-ScriptDocumentation.mp4` — Highlands at its new size: `GrantMoney.Highlands`, run across one flat area to its edge, then slide down a wide slope. Finish with an **F8** view from high up that shows the whole island.
+- [ ] `14-SCRUM-X2-Terrain-ScriptDocumentation.mp4` — Taller: `GrantMoney.Highlands`. Stand at the foot of a tall cliff and look up, walk up a slope to the top, look back down, then slide all the way down again.
 
 ---
 
@@ -133,6 +143,9 @@ Setup:
 - [ ] `10-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` — The roster over a run, shortened: `GrantMoney.ClearEnemies`, `GrantMoney.SpawnerEnabled 1`, weapon on. `GrantMoney.SpawnerTime 10` and hold for a few batches (slimes only); `GrantMoney.SpawnerTime 60` (a flyer pack arrives); `GrantMoney.SpawnerTime 170` (all five types). `GrantMoney.SpawnerTime -1` afterwards.
 - [ ] `11-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` — Live tuning. Clean arena, weapon off, `GrantMoney.SpawnEnemy Spitter 1 800`. **F8**, select the Spitter, set **Spit Radius** to 400 and **Spit Fuse Seconds** to 3, **F8** back: the next circle is large and slow. Then the same on a Brute with **Slam Knockback Speed** 2500.
 - [ ] `12-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` — Highlands: `GrantMoney.Highlands`, then the setup commands again, `GrantMoney.SpawnEnemy Flyer 4 1500` from the far side of a hill (they come over it), and `GrantMoney.SpawnEnemy Spitter 1 800` while standing on a plateau (the circle sits on the plateau).
+- [ ] `13-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` — Going around. Clean arena, weapon off, stand with a tree between you and the spawn side, `GrantMoney.SpawnEnemy Slime 10 1200`: they walk around the trunk. Then **F8**, select one slime, set **Enemy > Traversal > Max Detour Distance** to 0, **F8** back: that one climbs the tree.
+- [ ] `14-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` — Big crowds: `GrantMoney.SkipMainMenu 1`, Play, `GrantMoney.PlayerHealth 100000`. Film the first 20 seconds, then `GrantMoney.SpawnerTime 300` and 20 more, then `GrantMoney.SpawnerTime 590` and 20 more. Keep the enemy count at the top in frame.
+- [ ] `15-SCRUM-X3-EnemyRoster-ScriptDocumentation.mp4` — Left behind: with a crowd around you, run, dash and slide away in a straight line. Turn the camera back to show the ones behind shrinking into the ground, then forward to show others rising ahead.
 
 ### SCRUM-X4: Combat variety: new attacks
 Guide: `Sprint2/SCRUM-X4-CombatVariety-ScriptDocumentation.md` · Save to: `Sprint2\SCRUM-X4\`
@@ -182,7 +195,7 @@ Setup:
 - Before pressing Play, type `GrantMoney.SkipMainMenu 1` in the Editor's **Cmd** box (bottom bar) so Play goes straight into the game; the main menu (SCRUM-X6) otherwise appears first. It stays on until the Editor closes.
 - Open `PlayGame1`, press **Play**, open the console (backtick).
 - `GrantMoney.PlayerHealth 100000` so nothing ends the take. **Type it again after every level change**: it is not carried.
-- To have something to carry: `GrantMoney.GiveUpgrade OrbitBlades 2`, `GrantMoney.GiveUpgrade Shockwave`, `GrantMoney.GiveUpgrade Damage 3`, then `GrantMoney.GiveXp 60` and answer the level-up choices. Charge one totem if you want a buff in the list.
+- To have something to carry: `GrantMoney.GiveUpgrade OrbitBlades 2`, `GrantMoney.GiveUpgrade Shockwave`, `GrantMoney.GiveUpgrade Damage 3`, then `GrantMoney.GiveXp 60` and answer the level-up choices. `GrantMoney.TotemOffer` and pick a card if you want a buff in the list.
 - `GrantMoney.SkipToBoss` ends the survival timer; `GrantMoney.KillBoss` kills the boss once it has appeared.
 - `GrantMoney.SpawnPortal` starts the portal phase without a boss fight; `GrantMoney.PortalCharge 0.9` jumps the charge.
 - `GrantMoney.SetLevel Desert` / `GrantMoney.SetLevel Hell` start a run on that level (nothing carried). `GrantMoney.NextLevel` goes on with everything carried.
@@ -212,6 +225,8 @@ Setup:
 - [ ] `10a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — Game Over on a later level: fresh Play, `GrantMoney.NextLevel`, don't raise your health, let the enemies kill you. The Game Over screen reading "Survived … - fell on level 2/3".
 - [ ] `11-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.mp4` — The Module 3 flow. Fresh Play, `GrantMoney.SingleLevel Plains`, `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.KillBoss`: the Victory screen appears straight away, no portal, reading "Survived …" and "XP: …" as in Module 3.
 - [ ] `12-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.mp4` — Live tuning. `GrantMoney.SpawnPortal`, `GrantMoney.SpawnerEnabled 0`, `GrantMoney.ClearEnemies`. Stand in the circle to about a third, step out and watch the slow drain. **F8**, select **Portal**, set **Drain Per Second** to 0.3 and **Charge Seconds** to 5, **F8** back: outside the bar now empties in a few seconds, inside it fills in five. Then **F8**, set **Vortex Radius** to 300 and **Spin Speed At Full** to 700, **F8** back and charge it to full.
+- [ ] `13a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` — `Private/GrantMoneyLevelSelection.cpp`: the Plains definition with its ten-minute run, ramp, health growth and roster.
+- [ ] `13-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.mp4` — The ten-minute curve, shortened: Plains, `GrantMoney.PlayerHealth 100000`, then hold for a few batches each at `GrantMoney.SpawnerTime 30`, `240`, `480` and `600`. `GrantMoney.SpawnerTime -1` afterwards.
 
 ### SCRUM-X6: Main menu
 Guide: `Sprint3/SCRUM-X6-MainMenu-ScriptDocumentation.md` · Save to: `Sprint3\SCRUM-X6\`
@@ -261,3 +276,85 @@ Setup:
 - [ ] `08-SCRUM-X7-PlayerModel-ScriptDocumentation.mp4` — Fixing an import in the asset, live. With the static asset applied and Play running, open `DA_PlayerVisual_Static` beside the viewport: set **Fit Height** to 0 and re-apply with the command (the model is whatever size it was exported at); set it to 180 and re-apply (right size); change **Mesh Rotation** Yaw by 90 and re-apply (it faces sideways), then put it back.
 - [ ] `09a-SCRUM-X7-PlayerModel-ScriptDocumentation.png` — The capsule. In the asset tick **Override Capsule** and set a radius and half height that suit your model, re-apply, `show collision`: the model inside its capsule, standing on the ground. `show collision` again to turn it off.
 
+### SCRUM-X9: Boss attacks: splitting slam and sky fall
+Guide: `Sprint3/SCRUM-X9-BossAttacks-ScriptDocumentation.md` · Save to: `Sprint3\SCRUM-X9\`
+Setup:
+- Before pressing Play, type `GrantMoney.SkipMainMenu 1` in the Editor's **Cmd** box so Play goes straight into the game.
+- Open `PlayGame1`, press **Play**, open the console (backtick).
+- `GrantMoney.PlayerHealth 100000`, then `GrantMoney.BossHealth 100000` so neither dies during a take, then `GrantMoney.SkipToBoss`.
+- `GrantMoney.PlayerWeapon 0` when the shot is about the boss's attack.
+- Don't use `GrantMoney.GiveXp` (level-ups pause the game and cover the screen).
+- Don't save the map.
+
+- [ ] `01a-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — The **Slam** prompt from §8 in the AI chat.
+- [ ] `01b-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — The **Sky fall** prompt from §8 in the AI chat.
+- [ ] `02a-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — `Public/BossSplit.h`: `EBossSplitPhase` and `FBossSplitState`.
+- [ ] `02b-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — `Private/BossSplit.cpp`: `FindWaypoint`, the breadth-first search from the goal.
+- [ ] `02c-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — `Public/BossSkyFall.h`: `EBossSkyFallPhase` with its comments.
+- [ ] `02d-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — `Private/BossSlimeEnemy.cpp`: `SkyImpact`, from the circle going off to the mini slimes.
+- [ ] `02e-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — `Private/BossSummons.cpp`: `TryMerge`.
+- [ ] `03a-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — Not playing. `BP_BossSlime` → **Class Defaults** → **Boss → Sky Fall**.
+- [ ] `03b-SCRUM-X9-BossAttacks-ScriptDocumentation.png` — Same, **Boss → Slam** and **Boss → Split**.
+- [ ] `04-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — Slam. Weapon off, some slimes nearby. `GrantMoney.BossSlam` and stand still: crouch, circle, leap, everyone thrown, eight pieces, the run back, the boss growing. Again, and walk out of the circle. Again, and dash as it lands.
+- [ ] `05-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — The pieces on hills: `GrantMoney.Highlands`, the setup again, stand near a cliff, `GrantMoney.BossSlam`: a piece climbs back up.
+- [ ] `06-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — Sky fall, uncut, with sound: `GrantMoney.BossSkyFall`, stand still through the rise, the whistle, the dark, the impact and the swarm raining down as the picture comes back.
+- [ ] `07-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — Sky fall again, running out of the circle as soon as the camera comes down (not hurt).
+- [ ] `08-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — The real trigger: `GrantMoney.BossHealth 400`, weapon on, shoot the boss to half health. Hold on the health bar as it takes off.
+- [ ] `09-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — Merging. Weapon off, after a sky fall: keep running in circles so the mini slimes bunch up until three merge (the pulsing half boss). Then the half boss: its three-part dash, and its slam with no split.
+- [ ] `10-SCRUM-X9-BossAttacks-ScriptDocumentation.mp4` — The end of the fight: the sky fall, weapon on. Show the health bar dropping a slice with each kill, then (cut) the last slime and the boss dying with it. Set `Mini Count` to 10 on `BP_BossSlime` for a short take; don't save it.
+
+### SCRUM-X10: Totem powerups
+Guide: `Sprint3/SCRUM-X10-TotemPowerups-ScriptDocumentation.md` · Save to: `Sprint3\SCRUM-X10\`
+Setup:
+- `GrantMoney.SkipMainMenu 1` in the Editor's **Cmd** box, press **Play**, then `GrantMoney.PlayerHealth 100000` and `GrantMoney.SpawnerEnabled 0`.
+- Don't save the map.
+
+- [ ] `01a-SCRUM-X10-TotemPowerups-ScriptDocumentation.png` — The **Menu** prompt from §8 in the AI chat, with the reference picture.
+- [ ] `02a-SCRUM-X10-TotemPowerups-ScriptDocumentation.png` — `Public/TotemOffer.h`: `FTotemPowerup` and `FTotemOfferSettings`.
+- [ ] `02b-SCRUM-X10-TotemPowerups-ScriptDocumentation.png` — `Private/TotemOffer.cpp`: `RollOffers`.
+- [ ] `02c-SCRUM-X10-TotemPowerups-ScriptDocumentation.png` — `Private/TotemOfferComponent.cpp`: `ChooseOffer`, with the comment on why the new buff goes on first.
+- [ ] `03a-SCRUM-X10-TotemPowerups-ScriptDocumentation.png` — Not playing. **Edit > Project Settings > Game > Totem Powerups**, with one powerup expanded.
+- [ ] `04-SCRUM-X10-TotemPowerups-ScriptDocumentation.mp4` — A totem from start to finish: stand in the ring until the bar is full, the menu opens and the game freezes, move over each card, pick one, play goes on. Hold on the new line in the buff list.
+- [ ] `05-SCRUM-X10-TotemPowerups-ScriptDocumentation.mp4` — Refresh and Skip: `GrantMoney.TotemOffer`, press **Refresh** until it is greyed out, then **Skip**.
+- [ ] `06-SCRUM-X10-TotemPowerups-ScriptDocumentation.mp4` — Picks add up: `GrantMoney.TotemOffer` several times until the same powerup comes up twice. Show "You have" on the card and the total in the buff list.
+- [ ] `07-SCRUM-X10-TotemPowerups-ScriptDocumentation.mp4` — Keyboard only: `GrantMoney.TotemOffer`, the arrow keys and Enter; again with the number keys.
+
+### SCRUM-X11: Environment assets
+Guide: `Sprint3/SCRUM-X11-EnvironmentAssets-ScriptDocumentation.md` · Save to: `Sprint3\SCRUM-X11\`
+Setup: not playing, except for `04`. Don't save anything.
+
+- [ ] `01a-SCRUM-X11-EnvironmentAssets-ScriptDocumentation.png` — The Content Browser on `Content/Environment/Trees`, `Rocks` and `Ruins`.
+- [ ] `02a-SCRUM-X11-EnvironmentAssets-ScriptDocumentation.png` — `M_GrassCards` open in the Material Editor.
+- [ ] `03a-SCRUM-X11-EnvironmentAssets-ScriptDocumentation.png` — `SM_Tree01` open with **Collision > Simple Collision** shown: the capsule on the trunk.
+- [ ] `02b-SCRUM-X11-EnvironmentAssets-ScriptDocumentation.png` — `Private/MapEnvironmentPopulator.cpp`: `MakeHighlandsRules`.
+- [ ] `04-SCRUM-X11-EnvironmentAssets-ScriptDocumentation.mp4` — Highlands with the new scenery: `GrantMoney.Highlands`, run from the start through grass, trees and a ruin, and bump into a trunk.
+
+### SCRUM-X12: Terrain material
+Guide: `Sprint3/SCRUM-X12-TerrainMaterial-ScriptDocumentation.md` · Save to: `Sprint3\SCRUM-X12\`
+Setup: don't save anything.
+
+- [ ] `01a-SCRUM-X12-TerrainMaterial-ScriptDocumentation.png` — `M_TerrainStylized` open in the Material Editor.
+- [ ] `02a-SCRUM-X12-TerrainMaterial-ScriptDocumentation.png` — `MI_TerrainForest` with its parameter groups.
+- [ ] `03-SCRUM-X12-TerrainMaterial-ScriptDocumentation.mp4` — `GrantMoney.Highlands`: run over the grass patches, past a cliff with its grass edge, and to a ruin with stone.
+
+### SCRUM-X13: Dark wizard and main character
+Guide: `Sprint3/SCRUM-X13-Characters-ScriptDocumentation.md` · Save to: `Sprint3\SCRUM-X13\`
+Setup: don't save anything.
+
+- [ ] `01a-SCRUM-X13-Characters-ScriptDocumentation.png` — `SK_DarkWizard` open, with `A_Wizard_Cast` playing.
+- [ ] `02a-SCRUM-X13-Characters-ScriptDocumentation.png` — `DA_PlayerVisual` open with its animation slots.
+- [ ] `03-SCRUM-X13-Characters-ScriptDocumentation.mp4` — `GrantMoney.SpawnEnemy Wizard 1 1200`: the flame grows in his hand, take one fireball, sidestep the next, then kill him.
+- [ ] `04-SCRUM-X13-Characters-ScriptDocumentation.mp4` — The main character: stand, run, and slide on flat ground and down a ramp.
+- [ ] `05a-SCRUM-X13-Characters-ScriptDocumentation.png` — **Project Settings > Game > Animation Style**.
+- [ ] `06-SCRUM-X13-Characters-ScriptDocumentation.mp4` — Run with **Stepped Poses** off, then on; then slide off a cliff edge.
+- [ ] `07-SCRUM-X13-Characters-ScriptDocumentation.mp4` — Jump on the spot, jump while running, then drop off a cliff at least two steps high.
+- [ ] `08-SCRUM-X13-Characters-ScriptDocumentation.mp4` — A group of slimes and the slime boss walking, with **Step Slime Bounce** on.
+- [ ] `09-SCRUM-X13-Characters-ScriptDocumentation.mp4` — Boss slam on Highlands next to boulders: a held-up piece leaps back over one. (Belongs to the SCRUM-X9 update.)
+- [ ] `10-SCRUM-X13-Characters-ScriptDocumentation.mp4` — Boss fight: run far away from the boss and watch him sink and come up nearby. (Belongs to the SCRUM-X9 update.)
+- [ ] `11a-SCRUM-X13-Characters-ScriptDocumentation.png` — `A_Ogre_BodySlam` open in the animation editor, scrubbed to the belly flop.
+- [ ] `12-SCRUM-X13-Characters-ScriptDocumentation.mp4` — `GrantMoney.SpawnEnemy Brute 1 1400` among slimes: the windup glow, the high leap, the belly flop throwing the slimes, getting up.
+- [ ] `13-SCRUM-X13-Characters-ScriptDocumentation.mp4` — `GrantMoney.SpawnEnemy Mole 1 1500`: it walks in, digs in, turns to follow you, fires; stand on a rock to show the circle on top; run at it to show it come out and flee.
+- [ ] `14-SCRUM-X13-Characters-ScriptDocumentation.mp4` — `GrantMoney.SpawnEnemy Flyer 3 1200`: the bats flapping in steps, cruising, then swooping down to the player.
+- [ ] `15-SCRUM-X13-Characters-ScriptDocumentation.mp4` — `GrantMoney.SpawnEnemy Brute 1 1400`: the belly flop landing with its low-poly dust puff and stones, then `NS_OgreSlam` open in the Niagara editor.
+- [ ] `16-SCRUM-X13-Characters-ScriptDocumentation.mp4` — Walk up to a shrine at dusk: the crystal shifting from cool blue to gold as it charges, then breathing slowly once used, with its soft colour on the stone and ground.
+- [ ] `17-SCRUM-X13-Characters-ScriptDocumentation.mp4` — A shrine in the slightly dimmer world: its soft blue bubble and ground glow, warming to gold as you charge it.
