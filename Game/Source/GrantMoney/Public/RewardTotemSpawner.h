@@ -21,7 +21,8 @@ class UTemporaryEffect;
  *  4. Spacing: at least MinDistanceFromPlayer from the player's start and MinSpacing from other totems.
  * Positions are shuffled with a random seed per run (or RandomSeed, for a repeatable layout).
  *
- * Each totem's reward is rolled from RandomEffectPool (by default: swiftness, might, frenzy, piercing),
+ * A charged totem opens the powerup menu (SCRUM-X10; see ARewardTotem::bOfferChoice). With bOfferChoice
+ * off, each totem's reward is instead rolled from RandomEffectPool (by default: swiftness, might, frenzy, piercing),
  * dealt like cards so the totems in one level give different buffs, and the totem is tinted with its
  * buff's colour. EffectsOverride, when set, gives every totem the same fixed rewards instead.
  *
@@ -75,8 +76,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Totems|Look")
 	FVector TotemMeshScale = FVector::OneVector;
 
-	// Fixed rewards for every totem, each with its own duration and strength. When set, the random pool
-	// below is not used. Each totem gets its own copy.
+	// On: every totem opens the powerup menu. Off: every totem gives one buff from RandomEffectPool.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Totems|Reward")
+	bool bOfferChoice = true;
+
+	// Fixed rewards for every totem, each with its own duration and strength. When set, neither the menu nor
+	// the random pool below is used. Each totem gets its own copy.
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Totems|Reward")
 	TArray<TObjectPtr<UTemporaryEffect>> EffectsOverride;
 

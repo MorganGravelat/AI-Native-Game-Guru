@@ -220,6 +220,8 @@ void ARewardTotemSpawner::ConfigureTotem(ARewardTotem& Totem)
 		Totem.CustomMaterial = TotemMaterial;
 	}
 
+	Totem.bOfferChoice = bOfferChoice && EffectsOverride.IsEmpty();
+
 	if (EffectsOverride.Num() > 0)
 	{
 		Totem.Effects.Reset();
@@ -230,6 +232,12 @@ void ARewardTotemSpawner::ConfigureTotem(ARewardTotem& Totem)
 				Totem.Effects.Add(DuplicateObject<UTemporaryEffect>(Effect, &Totem));
 			}
 		}
+		return;
+	}
+
+	// The menu rolls its cards when it opens, so there is nothing to deal here.
+	if (bOfferChoice)
+	{
 		return;
 	}
 

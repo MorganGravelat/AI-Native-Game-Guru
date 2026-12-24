@@ -420,6 +420,7 @@ bool FRewardTotemSpawnerRandomBuffsTest::RunTest(const FString& Parameters)
             return false;
         }
         Scene.Spawner->TotemCount = 4;
+        Scene.Spawner->bOfferChoice = false;
         Scene.Spawner->MinSpacing = 600.0f;
         if (!TestEqual(TEXT("Four placed"), Scene.Spawner->SpawnTotems(), 4))
         {
@@ -443,6 +444,7 @@ bool FRewardTotemSpawnerRandomBuffsTest::RunTest(const FString& Parameters)
             return false;
         }
         Scene.Spawner->TotemCount = 4;
+        Scene.Spawner->bOfferChoice = false;
         Scene.Spawner->MinSpacing = 600.0f;
         Scene.Spawner->SpawnTotems();
         Repeat = RewardStats(Scene.Spawner);
@@ -477,6 +479,10 @@ bool FRewardTotemSpawnerOverrideBeatsPoolTest::RunTest(const FString& Parameters
         {
             TestTrue(TEXT("Every totem gives the fixed reward"), Stat == EGrantMoneyStat::Penetration);
         }
+        for (const ARewardTotem* Totem : Scene.Spawner->GetSpawnedTotems())
+        {
+            TestFalse(TEXT("at once, without the menu"), Totem->bOfferChoice);
+        }
     }
 
     // With no pool and no override, the totem class's own default is kept.
@@ -487,6 +493,10 @@ bool FRewardTotemSpawnerOverrideBeatsPoolTest::RunTest(const FString& Parameters
     }
     Plain.Spawner->RandomEffectPool.Reset();
     Plain.Spawner->SpawnTotems();
+    for (const ARewardTotem* Totem : Plain.Spawner->GetSpawnedTotems())
+    {
+        TestTrue(TEXT("By default a totem opens the menu"), Totem->bOfferChoice);
+    }
     for (const EGrantMoneyStat Stat : RewardStats(Plain.Spawner))
     {
         TestTrue(TEXT("Totem default: move speed"), Stat == EGrantMoneyStat::MoveSpeed);

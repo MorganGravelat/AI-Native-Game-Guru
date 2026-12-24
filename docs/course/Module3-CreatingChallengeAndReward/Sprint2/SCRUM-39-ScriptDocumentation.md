@@ -1,5 +1,7 @@
 # SCRUM-39 – Environmental Reward Totems
 
+> **Module 4 change:** a charged totem now opens a choice of powerups; see `Module4-FromPrototypeToProduct/Sprint3/SCRUM-X10-TotemPowerups-ScriptDocumentation.md`. To record this Module 3 version, place a `RewardTotemSpawner` in the level and untick `bOfferChoice`.
+
 ## Jira ownership and provenance
 
 **Teaching folder:** Module 3 Sprint 2. Live Jira sprint membership was checked on December 12, 2026 on the sneakymorgan board. Historical SCRUM/GMS numbers below identify the original work; identical SCRUM numbers on different sites are different issues.
