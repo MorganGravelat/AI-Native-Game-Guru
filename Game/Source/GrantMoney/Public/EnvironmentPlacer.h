@@ -23,10 +23,13 @@ class GRANTMONEY_API FEnvironmentPlacer
 public:
     // Fills OutPlacements. Returns false only if the map view is invalid.
     // Density 0 returns true with an empty list.
+    // TakenCells (optional, indexed [X * Height + Y], non-zero = taken) are spots something else
+    // already stands on; they count as blocks for MinSpacingCells too.
     static bool Populate(
         const FGrantMoneyMapData& Map,
         const FEnvironmentSettings& Settings,
-        TArray<FEnvironmentPlacement>& OutPlacements);
+        TArray<FEnvironmentPlacement>& OutPlacements,
+        const TArray<uint8>* TakenCells = nullptr);
 };
 
 // Fits a placement onto blocky terrain (SCRUM-X2). Pure, so it can be unit-tested.

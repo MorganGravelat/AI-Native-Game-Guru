@@ -71,7 +71,8 @@ namespace
 bool FEnvironmentPlacer::Populate(
     const FGrantMoneyMapData& Map,
     const FEnvironmentSettings& Settings,
-    TArray<FEnvironmentPlacement>& OutPlacements)
+    TArray<FEnvironmentPlacement>& OutPlacements,
+    const TArray<uint8>* TakenCells)
 {
     OutPlacements.Reset();
 
@@ -207,7 +208,15 @@ bool FEnvironmentPlacer::Populate(
     // 6) Greedy pass. Accepting in shuffled order means any prefix of the
     //    result is itself a valid layout, which is how Density is applied.
     TArray<uint8> Occupied;
-    Occupied.Init(0, W * H);
+
+    if (TakenCells && TakenCells->Num() == W * H)
+    {
+        Occupied = *TakenCells;
+    }
+    else
+    {
+        Occupied.Init(0, W * H);
+    }
 
     TArray<uint8> Walk = Base;
     TArray<uint8> Visited;
