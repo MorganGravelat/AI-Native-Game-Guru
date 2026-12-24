@@ -8,7 +8,7 @@ public class GrantMoney : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "DeveloperSettings", "EnhancedInput", "UMG", "Slate", "SlateCore" });
 
 		// Niagara: optional pickup effects on stat boost pickups (SCRUM-53). The plugin is enabled by default.
 		PrivateDependencyModuleNames.AddRange(new string[] { "Niagara" });
