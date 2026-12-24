@@ -204,8 +204,10 @@ bool FMainMenuHintTextTest::RunTest(const FString& Parameters)
         { EKeys::W, EKeys::S, EKeys::A, EKeys::D, EKeys::Up, EKeys::Gamepad_LeftX },
         { EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom },
         { EKeys::Gamepad_FaceButton_Right, EKeys::LeftShift },
-        { EKeys::Escape });
+        { EKeys::Escape },
+        { EKeys::LeftControl });
 
+    TestTrue(TEXT("Slide is named"), Hint.Contains(FString::Printf(TEXT("Slide: %s"), *EKeys::LeftControl.GetDisplayName().ToString())));
     TestTrue(TEXT("W, A, S and D in any mapping order read 'W A S D', without the extra keys"), Hint.Contains(TEXT("Move: W A S D    ")));
     TestTrue(TEXT("Jump names its keyboard key"), Hint.Contains(FString::Printf(TEXT("Jump: %s"), *EKeys::SpaceBar.GetDisplayName().ToString())));
     TestTrue(TEXT("Dash skips the gamepad key in front of its keyboard key"), Hint.Contains(FString::Printf(TEXT("Dash: %s"), *EKeys::LeftShift.GetDisplayName().ToString())));

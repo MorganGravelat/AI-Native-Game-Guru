@@ -98,6 +98,9 @@ public:
 	// The flat unit direction of the dash in progress (or of the last one).
 	FVector GetDashDirection() const { return DashDirection; }
 
+	// True if the last dash was cancelled, or shortened to stay on the map, instead of running its full length.
+	bool WasLastDashCutShort() const { return bLastDashCutShort; }
+
 	EDashPhase GetPhase() const { return State.Phase; }
 
 	// The designer values as the pure settings struct, with the effective cooldown filled in.
@@ -191,6 +194,7 @@ private:
 	// The dash in progress was shortened to stay on the map: it ends at a standstill instead of carrying
 	// run speed over the edge.
 	bool bDashShortened = false;
+	bool bLastDashCutShort = false;
 
 	// The movement component's handle for the dash in progress; 0 when there is none.
 	uint16 RootMotionSourceId = 0;

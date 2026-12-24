@@ -226,6 +226,67 @@ With the defaults (world gravity 980): launch speed about 885 cm/s, about 0.72 s
 | `GrantMoney.DashDistance <cm> [seconds]` | Sets dash distance and optionally duration. |
 | `GrantMoney.DashCharges <count> [airDashes]` | Sets stored dashes and optionally the air-dash limit. |
 
+## Update: the slide (December 2026)
+
+**Prompt:** "Set up a sliding mechanic" with a written description of a momentum slide: it keeps the speed you enter with, gains speed downhill, loses it slowly on the flat and quickly uphill, sharp turns cost speed, and jumps carry the speed on.
+
+**How it plays.** Hold **Left Ctrl** (gamepad: left shoulder) while moving. The player leans back and glides. Let go to stand up. Jump out of it to keep the speed in the air, and land with the key held to glide on. A jump pressed just before landing keeps the speed even without the slide.
+
+**Second prompt, after playing it:** "The slide mechanic is very slow. I would like it to have better momentum and work with the dash, carrying the acceleration from the dash. Still it would slow over time, but sliding downhill should be decently fast or at least faster, if you can make it editable for me."
+
+**What that changed.** A slide now starts with a push, so it beats running on flat ground. A slide held through a dash, or started within a quarter of a second after one, takes 75% of the dash's speed along. Hills pull more than twice as hard going down and less than that going up. Speed now wears off faster the faster you are. All the numbers moved to a settings page.
+
+**What changed.**
+
+| File | Change |
+|---|---|
+| `Public/SlideProjectSettings.h` | New: the settings page, **Project Settings → Game → Player Slide**. |
+| `DashComponent` | Says whether the last dash was cut short, so a dash stopped at the map edge passes no speed on. |
+| `GrantMoney.Build.cs` | Uses the engine's `DeveloperSettings` module. |
+| `Public/SlideLogic.h`, `Private/SlideLogic.cpp` | New, pure rules: how speed changes (`FSlideMath`), and when a slide starts, ends and carries over (`FSlideState`). |
+| `Public/SlideComponent.h`, `Private/SlideComponent.cpp` | New: applies the rules to the movement component. |
+| `GrantMoneyPlayerCharacter` | The key, the leaning pose, and a knockback ending the slide. |
+| `PlayerMovementLogic`, `GrantMoneyCharacterVisualData.h` | A Slide pose and an optional slide animation slot. |
+| `MainMenuLogic`, `MapCameraPlayerController.cpp` | The controls line names the slide key. |
+
+**Design decisions**
+- The slide first gave no speed of its own. Played, that was too slow, so it now starts with a push (`Start Boost`). The push never adds up: it stops at running speed plus the boost, and comes at most every 1.5 s.
+- Hills are where the most speed comes from, so it shows best on Highlands, Desert and Hell. Grassy Plains is flat: there it is the push and the dash.
+- The player has no Blueprint, so values on the player could only be changed during Play and were lost afterwards. A settings page is saved with the project and applies at once, during Play too.
+- A slide that runs out needs a new press (or a jump). Otherwise holding the key while running would start and stop it over and over.
+- The player keeps its normal collision shape. Sliding does not go under anything or dodge attacks.
+- A dash without a slide still ends at running speed, as before. A dash cut short at the map edge passes no speed on.
+
+**Tunable values.** In the Editor: **Edit → Project Settings → Game → Player Slide**. Leave the window open while playing: changes apply at once and are saved. The arrow beside a value puts the default back.
+
+| Property | Default | Effect |
+|---|---|---|
+| `Start Speed` | 300 cm/s | Speed needed to start. Running is 600. |
+| `Start Boost` / `Start Boost Cooldown` | 350 cm/s / 1.5 s | The push at the start, and how often you can get it. |
+| `Dash Carry` / `Dash Carry Window` | 0.75 / 0.25 s | How much of the dash's speed (2500) goes into the slide, and how soon after the dash you must press. |
+| `Slope Acceleration` | 4200 | **How fast hills make you.** |
+| `Uphill Resistance` | 0.45 | How much hills hold you back going up. |
+| `Max Speed` | 3200 cm/s | The fastest a slope can make you. |
+| `Deceleration` / `Speed Drag` | 100 / 0.15 | **How quickly you slow down:** a fixed loss, and one that grows with speed. Lower = longer slides. |
+| `End Speed` | 180 cm/s | The slide is over at this speed. |
+| `Turn Rate Degrees` / `Sharp Turn Drag` | 150 / 0.9 | How fast you can steer, and what sharp turns cost. |
+| `Landing Grace Seconds` | 0.12 s | Window for chaining jumps without losing speed. |
+
+On the player itself: **Animation** → `Slide Animation`, `Slide Lean Degrees` (55), `Slide Feet Forward` (45); **Input** → `Slide Keys`.
+
+**Verification.** The tests for the changed areas (`Movement`, `Boss`, `Levels`, `Campaign`, `Run`, `Menu`, `Player`, `Enemies`): 174 of 174. New tests: `Movement.Slide.*` (4, the rules) and `Movement.SlideComponent.*` (5, the real player on a floor and on a 20 degree slope in a ticking test world). Real key presses and the look of the pose are not verified in the Editor. After the second prompt: 219 of 219 tests passed for `Boss`, `Movement`, `Player`, `Menu`, `Run`, `Enemies` and `Combat`. New tests: `Movement.SlideComponent.StartsWithAPushAndCarriesTheDash` and `ReadsTheProjectSettings`. The developer played the first version; the faster one has not been played yet.
+
+**Yes/no checks for the developer**
+1. Does holding Left Ctrl while running start a low glide, and letting go end it?
+2. On Highlands, do you clearly speed up downhill and slow down uphill?
+3. Does a jump out of a slide keep its speed, and does landing with the key held glide on?
+4. Do sharp turns cost more speed than gentle ones?
+5. Does the leaning pose look acceptable until there is a slide animation?
+6. Does Left Ctrl (or the gamepad's left shoulder) still do everything else it did before, if anything?
+7. Is a slide clearly faster than running now, and much faster down a Highlands slope?
+8. Does holding the slide through a dash shoot you forward and then slow down gradually?
+9. Does a change under Project Settings → Player Slide take effect while you are playing, and is it still there after restarting the Editor?
+
 ## 8. AI Prompts by Stage
 
 Adapted prompts for this lesson, written as the developer would type them.
@@ -242,7 +303,7 @@ Adapted prompts for this lesson, written as the developer would type them.
 
 ## 9. Common Mistakes
 
-All four happened during this work.
+All of these happened during this work.
 
 ### 9.1 An air dash that stopped at the map edge drifted off the map
 - **Symptom:** test `StaysInsideThePlayableArea` failed: the player ended past the last playable cell, and a "full distance" dash measured 588 cm instead of 450.
@@ -261,6 +322,11 @@ All four happened during this work.
 - **Symptom:** `CooldownUsesTheDashCooldownStat` expected a 0.1 s base cooldown with one Quick Step to become 0.085 s; it stayed 0.1 s.
 - **Cause:** the floor is "the smaller of `MinCooldownSeconds` and the base cooldown", so a base below the floor becomes its own floor.
 - **Fix:** the code was right; the expectation and its comment were corrected.
+
+### 9.5 A slide that lost the dash's speed one frame later
+- **Symptom:** `StartsWithAPushAndCarriesTheDash` measured 597 cm/s after a dash instead of about 1875, but only with the slide key held through the dash.
+- **Cause:** the engine clamps a finished root motion source's speed when it cleans the source up, which is on the next move, after the slide had already taken the speed over.
+- **Fix:** the dash turns that late clamp off when it ends. It already limits its own exit speed.
 
 ## 10. Verification
 
@@ -371,3 +437,8 @@ Save to `C:\Dev\Media\Module4\Sprint1\SCRUM-X1\` (outside the repository). Recor
 | `08-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` | Tuning live: `GrantMoney.DashCooldown 0.3` and dash repeatedly; `GrantMoney.DashCharges 3` and dash three times in a row, with the HUD reading `DASH  x3` then counting down; then `GrantMoney.DashCharges 1 1` and `GrantMoney.DashCooldown 1.5`. |
 | `09a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` | `GrantMoney.GiveXp 50` (repeat until it appears): the level-up choice showing **Quick Step – Dash recharges 15% sooner**. |
 | `09-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` | Pick Quick Step, then dash and hold on the HUD: the upgrade row lists Quick Step and the dash bar refills faster than before. Then open the pause menu and press Space and Left Shift (nothing happens), and resume. |
+| `10a-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` | The slide prompt and description (Update: the slide) in the AI chat. |
+| `10b-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` | `Private/SlideLogic.cpp`: `FSlideMath::ComputeVelocity` (steering, friction, slope). |
+| `10c-SCRUM-X1-JumpAndDash-ScriptDocumentation.png` | **Edit → Project Settings → Game → Player Slide**: the whole page. |
+| `11-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` | Slide. `GrantMoney.Highlands`. Run and hold Left Ctrl on flat ground (a gradual stop), down a wide slope (speeds up), then up one (slows quickly). Then a gentle curve and a sharp turn. Then dash with Left Ctrl held (the slide keeps the dash's speed and wears down). |
+| `12-SCRUM-X1-JumpAndDash-ScriptDocumentation.mp4` | Chaining. Slide down a slope, jump at the bottom, land with Left Ctrl held and glide on; then let go and hop with well-timed jumps, keeping the speed. |

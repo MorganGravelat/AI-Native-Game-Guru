@@ -320,6 +320,12 @@ void UDashComponent::StopDashMovement()
 
 	if (RootMotionSourceId != 0)
 	{
+		// The movement component only cleans the source up on its next move, and would clamp the speed again then. By
+		// that time a slide may have taken the dash's speed over. The limit below is the one that counts.
+		if (const TSharedPtr<FRootMotionSource> Source = Movement->GetRootMotionSourceByID(RootMotionSourceId))
+		{
+			Source->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::MaintainLastRootMotionVelocity;
+		}
 		Movement->RemoveRootMotionSourceByID(RootMotionSourceId);
 		RootMotionSourceId = 0;
 	}
@@ -327,6 +333,7 @@ void UDashComponent::StopDashMovement()
 	// Leave the dash at no more than normal top speed (a standstill if it was cut short at the map edge),
 	// and never with upward speed from the dash itself.
 	const float MaxSpeed = bDashShortened ? 0.0f : Movement->GetMaxSpeed();
+	bLastDashCutShort = bDashShortened;
 	bDashShortened = false;
 	FVector Flat(Movement->Velocity.X, Movement->Velocity.Y, 0.0);
 	if (Flat.SizeSquared() > FMath::Square(MaxSpeed))
@@ -342,6 +349,7 @@ void UDashComponent::CancelDash()
 	if (State.Interrupt(MakeSettings()))
 	{
 		StopDashMovement();
+		bLastDashCutShort = true;
 		SetInvulnerabilityGranted(false);
 		OnDashEnded.Broadcast();
 	}
@@ -353,6 +361,7 @@ void UDashComponent::ResetDash()
 	if (bWasDashing)
 	{
 		StopDashMovement();
+		bLastDashCutShort = true;
 	}
 
 	State.Reset();

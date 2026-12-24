@@ -99,9 +99,9 @@ struct GRANTMONEY_API FMainMenuLogic
 	// same mode (campaign / on its own) as the one chosen.
 	static bool NeedsTravel(FName LoadedLevelId, bool bLoadedAsCampaign, FName ChosenLevelId, bool bChosenAsCampaign);
 
-	// "Move: W A S D    Jump: Space Bar    Dash: Left Shift    Pause: Escape". Gamepad keys are left
+	// "Move: W A S D    Jump: Space Bar    Dash: Left Shift    Slide: Left Ctrl    Pause: Escape". Gamepad keys are left
 	// out; an action with no keyboard key is left out; a default line if nothing is known at all.
-	static FString FormatControlsHint(const TArray<FKey>& MoveKeys, const TArray<FKey>& JumpKeys, const TArray<FKey>& DashKeys, const TArray<FKey>& PauseKeys);
+	static FString FormatControlsHint(const TArray<FKey>& MoveKeys, const TArray<FKey>& JumpKeys, const TArray<FKey>& DashKeys, const TArray<FKey>& PauseKeys, const TArray<FKey>& SlideKeys = TArray<FKey>());
 
 	// "M  -  Main Menu" for the pause and result screens. Empty if Keys has no keyboard key.
 	static FString FormatReturnHint(const TArray<FKey>& Keys);

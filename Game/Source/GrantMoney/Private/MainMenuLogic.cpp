@@ -135,7 +135,7 @@ bool FMainMenuLogic::NeedsTravel(FName LoadedLevelId, bool bLoadedAsCampaign, FN
 	return LoadedLevelId != ChosenLevelId || bLoadedAsCampaign != bChosenAsCampaign;
 }
 
-FString FMainMenuLogic::FormatControlsHint(const TArray<FKey>& MoveKeys, const TArray<FKey>& JumpKeys, const TArray<FKey>& DashKeys, const TArray<FKey>& PauseKeys)
+FString FMainMenuLogic::FormatControlsHint(const TArray<FKey>& MoveKeys, const TArray<FKey>& JumpKeys, const TArray<FKey>& DashKeys, const TArray<FKey>& PauseKeys, const TArray<FKey>& SlideKeys)
 {
 	TArray<FString> Parts;
 
@@ -164,6 +164,7 @@ FString FMainMenuLogic::FormatControlsHint(const TArray<FKey>& MoveKeys, const T
 
 	AddFirst(TEXT("Jump"), JumpKeys);
 	AddFirst(TEXT("Dash"), DashKeys);
+	AddFirst(TEXT("Slide"), SlideKeys);
 	AddFirst(TEXT("Pause"), PauseKeys);
 
 	if (Parts.IsEmpty())
