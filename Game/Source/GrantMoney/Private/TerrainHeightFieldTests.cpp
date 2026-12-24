@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "GrantMoneyLevelSelection.h"
 #include "MapArrays.h"
 #include "PlayerSpawnResolver.h"
 #include "TerrainHeightField.h"
@@ -484,6 +485,65 @@ bool FTerrainRegionSlopeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("It has slopes"), RampCells > 0);
     TestEqual(TEXT("No slope has a break in it"), Broken, 0);
     TestEqual(TEXT("No single-file ramps: every ramp cell has another beside it"), WithRampBeside, RampCells);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FTerrainHighlandsIsTallTest,
+    "GrantMoney.Terrain.HeightField.HighlandsHasTallCliffsAndWaysUp",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FTerrainHighlandsIsTallTest::RunTest(const FString& Parameters)
+{
+    FGrantMoneyLevelDefinition Highlands;
+    for (const FGrantMoneyLevelDefinition& Definition : UGrantMoneyLevelSelection::MakeDefaultDefinitions())
+    {
+        if (Definition.Id == UGrantMoneyLevelSelection::HighlandsId)
+        {
+            Highlands = Definition;
+        }
+    }
+
+    const float CliffCm = Highlands.Terrain.CliffHeightSteps * Highlands.Terrain.StepHeight;
+    TestTrue(TEXT("The lowest cliff is several times the player's height"), CliffCm >= 700.0f);
+
+    // A slope the player can walk (the engine's limit is 44 degrees) and slide down.
+    const double SlopeDegrees = FMath::RadiansToDegrees(FMath::Atan2(Highlands.Terrain.StepHeight, Highlands.Terrain.RampLengthCells * 100.0f * Highlands.CellScale));
+    TestTrue(FString::Printf(TEXT("Slopes are %.0f degrees"), SlopeDegrees), SlopeDegrees > 20.0 && SlopeDegrees < 35.0);
+
+    constexpr int32 Size = 192;
+    const FIntPoint Start(Size / 2, Size / 2);
+    for (const int32 Seed : { Highlands.Terrain.Seed, 7, 42, 2101 })
+    {
+        FTerrainSettings Settings = Highlands.Terrain;
+        Settings.Seed = Seed;
+        const FTerrainHeightField Field = FTerrainHeightField::GenerateFromMask(Size, Size, TerrainTest::FullMask(Size, Size), Settings, Start);
+
+        TMap<int32, int32> CellsAtLevel;
+        int32 Flat = 0;
+        int32 OffLevel = 0;
+        for (int32 X = 0; X < Size; ++X)
+        {
+            for (int32 Y = 0; Y < Size; ++Y)
+            {
+                if (Field.IsFlat(FIntPoint(X, Y)))
+                {
+                    const int32 Steps = Field.GetHeightSteps(FIntPoint(X, Y));
+                    ++Flat;
+                    ++CellsAtLevel.FindOrAdd(Steps / Settings.CliffHeightSteps);
+                    OffLevel += Steps % Settings.CliffHeightSteps != 0 ? 1 : 0;
+                }
+            }
+        }
+        AddInfo(FString::Printf(TEXT("Seed %d: top %.0f m, tallest cliff %.0f m, flat cells per level %d / %d / %d / %d, %d slope cells, %d of %d flat cells between levels."),
+            Seed, Field.GetMaxHeightSteps() * Settings.StepHeight / 100.0f, Field.GetMaxCliffSteps() * Settings.StepHeight / 100.0f,
+            CellsAtLevel.FindRef(0), CellsAtLevel.FindRef(1), CellsAtLevel.FindRef(2), CellsAtLevel.FindRef(3), Field.CountRampCells(), OffLevel, Flat));
+
+        TestEqual(*FString::Printf(TEXT("Seed %d: every cell can be walked to"), Seed), Field.CountUnreachable(Start, 0.0f), 0);
+        TestTrue(*FString::Printf(TEXT("Seed %d: at least three levels of ground"), Seed), CellsAtLevel.Num() >= 3);
+        TestTrue(*FString::Printf(TEXT("Seed %d: the map is at least 16 m tall"), Seed), Field.GetMaxHeightSteps() * Settings.StepHeight >= 1600.0f);
+        TestTrue(*FString::Printf(TEXT("Seed %d: hardly any ground between the levels"), Seed), OffLevel <= Flat / 50);
+    }
     return true;
 }
 

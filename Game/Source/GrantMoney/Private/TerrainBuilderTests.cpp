@@ -139,6 +139,8 @@ bool FTerrainBuilderRampTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and tilted the same way"), Plane.GetRotation().GetUpVector().Equals(Normal, 0.001));
     TestEqual(TEXT("and stretched to cover the cell from above"), Plane.GetScale3D().X, FMath::Sqrt(2.0), 0.001);
 
+    const FTransform WidePlane = FTerrainBuilder::GetSurfacePlaneTransform(Field, FIntPoint(1, 3), 200.0f);
+    TestTrue(TEXT("Cells twice as wide: the tile covers them"), WidePlane.GetScale3D().Equals(FVector(2.0, 2.0, 1.0), 0.001));
     const FTransform FlatPlane = FTerrainBuilder::GetSurfacePlaneTransform(Field, FIntPoint(1, 3), 100.0f);
     TestTrue(TEXT("A flat cell's tile plane lies level at its height"), FlatPlane.GetLocation().Equals(FVector(100.0, 300.0, 200.0), 0.05) && FlatPlane.GetRotation().IsIdentity(0.001));
     return true;
@@ -177,6 +179,130 @@ bool FTerrainBuilderShadeTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The raised cell is alone in its shade"), Instances.Tops[FTerrainBuilder::GetShadeIndex(FIntPoint(2, 2), 3)].Num(), 1);
     TestEqual(TEXT("The other cells split across the two checker shades"), Instances.Tops[LowLight].Num() + Instances.Tops[LowDark].Num(), 15);
     TestEqual(TEXT("Only the raised cell needs a side"), Instances.Sides.Num(), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FTerrainBuilderRampSidesTest,
+    "GrantMoney.Terrain.Builder.RampSidesDoNotShareAPlane",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FTerrainBuilderRampSidesTest::RunTest(const FString& Parameters)
+{
+    constexpr int32 Size = 7;
+    constexpr float CellSize = 200.0f;
+    const FTerrainTheme Theme;
+
+    // Where a box ends on the given side, measured along Axis.
+    auto Face = [](const FTransform& Box, const FVector& Axis)
+    {
+        const double Half = 50.0 * (FMath::Abs(Axis | Box.GetUnitAxis(EAxis::X)) * Box.GetScale3D().X
+            + FMath::Abs(Axis | Box.GetUnitAxis(EAxis::Y)) * Box.GetScale3D().Y
+            + FMath::Abs(Axis | Box.GetUnitAxis(EAxis::Z)) * Box.GetScale3D().Z);
+        return (Box.GetLocation() | Axis) + Half;
+    };
+
+    for (const ETerrainRamp Direction : { ETerrainRamp::PlusX, ETerrainRamp::MinusX, ETerrainRamp::PlusY, ETerrainRamp::MinusY })
+    {
+        // A slope two cells wide standing free above the ground, so both its outer sides are open.
+        TArray<uint8> Mask;
+        Mask.Init(1, Size * Size);
+        FTerrainHeightField Field;
+        Field.InitFlat(Size, Size, Mask, 200.0f);
+        const bool bAlongX = Direction == ETerrainRamp::PlusX || Direction == ETerrainRamp::MinusX;
+        const FIntPoint First(3, 3);
+        const FIntPoint Second = First + (bAlongX ? FIntPoint(0, 1) : FIntPoint(1, 0));
+        for (const FIntPoint& Cell : { First, Second })
+        {
+            Field.SetCellHeight(Cell, 2);
+            Field.SetCellRamp(Cell, Direction, 0, 2);
+        }
+
+        FTerrainInstances Instances;
+        FTerrainBuilder::ComputeInstances(Field, CellSize, Theme, 100.0f, 0.0f, Instances);
+
+        const FVector Across = bAlongX ? FVector::RightVector : FVector::ForwardVector;
+        const double OuterEdge = -(First.X * CellSize - CellSize * 0.5);
+        const double Joint = First.X * CellSize + CellSize * 0.5;
+        int32 Greens = 0;
+        int32 Browns = 0;
+
+        auto Check = [&](const FTransform& Box, double Inset, int32& Count)
+        {
+            // Only the first ramp cell's boxes; its neighbours are flat ground without sides.
+            if (FVector2D(Box.GetLocation() - FVector(First.X * CellSize, First.Y * CellSize, 0.0)).Size() < 60.0)
+            {
+                ++Count;
+                TestEqual(TEXT("The open side has its own plane"), Face(Box, -Across), OuterEdge - Inset, 0.01);
+                TestEqual(TEXT("The side against the same ramp has no crack"), Face(Box, Across), Joint, 0.01);
+            }
+        };
+
+        for (const TArray<FTransform>& Shade : Instances.Tops)
+        {
+            for (const FTransform& Box : Shade)
+            {
+                Check(Box, 0.5, Greens);
+            }
+        }
+        for (const FTransform& Box : Instances.Sides)
+        {
+            Check(Box, 1.0, Browns);
+        }
+        TestEqual(TEXT("One green band"), Greens, 1);
+        TestEqual(TEXT("The brown under the slope and the column"), Browns, 2);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FTerrainBuilderSurfaceDataTest,
+    "GrantMoney.Terrain.Builder.BlocksKnowTheGroundAboveThem",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FTerrainBuilderSurfaceDataTest::RunTest(const FString& Parameters)
+{
+    // A hill of 3 steps with a ramp of one step on the ground next to it.
+    constexpr float CellSize = 200.0f;
+    FTerrainHeightField Field = TerrainBuilderTest::MakeField(6, 0);
+    for (int32 Y = 0; Y < 6; ++Y)
+    {
+        Field.SetCellHeight(FIntPoint(5, Y), 3);
+    }
+    Field.SetCellHeight(FIntPoint(2, 2), 2);
+    Field.SetCellRamp(FIntPoint(2, 2), ETerrainRamp::PlusY, 0, 1);
+
+    FTerrainInstances Instances;
+    FTerrainBuilder::ComputeInstances(Field, CellSize, FTerrainTheme(), 100.0f, 0.0f, Instances);
+    TestEqual(TEXT("Every side has a surface"), Instances.SideSurfaces.Num(), Instances.Sides.Num());
+
+    auto Check = [&](const FTransform& Box, const FVector& Surface)
+    {
+        const FVector Centre = Box.GetLocation();
+        const double Expected = Field.GetSurfaceHeight(Centre.X, Centre.Y, CellSize);
+        TestEqual(TEXT("The surface is the ground at that spot"), Surface.X + Surface.Y * Centre.X + Surface.Z * Centre.Y, Expected, 0.1);
+    };
+
+    for (int32 Index = 0; Index < Instances.Sides.Num(); ++Index)
+    {
+        Check(Instances.Sides[Index], Instances.SideSurfaces[Index]);
+    }
+    for (int32 Shade = 0; Shade < Instances.Tops.Num(); ++Shade)
+    {
+        TestEqual(TEXT("Every top has a surface"), Instances.TopSurfaces[Shade].Num(), Instances.Tops[Shade].Num());
+        for (int32 Index = 0; Index < Instances.Tops[Shade].Num(); ++Index)
+        {
+            Check(Instances.Tops[Shade][Index], Instances.TopSurfaces[Shade][Index]);
+        }
+    }
+
+    // Stone: full in the middle, none outside, and none at all without patches.
+    const TArray<FTerrainStonePatch> Patches = { { FVector(1000.0, 0.0, 500.0), 400.0f } };
+    TestEqual(TEXT("Full stone in the middle, whatever the height"), FTerrainBuilder::GetStoneAmount(FVector(1000.0, 0.0, 0.0), Patches), 1.0f);
+    const float Edge = FTerrainBuilder::GetStoneAmount(FVector(1300.0, 0.0, 0.0), Patches);
+    TestTrue(TEXT("Less towards the edge"), Edge > 0.0f && Edge < 1.0f);
+    TestEqual(TEXT("None outside"), FTerrainBuilder::GetStoneAmount(FVector(1401.0, 0.0, 0.0), Patches), 0.0f);
+    TestEqual(TEXT("None without patches"), FTerrainBuilder::GetStoneAmount(FVector::ZeroVector, {}), 0.0f);
     return true;
 }
 

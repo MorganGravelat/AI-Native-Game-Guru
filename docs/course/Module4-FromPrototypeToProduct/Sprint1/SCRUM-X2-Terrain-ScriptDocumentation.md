@@ -41,7 +41,7 @@ At the time of writing the first three apply. Nothing is "Developer reported" ye
 | A flat safe zone around the player start | `SafeZoneRadiusCells` | Test `Terrain.HeightField.SafeZoneIsFlat` |
 | Every part of the map can be reached | Ramps (walkable everywhere) or, with ramps off, one-step notches (jumpable everywhere) | Tests `Terrain.HeightField.EveryCellIsReachable` (25 seeds), `Terrain.HeightField.RealMapsAreReachable` (level 1 and Highlands, 8 seeds each) |
 | One place answers "how high is the ground here" | `FSpawnArena::GetGroundZAt`, `ATileMapRenderer::GetGroundHeightAt` (both ask the height field) | Tests `Terrain.HeightField.SurfaceHeightFollowsRamps`, `Terrain.World.HighlandsBuildsSolidGround` |
-| Drawn as blocks with instanced meshes, no buried blocks, solid for everything | `FTerrainBuilder` | Tests `Terrain.Builder.*` (3); `Terrain.World.HighlandsBuildsSolidGround` traces down onto every playable cell (1,879 of them) and lands within 1 cm of the reported height, ramps included |
+| Drawn as blocks with instanced meshes, no buried blocks, solid for everything | `FTerrainBuilder` | Tests `Terrain.Builder.*` (4); `Terrain.World.HighlandsBuildsSolidGround` traces down onto every playable cell (1,879 of them) and lands within 1 cm of the reported height, ramps included |
 | The flat pipeline is untouched; no terrain = Module 3 | `bGenerateTerrain` is off by default; nothing is applied without a selection | Tests `Terrain.World.FlatLevelIsUnchanged`, `Levels.Selection.AppliesToTheMapActors`, and the existing `Map.TileMapRenderer.*` tests unchanged |
 | `IsMapReady` only after the terrain is built | The terrain is built inside `BuildMap` before the flag is set | Test `Terrain.World.HighlandsBuildsSolidGround` |
 | Boundary wall still fences raised ground and is never climbed | The wall rises `WallHeight` above the tallest ground and keeps `NoClimbTag` | Test `Terrain.World.HighlandsBuildsSolidGround` |
@@ -73,7 +73,7 @@ Terrain is an optional layer on the existing map pipeline. A pure class turns (s
 | `Public/GrantMoneyLevelDefinition.h` | `FGrantMoneyLevelDefinition`: map number, hills on/off, terrain settings, theme. |
 | `Public/GrantMoneyLevelSelection.h`, `Private/GrantMoneyLevelSelection.cpp` | `UGrantMoneyLevelSelection` and the console commands. |
 | `Private/TerrainHeightFieldTests.cpp` | 6 tests. |
-| `Private/TerrainBuilderTests.cpp` | 3 tests. |
+| `Private/TerrainBuilderTests.cpp` | 4 tests. |
 | `Private/TerrainWorldTests.cpp` | 8 tests (renderer, spawner, climbing, drops, lunge, totems and props, camera). |
 | `Private/GeneratedFootprintTests.cpp` | 2 tests. |
 | `Private/GrantMoneyLevelSelectionTests.cpp` | 2 tests. |
@@ -287,6 +287,12 @@ The player's dash reuses the boss lunge's distance function. Adding "stop at cli
 ### 9.5 Measuring the rise at the wrong point
 The lunge's cliff check first compared the ground at the capsule's front with the ground at its centre one step back, which reads a ramp as a cliff for a wide boss. It now compares front with front.
 
+### 9.6 Little triangles flashing on the side of ramps
+
+Seen by the developer while running past a ramp: a dark triangle in the green edge, every two metres. The brown column under each ramp cell pokes into the green band at the cell's low end, and both sides lay in the same plane, so they fought for the same depth.
+
+Fixed in `FTerrainBuilder::ComputeInstances`: on a ramp's open sides the green band ends 0.5 cm and the brown 1 cm inside the cell's edge, so each has its own plane. Sides against the same ramp get no inset, or there would be cracks in the slope. Collision is unchanged. Test: `Terrain.Builder.RampSidesDoNotShareAPlane`. Not yet confirmed on screen.
+
 ## 10. Verification
 
 ### Performed
@@ -320,7 +326,7 @@ None of the following has been observed:
 - The camera near cliffs: whether the arm shortening is smooth or distracting, and whether hills hide the player.
 - Enemies in a real run: slimes climbing cliffs in numbers, the boss spawning and lunging on Highlands.
 - Totems and XP orbs on raised ground; pickups flying to the player across height.
-- Trees and rocks on Highlands. The AI cannot read which tile IDs the populator's rules in `PlayGame1` use; every Highlands cell has ground ID 1, so only rules that list ID 1 will scatter.
+- Trees and rocks on Highlands. The AI cannot read which tile IDs the populator's rules in `PlayGame1` use; every Highlands cell has ground ID 1, so only rules that list ID 1 will scatter. **Update:** Highlands now has its own scenery (SCRUM-X11 guide).
 - Whether the engine's `BasicShapeMaterial` draws on instanced meshes in a packaged build. In the Editor the engine adds that usage itself; a packaged build may need real materials in the theme.
 - Frame rate with the terrain and a full crowd.
 - The Editor viewport preview with **Generate Terrain** ticked.
@@ -343,7 +349,7 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 
 ## 11. Known Limitations
 
-- Enemies do not look for ramps. They walk straight at the player and climb what is in the way.
+- Enemies do not look for ramps. They walk straight at the player, go around what is quicker to walk around (SCRUM-X3, "Going around obstacles") and climb the rest.
 - Ramps are placed only where reachability needs one, so a plateau usually has one way up on foot (and any number of ways down).
 - The boss lunge is planned on the ground height; a boss already in the air is not handled specially.
 - The safe start is the best safe cell; if a prop blocks it the GameMode uses the next one, which may be just outside the centre of the flat zone.
@@ -373,6 +379,7 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 | 7 | Ran the whole suite once; fixed one wrong test expectation (§9.2). | Play checks left to the developer (§10 Pending). |
 | 8 | After the developer played Highlands and asked for a much larger level: let generated maps be up to 192 x 192 cells and enlarged Highlands (§13). | Developer asked for the larger map. |
 | 9 | The developer compared the map with Megabonk's forest and asked for large sprawling areas instead of many small rises and dips: added the Regions style and a top-down preview picture to check layouts without playing (§14). | Developer chose the look from screenshots. |
+| 10 | Doubled Highlands by making its cells 2 m wide instead of adding cells (§15). | Developer asked for twice the size, with wider ramps and areas. |
 
 ---
 
@@ -439,11 +446,12 @@ After playing the enlarged map, the developer compared it with the first forest 
 | Setting | Value | Effect |
 |---|---|---|
 | `Style` | Regions | Large flat areas. |
+| `CellScale` (level definition, §15) | 2 | Cells are 2 m wide, so the distances below are doubled from the first version. |
 | `RegionSizeCells` | 32 | About eight to ten areas on the 192 x 192 island. Larger = fewer, bigger areas. |
 | `CliffHeightSteps` | 3 | Every cliff is 3 m: cannot be jumped, enemies climb it in about 4 s. |
 | `MaxHeightSteps` | 9 | Four levels of ground: 0, 3, 6 and 9 m. |
-| `SlopeWidthCells` | 8 | Slopes are 8 m wide. |
-| `RampLengthCells` | 3 | Slopes rise 1 m per 3 m (about 18 degrees), so a slope between two levels is 9 m long. |
+| `SlopeWidthCells` | 8 | Slopes are 16 m wide (8 m before §15). |
+| `RampLengthCells` | 2 (3 before §15) | Slopes rise 1 m per 4 m (about 14 degrees), so a slope between two levels is 12 m long. |
 | `Roughness` | 0.25 | How ragged the cliff lines are. 0 = smooth curves. |
 
 **Checking a layout without playing.** `GrantMoney.TerrainPreview` (in Play) saves a top-down picture of the current level's terrain to `Game/Saved/TerrainPreview/`: lighter green is higher, dark lines are cliffs, sand is a slope, the white dot is the start. The test `Terrain.Preview.WritesHighlandsPictures` writes the same pictures for seeds 1337, 7 and 42 on every run. The AI used these to choose the values above: the first try (`RegionSizeCells` 44, tier mostly from the broad noise) gave only about five areas, with one covering half the island.
@@ -457,6 +465,80 @@ After playing the enlarged map, the developer compared it with the first forest 
 4. Do enemies reach you on every level (up slopes or climbing cliffs)?
 5. Does `GrantMoney.Highlands 7` give a clearly different layout?
 6. Does `GrantMoney.TerrainPreview` write a picture that matches what you see from above?
+
+---
+
+## 15. Update: Highlands twice as wide (December 2026)
+
+**Prompt:** "Can you change it so the difficulty and the round timer match up? And also can you double the size of the level that is experimental and generated? I want it to feel more sprawling so wider ramps and areas and do this by overall doubling the size for now."
+
+Highlands is now **384 m across instead of 192 m**, four times the ground. Every flat area, slope and cliff line is twice as wide. Heights are the same.
+
+**How.** The map still has 192 x 192 cells, but each cell is 2 m wide instead of 1 m. Doubling the number of cells would have meant about four times as many blocks and collision boxes; this way the count stays about the same.
+
+| File | Change |
+|---|---|
+| `Public/GrantMoneyLevelDefinition.h` | New `CellScale` (default 1). Highlands uses 2; the campaign levels keep 1. |
+| `Public/TileMapRenderer.h`, `.cpp` | `CellScale`; `GetCellSize()` now depends on it, and everything the renderer places uses it. |
+| `Private/EnemySpawnPlacement.cpp`, `MapCameraPawn.cpp`, `MapEnvironmentPopulator.cpp`, `TerrainBuilder.cpp` | Read the level's cell size instead of assuming 100. Props keep their own size and stand further apart. |
+| `Private/GrantMoneyLevelSelection.cpp` | `CellScale` 2; `RampLengthCells` 3 to 2. |
+
+| Highlands | Before | Now |
+|---|---|---|
+| Width of the map | 192 m | 384 m |
+| Typical flat area | about 32 m | about 64 m |
+| Slope width | 8 m | 16 m |
+| Length of a slope between two levels | 9 m | 12 m |
+| Steepness of a slope | 18 degrees | 14 degrees |
+
+With `RampLengthCells` left at 3 the slopes would have been 18 m long and only 9 degrees, too flat to slide down with any speed.
+
+**Tunable.** `CellScale` in `MakeDefaultDefinitions` (0.5 to 4). The reward totems stay at 12 (`RewardTotemCount`), so they are further apart.
+
+**A test that needed care.** `Terrain.World.HighlandsBuildsSolidGround` now builds the map with 2 m cells and also checks near each cell's corner. It first reported 64 ramp cells lower than expected. The ground was there: a shorter ray at the same spot, and rays 1 cm up or down the slope, hit it. Only a long ray down the exact centre line of a tilted slab slipped through, a rounding effect in the physics engine. The test now measures a few centimetres off the centre.
+
+**Verification.** Terrain, Map, Levels, Campaign, Run, Camera, Environment, Enemies, Boss and Rewards tests: **205 of 205**. Not verified in the Editor: how it looks and plays, loading time and frame rate.
+
+**Yes/no checks for the developer**
+1. Does Highlands feel sprawling, with room to fight on each level?
+2. Are the slopes wide, and still steep enough to slide down?
+3. Does it load and run as smoothly as before?
+4. Can you still find reward totems without a long search?
+
+---
+
+## 16. Update: Taller cliffs (December 2026)
+
+**Prompt:** "I would also like you to work on the verticality of the level before we start filling in assets and populating the environment properly come tomorrow. I want the level to feel taller so the cliffs don't just feel like slight raises in terrain more like the megabonk levels."
+
+| Highlands | Before | Now |
+|---|---|---|
+| Lowest cliff | 3 m | 8 m (the player is 1.8 m) |
+| Levels of ground | 0, 3, 6 and 9 m | 0, 8, 16 and 24 m |
+| Tallest single cliff | 9 m | 16 to 24 m, depending on the seed |
+| Slope between two levels | 12 m long, 14 degrees | 16 m long, 27 degrees |
+
+**How.** Only numbers in `MakeDefaultDefinitions`: `StepHeight` 100 to 200 cm, `CliffHeightSteps` 3 to 4, `MaxHeightSteps` 9 to 12. The steeper slopes are still easy to walk (the limit is 44 degrees) and give a much faster slide. The generator did not change: for four seeds on a full map, at most 1 of about 34,000 flat cells ended up between two levels.
+
+**What tall ground needed elsewhere**
+
+- Enemies climb 80 cm a second, so 8 m takes ten seconds. One that has climbed for three seconds and is still well below the player now sinks and comes up near them (SCRUM-X3 guide, last section).
+- `MaxShadedSteps` 8 to 12 and a weaker `HeightTint` (0.05), so the highest ground is lighter but not white.
+
+**Tunable.** `StepHeight` is the simplest knob: 250 gives 10 m cliffs and 32-degree slopes. The player's jump is 160 cm, so no step can be jumped.
+
+**A test that needed care.** `Terrain.World.HighlandsBuildsSolidGround` now builds the real level settings. It first reported wrong ground near 376 corners: its rays started above the boundary wall and hit the top of that at the edge of the map. They now start just above the ground.
+
+**Verification.** 367 of 367 tests passed for `GrantMoney.Run`, `Enemies`, `Levels`, `Campaign`, `Boss`, `Combat`, `Terrain`, `Map`, `Portal`, `Movement`, `Rewards` and `Weapons`. New: `Terrain.HeightField.HighlandsHasTallCliffsAndWaysUp`.
+
+**Known limit.** The boundary wall rises 3 m above the tallest ground all the way round, so it is now 27 m high (it was 12 m). From low ground near the edge that is a lot of plain wall.
+
+**Yes/no checks for the developer**
+1. Do the cliffs feel like cliffs now, from below and from above?
+2. Can you always find a slope up without a long detour?
+3. Is sliding down a slope fast and fun rather than out of control?
+4. Does the camera behave next to a tall cliff?
+5. Does the boundary wall bother you?
 
 ---
 
@@ -497,3 +579,5 @@ Save to `C:\Dev\Media\Module4\Sprint1\SCRUM-X2\` (outside the repository). Recor
 | `10b-SCRUM-X2-Terrain-ScriptDocumentation.png` | `show collision` on Highlands from an F8 view: the collision columns and a tilted ramp slab. `show collision` again to turn it off. |
 | `11-SCRUM-X2-Terrain-ScriptDocumentation.mp4` | Level 1 with hills: `GrantMoney.SetLevel 1` (the flat Module 3 map), hold; `GrantMoney.Hills 1`, hold on the same map with hills and its tile textures on top; `GrantMoney.Hills 0`, flat again. |
 | `12-SCRUM-X2-Terrain-ScriptDocumentation.mp4` | Live tuning in the Editor (not playing): with **TileMapRenderer** selected and **Generate Terrain** ticked, drag **Max Height Steps** from 4 to 1 and back, then **Plateau Bias** from 0 to 1, then change **Seed**, watching the viewport rebuild. Untick and don't save. |
+| `13-SCRUM-X2-Terrain-ScriptDocumentation.mp4` | Highlands at its new size: `GrantMoney.Highlands`, run across one flat area to its edge, then slide down a wide slope. Finish with an **F8** view from high up that shows the whole island. |
+| `14-SCRUM-X2-Terrain-ScriptDocumentation.mp4` | Taller: `GrantMoney.Highlands`. Stand at the foot of a tall cliff and look up, walk up a slope to the top, look back down, then slide all the way down again. |

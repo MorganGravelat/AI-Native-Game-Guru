@@ -85,6 +85,15 @@ ATileMapRenderer::ATileMapRenderer()
         TerrainColorMaterial = ColorMaterialFinder.Object;
     }
 
+    ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> ForestFinder(
+        TEXT("/Game/Environment/Terrain/MI_TerrainForest.MI_TerrainForest")
+    );
+
+    if (UMaterialInterface* Forest = ForestFinder.Get())
+    {
+        LevelSurfaceMaterials.Add(Forest);
+    }
+
     // Load the tile material we created in Content/Materials.
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(
         TEXT("/Game/Materials/M_Tile.M_Tile")
@@ -162,6 +171,7 @@ void ATileMapRenderer::PostEditChangeProperty(
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, GroundCollisionProfile)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, bGenerateTerrain)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, TerrainSettings)
+        || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, CellScale)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, TerrainTheme)
         || PropertyName == GET_MEMBER_NAME_CHECKED(ATileMapRenderer, bPreviewInEditor);
 
@@ -225,7 +235,7 @@ FVector ATileMapRenderer::GetCellWorldLocation(const FIntPoint& Cell) const
 {
     // Same grid-to-local conversion BuildMap uses for the tiles.
     return GetActorTransform().TransformPosition(
-        FVector(Cell.X * TileSize, Cell.Y * TileSize, 0.0f)
+        FVector(Cell.X * GetCellSize(), Cell.Y * GetCellSize(), 0.0f)
     );
 }
 
@@ -235,7 +245,7 @@ FVector ATileMapRenderer::GetCellSurfaceLocation(const FIntPoint& Cell) const
     const double Height = Terrain.IsValid() ? Terrain->GetCellSurfaceHeight(Cell) : 0.0;
 
     return GetActorTransform().TransformPosition(
-        FVector(Cell.X * TileSize, Cell.Y * TileSize, Height)
+        FVector(Cell.X * GetCellSize(), Cell.Y * GetCellSize(), Height)
     );
 }
 
@@ -322,7 +332,7 @@ double ATileMapRenderer::GetGroundHeightAt(const FVector2D& WorldXY) const
     }
 
     const FVector Local = MapToWorld.InverseTransformPosition(FVector(WorldXY.X, WorldXY.Y, MapToWorld.GetLocation().Z));
-    const double Height = Terrain->GetSurfaceHeight(Local.X, Local.Y, TileSize);
+    const double Height = Terrain->GetSurfaceHeight(Local.X, Local.Y, GetCellSize());
 
     return MapToWorld.TransformPosition(FVector(Local.X, Local.Y, Height)).Z;
 }
@@ -353,7 +363,9 @@ void ATileMapRenderer::ApplyLevelDefinition(const FGrantMoneyLevelDefinition& De
     bGenerateTerrain = Definition.bGenerateTerrain;
     TerrainSettings = Definition.Terrain;
     TerrainTheme = Definition.Theme;
+    CellScale = Definition.CellScale;
     CachedTerrain.Reset();
+    StonePatches.Reset();
 
     // A generated map is shaped here, before anything reads it: the player's start cell is picked from
     // the map data before the terrain is first asked for (SCRUM-X5).
@@ -362,6 +374,12 @@ void ATileMapRenderer::ApplyLevelDefinition(const FGrantMoneyLevelDefinition& De
         FMapArrays::SetGeneratedMapFootprint(LevelToRender, Definition.Footprint);
         FMapArrays::SetGeneratedMapSeed(LevelToRender, TerrainSettings.Seed);
     }
+}
+
+void ATileMapRenderer::SetStonePatches(const TArray<FTerrainStonePatch>& Patches)
+{
+    StonePatches = Patches;
+    FTerrainBuilder::ApplyStone(this, StonePatches);
 }
 
 void ATileMapRenderer::ClearGeneratedComponents()
@@ -399,8 +417,8 @@ void ATileMapRenderer::BuildGroundCollision(const TArray<FTransform>& TileTransf
     constexpr float GroundCollisionCubeSize = 100.0f;
 
     const FVector SlabScale(
-        TileSize / GroundCollisionCubeSize,
-        TileSize / GroundCollisionCubeSize,
+        GetCellSize() / GroundCollisionCubeSize,
+        GetCellSize() / GroundCollisionCubeSize,
         GroundCollisionThickness / GroundCollisionCubeSize
     );
 
@@ -547,7 +565,7 @@ void ATileMapRenderer::BuildMap()
 
             PlayableCellTransforms.Emplace(
                 FRotator::ZeroRotator,
-                FVector(X * TileSize, Y * TileSize, 0.0f),
+                FVector(X * GetCellSize(), Y * GetCellSize(), 0.0f),
                 FVector::OneVector
             );
 
@@ -659,15 +677,15 @@ void ATileMapRenderer::BuildMap()
 
             // Convert TileGen's grid position into an Unreal world position.
             const FVector TileLocation(
-                X * TileSize,
-                Y * TileSize,
+                X * GetCellSize(),
+                Y * GetCellSize(),
                 0.0f
             );
 
             // On terrain the tile lies on top of its block (tilted on a ramp).
             const FTransform TileTransform = Terrain.IsValid()
-                ? FTerrainBuilder::GetSurfacePlaneTransform(*Terrain, FIntPoint(X, Y), TileSize)
-                : FTransform(FRotator::ZeroRotator, TileLocation, FVector::OneVector);
+                ? FTerrainBuilder::GetSurfacePlaneTransform(*Terrain, FIntPoint(X, Y), GetCellSize())
+                : FTransform(FRotator::ZeroRotator, TileLocation, FVector(GetCellSize() / TileSize, GetCellSize() / TileSize, 1.0f));
 
             PendingTransforms.FindOrAdd(TileId).Add(TileTransform);
 
@@ -702,12 +720,13 @@ void ATileMapRenderer::BuildMap()
             TerrainTheme,
             BoundaryCubeMesh,
             TerrainColorMaterial,
-            TileSize,
+            GetCellSize(),
             GroundCollisionThickness,
             bGeneratedMap ? 0.0f : TileOverTerrainInset,
             GroundCollisionProfile,
             GeneratedComponentTag
         );
+        FTerrainBuilder::ApplyStone(this, StonePatches);
     }
     else if (bGenerateGroundCollision)
     {
@@ -737,7 +756,7 @@ void ATileMapRenderer::BuildMap()
             MapData,
             BoundaryCubeMesh,
             WallMaterial,
-            TileSize,
+            GetCellSize(),
             WallHeight,
             WallThickness,
             GeneratedComponentTag,

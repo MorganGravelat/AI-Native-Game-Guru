@@ -119,6 +119,12 @@ struct GRANTMONEY_API FTerrainTheme
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme", meta = (ClampMin = "1.0", ClampMax = "100.0", Units = "cm"))
 	float TopBandThickness = 20.0f;
 
+	// Optional: one material for the whole ground, tops and cliffs, that tells them apart itself (such as
+	// MI_TerrainForest). Replaces the colours and tints. The blocks give it the ground height above every
+	// point and the stone amount (see FTerrainBuilder::NumSurfaceData). Top/Side Material below still win.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	TSoftObjectPtr<UMaterialInterface> SurfaceMaterial;
+
 	// Optional real material for the tops. Replaces TopColor and the tints. Must enable
 	// "Used with Instanced Static Meshes".
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
@@ -136,6 +142,16 @@ struct GRANTMONEY_API FTerrainTheme
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme", meta = (EditCondition = "bTintBoundaryWall"))
 	FLinearColor WallColor = FLinearColor(0.30f, 0.30f, 0.32f);
+};
+
+// A round patch of stone paving on the ground, for a Surface Material that shows it.
+struct FTerrainStonePatch
+{
+	// World position of the middle. Only X and Y count.
+	FVector Location = FVector::ZeroVector;
+
+	// Full stone out to half of this, then less and less to none at the edge.
+	float Radius = 0.0f;
 };
 
 // The outline a generated map's playable area is cut to (SCRUM-X5).

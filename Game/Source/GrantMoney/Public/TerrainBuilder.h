@@ -7,6 +7,7 @@
 class AActor;
 class USceneComponent;
 class UStaticMesh;
+class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 
 // The instances that draw and collide one terrain, as transforms relative to the map's root. Every
@@ -22,6 +23,11 @@ struct GRANTMONEY_API FTerrainInstances
 
 	// The cliff faces: one column per cell that stands above a neighbour. Buried cells get none.
 	TArray<FTransform> Sides;
+
+	// For every top and side above, in the same order: the ground surface over it as (Height, SlopeX,
+	// SlopeY), relative to the map's root. The surface at (X, Y) is Height + SlopeX * X + SlopeY * Y.
+	TArray<TArray<FVector>> TopSurfaces;
+	TArray<FVector> SideSurfaces;
 
 	int32 CountTops() const;
 	int32 CountVisible() const { return CountTops() + Sides.Num(); }
@@ -45,7 +51,7 @@ class GRANTMONEY_API FTerrainBuilder
 {
 public:
 	// Shades of top colour: two (the checker pattern) per step of height, up to MaxShadedSteps.
-	static constexpr int32 MaxShadedSteps = 8;
+	static constexpr int32 MaxShadedSteps = 12;
 	static int32 GetShadeCount() { return (MaxShadedSteps + 1) * 2; }
 	static int32 GetShadeIndex(const FIntPoint& Cell, int32 HeightSteps);
 	static FLinearColor GetShadeColor(const FTerrainTheme& Theme, int32 ShadeIndex);
@@ -74,6 +80,23 @@ public:
 		float TopInset,
 		FName CollisionProfile,
 		FName GeneratedTag);
+
+	// What each block tells a theme's Surface Material, as per-instance custom data:
+	// 0..2 = the ground surface over it in the world (height at the origin, slope along X, slope along Y),
+	//        so the material knows how far below its own cliff's top a point is, at any elevation;
+	// 3..6 = stone amount (0..1) at the block's corners (-X-Y, +X-Y, -X+Y, +X+Y in its own space).
+	static constexpr int32 NumSurfaceData = 7;
+	static constexpr int32 FirstStoneData = 3;
+
+	// Stone amount at a world position: the strongest patch there.
+	static float GetStoneAmount(const FVector& WorldLocation, const TArray<FTerrainStonePatch>& Patches);
+
+	// Writes the patches into the tops Build made on this actor (nothing if they have no Surface Material).
+	// Replaces earlier patches. Returns how many blocks show stone.
+	static int32 ApplyStone(AActor* Owner, const TArray<FTerrainStonePatch>& Patches);
+
+	// ComponentTags entry on tops that carry surface data.
+	static const FName SurfaceTopsTag;
 
 	// ComponentTags entry on the hidden collision component, so tests and tools can find it.
 	static const FName CollisionComponentTag;

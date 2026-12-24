@@ -89,6 +89,11 @@ public:
     UPROPERTY(EditAnywhere, Category = "Terrain", meta = (EditCondition = "bGenerateTerrain"))
     FTerrainSettings TerrainSettings;
 
+    // How much wider each cell is than 100 units: 2 makes the whole map twice as wide and as long.
+    // Set by the level definition. Heights do not change.
+    UPROPERTY(EditAnywhere, Category = "Map", meta = (ClampMin = "0.5", ClampMax = "4.0"))
+    float CellScale = 1.0f;
+
     // Colours (or real materials) of the terrain blocks.
     UPROPERTY(EditAnywhere, Category = "Terrain")
     FTerrainTheme TerrainTheme;
@@ -137,11 +142,15 @@ public:
     // to a map that is already built.
     void ApplyLevelDefinition(const FGrantMoneyLevelDefinition& Definition);
 
+    // Stone paving on the ground, for a theme with a Surface Material. Kept through a rebuild, replaced by
+    // the next call, and dropped when another level is applied. The scenery calls it for its ruins.
+    void SetStonePatches(const TArray<FTerrainStonePatch>& Patches);
+
     // How far the visible block tops sit below the surface when tile textures are drawn on them.
     static constexpr float TileOverTerrainInset = 1.5f;
 
     // Width of one map cell in Unreal units (the grid spacing GetCellWorldLocation uses).
-    static float GetCellSize() { return TileSize; }
+    float GetCellSize() const { return TileSize * FMath::Max(0.1f, CellScale); }
 
     // True once the map, its ground collision and its walls have been built (at BeginPlay in a
     // game world). False before that, after the map is cleared, and when the build failed.
@@ -183,6 +192,10 @@ private:
     UPROPERTY()
     TObjectPtr<UMaterialInterface> TerrainColorMaterial;
 
+    // Terrain surface materials the level definitions name by path. Held here so a packaged game has them.
+    UPROPERTY()
+    TArray<TObjectPtr<UMaterialInterface>> LevelSurfaceMaterials;
+
     // Base material containing the "TileTexture" parameter.
     UPROPERTY()
     TObjectPtr<UMaterialInterface> TileBaseMaterial;
@@ -205,6 +218,8 @@ private:
     bool bConstructedDuringEdit = false;
 #endif
 
+    TArray<FTerrainStonePatch> StonePatches;
+
     // Set at the end of a successful BuildMap, cleared by ClearGeneratedComponents.
     bool bMapReady = false;
 
@@ -215,6 +230,7 @@ private:
     mutable bool bCachedTerrainHills = false;
 
     // Unreal uses centimeters.
-    // The built-in plane is approximately 100 x 100 Unreal units.
+    // The built-in plane is approximately 100 x 100 Unreal units. The width of a cell at CellScale 1:
+    // use GetCellSize() for anything placed on the map.
     static constexpr float TileSize = 100.0f;
 };

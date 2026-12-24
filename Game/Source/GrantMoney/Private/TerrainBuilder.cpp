@@ -8,6 +8,7 @@
 #include "Materials/MaterialInterface.h"
 
 const FName FTerrainBuilder::CollisionComponentTag(TEXT("GrantMoney.TerrainCollision"));
+const FName FTerrainBuilder::SurfaceTopsTag(TEXT("GrantMoney.TerrainSurfaceTops"));
 
 namespace
 {
@@ -36,6 +37,20 @@ namespace
 			FVector(CellSize / CubeSize, CellSize / CubeSize, (Top - Bottom) / CubeSize));
 	}
 
+	// How far the open sides of a ramp sit inside the cell's edge. A ramp's green band, the brown under it
+	// and the flat blocks it joins overlap where the slope starts and ends. With all their sides in one
+	// plane they would fight for the same depth and flicker, so each gets a plane of its own.
+	constexpr double RampTopSideInset = 0.5;
+	constexpr double RampFillSideInset = 1.0;
+
+	// Which of a ramp cell's two sides (along the slab's own -Y and +Y) are open. A side against more of the
+	// same ramp, or against something at least as high, is not, and gets no inset: that would leave a crack.
+	struct FRampSides
+	{
+		bool bOpenMinus = false;
+		bool bOpenPlus = false;
+	};
+
 	// The geometry of one ramp cell's slope.
 	struct FRampSlope
 	{
@@ -46,13 +61,26 @@ namespace
 		double Rise = 0.0;
 
 		// A slab lying in the slope, between two depths below its surface.
-		FTransform MakeSlab(float CellSize, double DepthFrom, double DepthTo) const
+		FTransform MakeSlab(float CellSize, double DepthFrom, double DepthTo, const FRampSides& Sides = FRampSides(), double SideInset = 0.0) const
 		{
+			const double Minus = Sides.bOpenMinus ? SideInset : 0.0;
+			const double Plus = Sides.bOpenPlus ? SideInset : 0.0;
 			return FTransform(
 				Rotation,
-				SurfaceCentre - Normal * ((DepthFrom + DepthTo) * 0.5),
-				FVector(SlopeLength / CubeSize, CellSize / CubeSize, (DepthTo - DepthFrom) / CubeSize));
+				SurfaceCentre - Normal * ((DepthFrom + DepthTo) * 0.5) + Across() * ((Minus - Plus) * 0.5),
+				FVector(SlopeLength / CubeSize, (CellSize - Minus - Plus) / CubeSize, (DepthTo - DepthFrom) / CubeSize));
 		}
+
+		// The surface as (Height, SlopeX, SlopeY); see FTerrainInstances::TopSurfaces.
+		FVector GetSurface() const
+		{
+			const double SlopeX = -Normal.X / Normal.Z;
+			const double SlopeY = -Normal.Y / Normal.Z;
+			return FVector(SurfaceCentre.Z - SlopeX * SurfaceCentre.X - SlopeY * SurfaceCentre.Y, SlopeX, SlopeY);
+		}
+
+		// Level, across the slope: the slab's own +Y.
+		FVector Across() const { return Rotation.RotateVector(FVector::RightVector); }
 	};
 
 	FRampSlope MakeRampSlope(const FTerrainHeightField& Field, const FIntPoint& Cell, float CellSize)
@@ -69,6 +97,37 @@ namespace
 		Slope.Normal = Slope.Rotation.RotateVector(FVector::UpVector);
 		Slope.SurfaceCentre = FVector(Cell.X * CellSize, Cell.Y * CellSize, (Low + High) * 0.5);
 		return Slope;
+	}
+
+	FRampSides FindOpenSides(const FTerrainHeightField& Field, const FIntPoint& Cell, const FRampSlope& Slope)
+	{
+		const FVector Across = Slope.Across();
+		const FIntPoint Offset(FMath::RoundToInt32(Across.X), FMath::RoundToInt32(Across.Y));
+
+		auto IsOpen = [&Field, &Cell](const FIntPoint& Neighbour)
+		{
+			const bool bSameRamp = Field.IsPlayable(Neighbour) && Field.GetCell(Neighbour).Ramp == Field.GetCell(Cell).Ramp
+				&& FMath::IsNearlyEqual(Field.GetLowSteps(Neighbour), Field.GetLowSteps(Cell));
+			return !bSameRamp && (!Field.IsPlayable(Neighbour) || Field.GetLowSteps(Neighbour) < Field.GetHighSteps(Cell));
+		};
+
+		FRampSides Sides;
+		Sides.bOpenMinus = IsOpen(Cell - Offset);
+		Sides.bOpenPlus = IsOpen(Cell + Offset);
+		return Sides;
+	}
+
+	// The column under a ramp cell, with the same open sides as the slope above it.
+	FTransform MakeRampColumn(const FIntPoint& Cell, float CellSize, double Bottom, double Top, const FRampSlope& Slope, const FRampSides& Sides)
+	{
+		const double Minus = Sides.bOpenMinus ? RampFillSideInset : 0.0;
+		const double Plus = Sides.bOpenPlus ? RampFillSideInset : 0.0;
+		const FVector Across = Slope.Across();
+
+		FTransform Column = MakeColumn(Cell, CellSize, Bottom, Top);
+		Column.AddToTranslation(Across * ((Minus - Plus) * 0.5));
+		Column.SetScale3D(Column.GetScale3D() - Across.GetAbs() * ((Minus + Plus) / CubeSize));
+		return Column;
 	}
 }
 
@@ -102,18 +161,19 @@ FTransform FTerrainBuilder::GetSurfacePlaneTransform(const FTerrainHeightField& 
 {
 	if (!Field.IsValid() || !Field.IsRamp(Cell))
 	{
-		return FTransform(FRotator::ZeroRotator, FVector(Cell.X * CellSize, Cell.Y * CellSize, Field.GetCellSurfaceHeight(Cell)), FVector::OneVector);
+		return FTransform(FRotator::ZeroRotator, FVector(Cell.X * CellSize, Cell.Y * CellSize, Field.GetCellSurfaceHeight(Cell)), FVector(CellSize / CubeSize, CellSize / CubeSize, 1.0));
 	}
 
 	// Stretched along the slope so it still covers the whole cell seen from above.
 	const FRampSlope Slope = MakeRampSlope(Field, Cell, CellSize);
-	return FTransform(Slope.Rotation, Slope.SurfaceCentre, FVector(Slope.SlopeLength / CellSize, 1.0, 1.0));
+	return FTransform(Slope.Rotation, Slope.SurfaceCentre, FVector(Slope.SlopeLength / CubeSize, CellSize / CubeSize, 1.0));
 }
 
 void FTerrainBuilder::ComputeInstances(const FTerrainHeightField& Field, float CellSize, const FTerrainTheme& Theme, float CollisionDepth, float TopInset, FTerrainInstances& OutInstances)
 {
 	OutInstances = FTerrainInstances();
 	OutInstances.Tops.SetNum(GetShadeCount());
+	OutInstances.TopSurfaces.SetNum(GetShadeCount());
 
 	if (!Field.IsValid() || CellSize <= 0.0f)
 	{
@@ -158,24 +218,93 @@ void FTerrainBuilder::ComputeInstances(const FTerrainHeightField& Field, float C
 				// Thick enough to fill the wedge under the slope down to the cell's low surface.
 				const double Fill = FMath::Max(Slope.Rise, 10.0);
 				OutInstances.Collision.Add(Slope.MakeSlab(CellSize, 0.0, FMath::Max(Fill, 20.0)));
-				OutInstances.Tops[Shade].Add(Slope.MakeSlab(CellSize, Inset, Band));
-				OutInstances.Sides.Add(Slope.MakeSlab(CellSize, Band, Band + Fill));
+				const FRampSides OpenSides = FindOpenSides(Field, Cell, Slope);
+				OutInstances.Tops[Shade].Add(Slope.MakeSlab(CellSize, Inset, Band, OpenSides, RampTopSideInset));
+				OutInstances.TopSurfaces[Shade].Add(Slope.GetSurface());
+				OutInstances.Sides.Add(Slope.MakeSlab(CellSize, Band, Band + Fill, OpenSides, RampFillSideInset));
+				OutInstances.SideSurfaces.Add(Slope.GetSurface());
 
 				if (LowestNeighbour < Low - UE_DOUBLE_KINDA_SMALL_NUMBER)
 				{
-					OutInstances.Sides.Add(MakeColumn(Cell, CellSize, LowestNeighbour, Low));
+					OutInstances.Sides.Add(MakeRampColumn(Cell, CellSize, LowestNeighbour, Low, Slope, OpenSides));
+					OutInstances.SideSurfaces.Add(Slope.GetSurface());
 				}
 				continue;
 			}
 
 			OutInstances.Tops[Shade].Add(MakeColumn(Cell, CellSize, Low - Band, Low - Inset));
+			OutInstances.TopSurfaces[Shade].Add(FVector(Low, 0.0, 0.0));
 
 			if (LowestNeighbour < Low - Band - UE_DOUBLE_KINDA_SMALL_NUMBER)
 			{
 				OutInstances.Sides.Add(MakeColumn(Cell, CellSize, LowestNeighbour, Low - Band));
+				OutInstances.SideSurfaces.Add(FVector(Low, 0.0, 0.0));
 			}
 		}
 	}
+}
+
+float FTerrainBuilder::GetStoneAmount(const FVector& WorldLocation, const TArray<FTerrainStonePatch>& Patches)
+{
+	float Amount = 0.0f;
+	for (const FTerrainStonePatch& Patch : Patches)
+	{
+		if (Patch.Radius > 0.0f)
+		{
+			const float Distance = static_cast<float>(FVector::Dist2D(WorldLocation, Patch.Location));
+			Amount = FMath::Max(Amount, 1.0f - FMath::SmoothStep(Patch.Radius * 0.5f, Patch.Radius, Distance));
+		}
+	}
+	return Amount;
+}
+
+int32 FTerrainBuilder::ApplyStone(AActor* Owner, const TArray<FTerrainStonePatch>& Patches)
+{
+	int32 StoneBlocks = 0;
+	if (!Owner)
+	{
+		return StoneBlocks;
+	}
+
+	TInlineComponentArray<UInstancedStaticMeshComponent*> Components(Owner);
+	for (UInstancedStaticMeshComponent* Component : Components)
+	{
+		if (!Component->ComponentHasTag(SurfaceTopsTag) || Component->NumCustomDataFloats != NumSurfaceData)
+		{
+			continue;
+		}
+
+		bool bChanged = false;
+		for (int32 Index = 0; Index < Component->GetInstanceCount(); ++Index)
+		{
+			FTransform Block;
+			Component->GetInstanceTransform(Index, Block, true);
+
+			bool bStone = false;
+			for (int32 Corner = 0; Corner < 4; ++Corner)
+			{
+				const FVector Local((Corner & 1) ? 50.0 : -50.0, (Corner & 2) ? 50.0 : -50.0, 50.0);
+				const float Amount = GetStoneAmount(Block.TransformPosition(Local), Patches);
+				const int32 Slot = FirstStoneData + Corner;
+				bStone |= Amount > 0.0f;
+
+				// Most of the map has no stone before or after, so only real changes are written.
+				if (Component->PerInstanceSMCustomData[Index * NumSurfaceData + Slot] != Amount)
+				{
+					Component->SetCustomDataValue(Index, Slot, Amount, false);
+					bChanged = true;
+				}
+			}
+			StoneBlocks += bStone ? 1 : 0;
+		}
+
+		if (bChanged)
+		{
+			Component->MarkRenderStateDirty();
+		}
+	}
+
+	return StoneBlocks;
 }
 
 FTerrainBuildStats FTerrainBuilder::Build(
@@ -201,6 +330,53 @@ FTerrainBuildStats FTerrainBuilder::Build(
 
 	FTerrainInstances Instances;
 	ComputeInstances(Field, CellSize, Theme, CollisionDepth, TopInset, Instances);
+
+	// One material for everything: the shades mean nothing to it, so all tops go in one component.
+	UMaterialInterface* SurfaceMaterial = Theme.SurfaceMaterial.LoadSynchronous();
+	UMaterialInterface* TopMaterial = Theme.TopMaterial ? Theme.TopMaterial.Get() : SurfaceMaterial;
+	UMaterialInterface* SideMaterial = Theme.SideMaterial ? Theme.SideMaterial.Get() : SurfaceMaterial;
+
+	if (TopMaterial)
+	{
+		for (int32 Shade = 1; Shade < Instances.Tops.Num(); ++Shade)
+		{
+			Instances.Tops[0].Append(Instances.Tops[Shade]);
+			Instances.TopSurfaces[0].Append(Instances.TopSurfaces[Shade]);
+			Instances.Tops[Shade].Reset();
+			Instances.TopSurfaces[Shade].Reset();
+		}
+	}
+
+	// Adds the blocks, with the ground surface over each if a Surface Material needs it.
+	const FTransform RootToWorld = Parent->GetComponentTransform();
+	auto AddBlocks = [&RootToWorld](UHierarchicalInstancedStaticMeshComponent* Component, const TArray<FTransform>& Transforms, const TArray<FVector>& Surfaces, bool bSurfaceData)
+	{
+		if (bSurfaceData)
+		{
+			Component->SetNumCustomDataFloats(NumSurfaceData);
+		}
+
+		Component->AddInstances(Transforms, false);
+
+		if (bSurfaceData)
+		{
+			float Data[NumSurfaceData] = {};
+			for (int32 Index = 0; Index < Surfaces.Num(); ++Index)
+			{
+				// The surface plane, moved into the world with the map.
+				const FVector& Surface = Surfaces[Index];
+				const FVector Point = RootToWorld.TransformPosition(FVector(0.0, 0.0, Surface.X));
+				const FVector Normal = RootToWorld.TransformVectorNoScale(FVector(-Surface.Y, -Surface.Z, 1.0));
+				const double SlopeX = -Normal.X / Normal.Z;
+				const double SlopeY = -Normal.Y / Normal.Z;
+				Data[0] = static_cast<float>(Point.Z - SlopeX * Point.X - SlopeY * Point.Y);
+				Data[1] = static_cast<float>(SlopeX);
+				Data[2] = static_cast<float>(SlopeY);
+				Component->SetCustomData(Index, MakeArrayView(Data, NumSurfaceData), false);
+			}
+			Component->MarkRenderStateDirty();
+		}
+	};
 
 	auto AddComponent = [&](const TCHAR* BaseName, const TArray<FTransform>& Transforms) -> UHierarchicalInstancedStaticMeshComponent*
 	{
@@ -260,9 +436,9 @@ FTerrainBuildStats FTerrainBuilder::Build(
 	if (UHierarchicalInstancedStaticMeshComponent* Sides = AddComponent(TEXT("TerrainSides"), Instances.Sides))
 	{
 		Sides->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		ApplyColor(Sides, Theme.SideMaterial, Theme.SideColor);
+		ApplyColor(Sides, SideMaterial, Theme.SideColor);
 		Sides->RegisterComponent();
-		Sides->AddInstances(Instances.Sides, false);
+		AddBlocks(Sides, Instances.Sides, Instances.SideSurfaces, SurfaceMaterial && SideMaterial == SurfaceMaterial);
 		Stats.SideInstances = Instances.Sides.Num();
 	}
 
@@ -271,9 +447,14 @@ FTerrainBuildStats FTerrainBuilder::Build(
 		if (UHierarchicalInstancedStaticMeshComponent* Tops = AddComponent(*FString::Printf(TEXT("TerrainTops_%d"), Shade), Instances.Tops[Shade]))
 		{
 			Tops->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			ApplyColor(Tops, Theme.TopMaterial, GetShadeColor(Theme, Shade));
+			ApplyColor(Tops, TopMaterial, GetShadeColor(Theme, Shade));
+			const bool bSurfaceData = SurfaceMaterial && TopMaterial == SurfaceMaterial;
+			if (bSurfaceData)
+			{
+				Tops->ComponentTags.AddUnique(SurfaceTopsTag);
+			}
 			Tops->RegisterComponent();
-			Tops->AddInstances(Instances.Tops[Shade], false);
+			AddBlocks(Tops, Instances.Tops[Shade], Instances.TopSurfaces[Shade], bSurfaceData);
 			Stats.TopInstances += Instances.Tops[Shade].Num();
 		}
 	}

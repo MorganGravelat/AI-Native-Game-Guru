@@ -8,6 +8,7 @@
 #include "EnemyBase.h"
 #include "EnemySpawnPlacement.h"
 #include "EnemySpawner.h"
+#include "GrantMoneyLevelSelection.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -128,6 +129,17 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
         return false;
     }
 
+    // The real level: its cell size, its step height and its cliffs. Only the seed is the test's own.
+    for (const FGrantMoneyLevelDefinition& Definition : UGrantMoneyLevelSelection::MakeDefaultDefinitions())
+    {
+        if (Definition.Id == UGrantMoneyLevelSelection::HighlandsId)
+        {
+            Renderer->CellScale = Definition.CellScale;
+            Renderer->TerrainSettings = Definition.Terrain;
+            Renderer->TerrainSettings.Seed = 21;
+        }
+    }
+
     // The heights exist before the map is built: the player is spawned on them before BeginPlay.
     TestFalse(TEXT("Not ready before play begins"), Renderer->IsMapReady());
     TestTrue(TEXT("The level has terrain"), Renderer->HasTerrain());
@@ -137,6 +149,8 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
     {
         return false;
     }
+
+    TestEqual(TEXT("The arena knows the cells are 2 m wide"), Arena.CellSize, 200.0f);
 
     const TArray<FIntPoint> SafeCells = FPlayerSpawnResolver::FindSafeStartCells(Arena.Map);
     if (!TestFalse(TEXT("The island has safe start cells"), SafeCells.IsEmpty()))
@@ -177,7 +191,8 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
     int32 Raised = 0;
     int32 Ramps = 0;
     int32 Wrong = 0;
-    const double Top = (Arena.Terrain->GetMaxHeightSteps() + 2) * 100.0;
+    int32 WrongCorners = 0;
+    const double Top = (Arena.Terrain->GetMaxHeightSteps() + 2) * Arena.GetTerrainStepHeight();
 
     for (int32 X = 0; X < Arena.Map.Width; ++X)
     {
@@ -189,7 +204,10 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
                 continue;
             }
 
-            const FVector Surface = Arena.GetCellSurfaceLocation(Cell);
+            // A few cm off the centre: a long ray down the exact centre line of a tilted slab can slip past it
+            // (rounding in the physics engine; a shorter ray at the same spot, or one 1 cm away, hits).
+            FVector Surface = Arena.GetCellSurfaceLocation(Cell) + FVector(3.0, 7.0, 0.0);
+            Surface.Z = Arena.GetGroundZAt(Surface);
             FHitResult Hit;
             const bool bHit = World->LineTraceSingleByChannel(Hit, FVector(Surface.X, Surface.Y, Top), FVector(Surface.X, Surface.Y, -200.0), ECC_Visibility);
             if (!bHit || FMath::Abs(Hit.ImpactPoint.Z - Surface.Z) > 1.0)
@@ -201,6 +219,13 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
                 }
             }
 
+            // And near the cell's corner, so wide cells leave no gaps between blocks. From just above the ground: at the
+            // edge of the map the boundary wall stands over the corner.
+            const FVector Corner = Surface + FVector(0.45, 0.45, 0.0) * Arena.CellSize;
+            const double CornerZ = Arena.GetGroundZAt(Corner);
+            const bool bCornerHit = World->LineTraceSingleByChannel(Hit, FVector(Corner.X, Corner.Y, CornerZ + 100.0), FVector(Corner.X, Corner.Y, -200.0), ECC_Visibility);
+            WrongCorners += (!bCornerHit || FMath::Abs(Hit.ImpactPoint.Z - CornerZ) > 1.0) ? 1 : 0;
+
             ++Checked;
             Raised += Surface.Z > 50.0 ? 1 : 0;
             Ramps += Arena.Terrain->IsRamp(Cell) ? 1 : 0;
@@ -208,6 +233,7 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
     }
 
     TestEqual(TEXT("Every cell's ground is where the height query says"), Wrong, 0);
+    TestEqual(TEXT("Near the corners too"), WrongCorners, 0);
     TestTrue(TEXT("The island is a big play area"), Checked > 1200);
     TestTrue(TEXT("Much of it is raised"), Raised > 200);
     TestTrue(TEXT("It has ramps"), Ramps > 0);
@@ -221,7 +247,7 @@ bool FTerrainWorldHighlandsTest::RunTest(const FString& Parameters)
         Walls->GetInstanceTransform(0, Segment, false);
         const double WallTop = Segment.GetLocation().Z + Segment.GetScale3D().Z * 50.0;
         TestEqual(TEXT("The wall stands on the tile plane"), Segment.GetLocation().Z - Segment.GetScale3D().Z * 50.0, 0.0, 0.01);
-        TestEqual(TEXT("and tops out WallHeight above the tallest ground"), WallTop, Arena.Terrain->GetMaxHeightSteps() * 100.0 + Renderer->WallHeight, 0.01);
+        TestEqual(TEXT("and tops out WallHeight above the tallest ground"), WallTop, static_cast<double>(Arena.Terrain->GetMaxHeightSteps() * Arena.GetTerrainStepHeight() + Renderer->WallHeight), 0.01);
     }
 
     // A different seed rebuilds a different island, and ends ready again.

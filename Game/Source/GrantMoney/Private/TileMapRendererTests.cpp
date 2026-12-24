@@ -49,7 +49,7 @@ bool FTileMapRendererReadyTest::RunTest(const FString& Parameters)
     }
 
     TestTrue(TEXT("Ready once BeginPlay has built the map"), Renderer->IsMapReady());
-    TestEqual(TEXT("Cell size matches the grid spacing"), ATileMapRenderer::GetCellSize(), 100.0f);
+    TestEqual(TEXT("Cell size matches the grid spacing"), Renderer->GetCellSize(), 100.0f);
 
     FSpawnArena Arena;
     TestTrue(TEXT("An arena can be built from the renderer"), FSpawnArena::FromRenderer(Renderer, Arena));
