@@ -12,6 +12,7 @@
 #include "EnemySpawner.h"
 #include "FlyerEnemy.h"
 #include "SpitterEnemy.h"
+#include "EnemyTuningSettings.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -238,6 +239,22 @@ bool FEnemySpawnerDifficultyRampTest::RunTest(const FString& Parameters)
     Run->StartRun();
     Run->AdvanceRun(50.0f);
     TestEqual(TEXT("Difficulty follows the run controller's elapsed time"), Spawner->GetDifficultyAlpha(), 0.5f, 0.001f);
+
+    // The ramp is as long as the round timer, whatever the spawner's own number says.
+    for (const float Round : { 180.0f, 210.0f, 600.0f })
+    {
+        Run->RunDurationSeconds = Round;
+        TestEqual(TEXT("The ramp is the round"), Spawner->GetRampSeconds(), Round);
+        Spawner->SetElapsedSecondsOverride(Round * 0.5f);
+        TestEqual(TEXT("Half the round: half the difficulty"), Spawner->GetDifficultyAlpha(), 0.5f, 0.001f);
+        Spawner->SetElapsedSecondsOverride(Round - 1.0f);
+        TestTrue(TEXT("Still rising a second before the boss"), Spawner->GetDifficultyAlpha() < 1.0f);
+        Spawner->SetElapsedSecondsOverride(Round);
+        TestEqual(TEXT("At its hardest as the timer ends"), Spawner->GetDifficultyAlpha(), 1.0f);
+    }
+
+    Spawner->bMatchRoundTimer = false;
+    TestEqual(TEXT("Switched off: the spawner's own ramp"), Spawner->GetRampSeconds(), 100.0f);
     return true;
 }
 
@@ -780,7 +797,8 @@ bool FEnemySpawnerDefaultRosterTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Slimes still spawn late"), Counts.FindRef(ASlimeEnemy::StaticClass()) > 0);
     for (int32 Index = 1; Index < Roster.Num(); ++Index)
     {
-        const int32 Count = Counts.FindRef(Roster[Index].EnemyClass.Get());
+        // The Blueprint from Project Settings > Enemy Tuning is what spawns for a C++ entry.
+        const int32 Count = Counts.FindRef(UEnemyTuningSettings::Resolve(Roster[Index].EnemyClass).Get());
         TestTrue(FString::Printf(TEXT("%s appears late in the run (%d)"), *Roster[Index].EnemyClass->GetName(), Count), Count > 0);
         TestTrue(FString::Printf(TEXT("%s stays within its cap of %d (%d)"), *Roster[Index].EnemyClass->GetName(), Roster[Index].MaxAlive, Count), Count <= Roster[Index].MaxAlive);
         TestEqual(TEXT("The spawner's own count agrees"), Spawner->GetActiveEnemyCountOfClass(Roster[Index].EnemyClass), Count);
@@ -830,7 +848,7 @@ bool FEnemySpawnerRosterPackTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Four enemies in the world"), Pack.Num(), 4);
     for (const AEnemyBase* Member : Pack)
     {
-        TestTrue(TEXT("All flyers"), Member->GetClass() == AFlyerEnemy::StaticClass());
+        TestTrue(TEXT("All flyers"), Member->IsA<AFlyerEnemy>());
         TestTrue(TEXT("Each one emerges like any spawned enemy"), Member->IsEmerging());
     }
 
@@ -864,7 +882,7 @@ bool FEnemySpawnerRosterPackTest::RunTest(const FString& Parameters)
     Spawner->SetRoster(BasicOnly);
     Spawner->EnemyClass = ABruteEnemy::StaticClass();
     Spawner->SpawnBatch();
-    TestTrue(TEXT("A classless entry spawns whatever EnemyClass is"), Scene.Enemies().Num() == 1 && Scene.Enemies()[0]->GetClass() == ABruteEnemy::StaticClass());
+    TestTrue(TEXT("A classless entry spawns whatever EnemyClass is"), Scene.Enemies().Num() == 1 && Scene.Enemies()[0]->IsA<ABruteEnemy>());
     return true;
 }
 
@@ -902,7 +920,7 @@ bool FEnemySpawnerSwarmAndSwitchTest::RunTest(const FString& Parameters)
     AEnemyBase* Manual = Spawner->SpawnEnemyOfClass(AArcherEnemy::StaticClass(), 500.0f, 700.0f);
     if (TestNotNull(TEXT("A hand-spawned archer"), Manual))
     {
-        TestTrue(TEXT("It is an archer"), Manual->GetClass() == AArcherEnemy::StaticClass());
+        TestTrue(TEXT("It is an archer"), Manual->IsA<AArcherEnemy>());
         TestTrue(TEXT("At the distance asked for"), FEnemySpawnPlacement::IsInRing(Scene.Player->GetActorLocation(), Manual->GetActorLocation(), 500.0f, 700.0f));
         TestTrue(TEXT("It emerges"), Manual->IsEmerging());
     }
@@ -955,6 +973,7 @@ bool FEnemySpawnerClassByNameTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Brute"), AEnemySpawner::FindEnemyClassByName(TEXT("Brute")) == ABruteEnemy::StaticClass());
     TestTrue(TEXT("Flyer"), AEnemySpawner::FindEnemyClassByName(TEXT("Flyer")) == AFlyerEnemy::StaticClass());
     TestTrue(TEXT("Spitter"), AEnemySpawner::FindEnemyClassByName(TEXT("Spitter")) == ASpitterEnemy::StaticClass());
+    TestTrue(TEXT("Mole is the Spitter"), AEnemySpawner::FindEnemyClassByName(TEXT("Mole")) == ASpitterEnemy::StaticClass());
     TestTrue(TEXT("Archer"), AEnemySpawner::FindEnemyClassByName(TEXT("Archer")) == AArcherEnemy::StaticClass());
     TestTrue(TEXT("Case and spaces do not matter"), AEnemySpawner::FindEnemyClassByName(TEXT("  bRuTe ")) == ABruteEnemy::StaticClass());
     TestTrue(TEXT("Unknown names give nothing"), AEnemySpawner::FindEnemyClassByName(TEXT("Dragon")) == nullptr);
@@ -1090,6 +1109,390 @@ bool FEnemySpawnerClearPathTest::RunTest(const FString& Parameters)
         }
     }
     TestTrue(TEXT("Enemies still spawn"), Spawned >= 20);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerCrowdSizeTest,
+    "GrantMoney.Run.EnemySpawner.BlueprintSpawnerHasTheBigCrowds",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerCrowdSizeTest::RunTest(const FString& Parameters)
+{
+    // The level uses this Blueprint. A number saved in it would win over the one in the code.
+    const UClass* Blueprint = LoadClass<AEnemySpawner>(nullptr, TEXT("/Game/Blueprints/BP_EnemySpawner.BP_EnemySpawner_C"));
+    if (!TestNotNull(TEXT("BP_EnemySpawner"), Blueprint))
+    {
+        return false;
+    }
+
+    const AEnemySpawner* Used = Blueprint->GetDefaultObject<AEnemySpawner>();
+    const AEnemySpawner* Code = GetDefault<AEnemySpawner>();
+    TestEqual(TEXT("Cap at the start"), Used->MaxActiveEnemiesAtStart, Code->MaxActiveEnemiesAtStart);
+    TestEqual(TEXT("Cap at the end"), Used->MaxActiveEnemiesAtEnd, Code->MaxActiveEnemiesAtEnd);
+    TestEqual(TEXT("Batch at the start"), Used->BatchSizeAtStart, Code->BatchSizeAtStart);
+    TestEqual(TEXT("Batch at the end"), Used->BatchSizeAtEnd, Code->BatchSizeAtEnd);
+    TestEqual(TEXT("Interval at the start"), Used->SpawnIntervalAtStart, Code->SpawnIntervalAtStart);
+    TestEqual(TEXT("Interval at the end"), Used->SpawnIntervalAtEnd, Code->SpawnIntervalAtEnd);
+    TestEqual(TEXT("Curve"), Used->DifficultyCurveExponent, Code->DifficultyCurveExponent);
+    TestEqual(TEXT("Left-behind distance"), Used->LeftBehindDistance, Code->LeftBehindDistance);
+    TestTrue(TEXT("Random order"), Used->bRandomEnemyOrder);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerLeftBehindTest,
+    "GrantMoney.Run.EnemySpawner.LeftBehindEnemiesReappearNearThePlayer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerLeftBehindTest::RunTest(const FString& Parameters)
+{
+    // 60 x 60 m. The player starts in one corner and is then moved far away.
+    SpawnerTest::FScene Scene;
+    const FVector Start(1500.0, 1500.0, 100.0);
+    const FVector FarAway(4400.0, 4400.0, 100.0);
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(59, 59), Start))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 500.0f;
+    Spawner->MaxSpawnDistance = 1200.0f;
+    Spawner->BatchSizeAtStart = Spawner->BatchSizeAtEnd = 40;
+    Spawner->MaxActiveEnemiesAtStart = Spawner->MaxActiveEnemiesAtEnd = 40;
+    Spawner->ReturnSecondsMin = Spawner->ReturnSecondsMax = 0.0f;
+    TArray<FEnemyRosterEntry> Roster;
+    Roster.Emplace(nullptr, 1.0f, 0.0f);
+    Roster.Emplace(AFlyerEnemy::StaticClass(), 1.0f, 0.0f);
+    Roster.Emplace(ABruteEnemy::StaticClass(), 1.0f, 0.0f);
+    Spawner->SetRoster(Roster);
+    Spawner->SpawnBatch();
+    const TArray<AEnemyBase*> Enemies = Scene.Enemies();
+    if (!TestTrue(TEXT("A crowd"), Enemies.Num() >= 30))
+    {
+        return false;
+    }
+
+    TMap<AEnemyBase*, float> HealthBefore;
+    for (AEnemyBase* Enemy : Enemies)
+    {
+        Enemy->GetEmergence()->AdvanceEmergence(5.0f);
+        Enemy->GetHealth()->ApplyDamage(7.0f);
+        HealthBefore.Add(Enemy, Enemy->GetHealth()->GetHealth());
+    }
+
+    Spawner->AdvanceLeftBehind(1.0f);
+    for (const AEnemyBase* Enemy : Enemies)
+    {
+        TestFalse(TEXT("Close to the player: nobody sinks"), Enemy->IsEmerging());
+    }
+
+    Scene.Player->SetActorLocation(FarAway);
+    const float Distance = Spawner->LeftBehindDistance;
+    Spawner->LeftBehindDistance = 0.0f;
+    Spawner->AdvanceLeftBehind(1.0f);
+    TestFalse(TEXT("Distance 0 switches it off"), Enemies[0]->IsEmerging());
+    Spawner->LeftBehindDistance = Distance;
+
+    Spawner->AdvanceLeftBehind(1.0f);
+    for (AEnemyBase* Enemy : Enemies)
+    {
+        TestTrue(TEXT("Left behind: sinking, and cannot be hit"), Enemy->IsEmerging() && !Enemy->CanBeTargeted() && !Enemy->IsSunk());
+        Enemy->GetEmergence()->AdvanceEmergence(5.0f);
+        TestTrue(TEXT("Gone into the ground"), Enemy->IsSunk());
+    }
+
+    // A few at a time, and all of them before long.
+    auto CountSunk = [&Enemies]()
+    {
+        int32 Sunk = 0;
+        for (const AEnemyBase* Enemy : Enemies)
+        {
+            Sunk += Enemy->IsSunk() ? 1 : 0;
+        }
+        return Sunk;
+    };
+    Spawner->AdvanceLeftBehind(1.0f);
+    TestTrue(TEXT("Not all in one frame"), CountSunk() >= Enemies.Num() - 6);
+    for (int32 Check = 0; Check < 20 && CountSunk() > 0; ++Check)
+    {
+        Spawner->AdvanceLeftBehind(1.0f);
+    }
+    TestEqual(TEXT("All came up again"), CountSunk(), 0);
+    TestEqual(TEXT("The same enemies, none lost or added"), Scene.Enemies().Num(), Enemies.Num());
+
+    for (AEnemyBase* Enemy : Enemies)
+    {
+        TestTrue(TEXT("In the normal spawn ring, never on top of the player"), FEnemySpawnPlacement::IsInRing(FarAway, Enemy->GetActorLocation(), 500.0f, 1200.0f));
+        TestTrue(TEXT("Rising, and seen again"), Enemy->IsEmerging() && !Enemy->IsHidden());
+        Enemy->GetEmergence()->AdvanceEmergence(5.0f);
+        TestTrue(TEXT("Back in the fight"), Enemy->CanBeTargeted());
+        TestEqual(TEXT("as hurt as before"), Enemy->GetHealth()->GetHealth(), HealthBefore[Enemy]);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerReappearAheadTest,
+    "GrantMoney.Run.EnemySpawner.SomeReappearAheadOfThePlayer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerReappearAheadTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    const FVector Middle(3000.0, 3000.0, 100.0);
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(59, 59), Middle))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 600.0f;
+    Spawner->MaxSpawnDistance = 1500.0f;
+    AEnemyBase* Enemy = Spawner->TrySpawnEnemy();
+    if (!TestNotNull(TEXT("One slime"), Enemy))
+    {
+        return false;
+    }
+
+    // Nothing here ticks, so no time passes: the wait underground is tested on its own.
+    Spawner->ReturnSecondsMin = Spawner->ReturnSecondsMax = 0.0f;
+    Spawner->AheadGapSeconds = 0.0f;
+
+    // The slime is left behind over and over while the player moves along +Y. Returns how often it came up ahead,
+    // beyond the normal spawn ring.
+    auto CountAhead = [&](float Chance, double Speed, int32 Times)
+    {
+        Scene.Player->GetCharacterMovement()->Velocity = FVector(0.0, Speed, 0.0);
+        for (int32 Index = 0; Index < 12; ++Index)
+        {
+            Spawner->AdvanceLeftBehind(1.0f);
+        }
+        Spawner->ReappearAheadChance = Chance;
+        int32 Ahead = 0;
+        for (int32 Index = 0; Index < Times; ++Index)
+        {
+            Enemy->GetEmergence()->AdvanceEmergence(5.0f);
+            Enemy->SetActorLocation(FVector(200.0, 200.0, 100.0));
+            Spawner->AdvanceLeftBehind(1.0f);
+            Enemy->GetEmergence()->AdvanceEmergence(5.0f);
+            Spawner->AdvanceLeftBehind(1.0f);
+            const FVector Offset = Enemy->GetActorLocation() - Middle;
+            const bool bInFront = Offset.GetSafeNormal2D().Y >= FMath::Cos(FMath::DegreesToRadians(Spawner->ReappearAheadAngle + 0.5));
+            Ahead += bInFront && Offset.Size2D() > Spawner->MaxSpawnDistance - 1.0f ? 1 : 0;
+        }
+        return Ahead;
+    };
+
+    TestEqual(TEXT("Fast, chance 1: always ahead, and further out"), CountAhead(1.0f, 1600.0, 40), 40);
+    const int32 Sometimes = CountAhead(GetDefault<AEnemySpawner>()->ReappearAheadChance, 1600.0, 200);
+    TestTrue(FString::Printf(TEXT("Fast, by default: sometimes (%d of 200)"), Sometimes), Sometimes > 40 && Sometimes < 100);
+    TestEqual(TEXT("At running speed: never, whatever the chance"), CountAhead(1.0f, 600.0, 40), 0);
+    Spawner->AheadGapSeconds = 1000.0f;
+    TestEqual(TEXT("They are spaced out in time"), CountAhead(1.0f, 1600.0, 40), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerFullCrowdTest,
+    "GrantMoney.Run.EnemySpawner.FullCrowdKeepsUpWithARunningPlayer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerFullCrowdTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(59, 59), FVector(3000.0, 1200.0, 100.0)))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->SetElapsedSecondsOverride(10000.0f);
+    TArray<FEnemyRosterEntry> Roster;
+    Roster.Emplace(nullptr, 10.0f, 0.0f);
+    Roster.Emplace(AFlyerEnemy::StaticClass(), 2.0f, 0.0f, 18, 3);
+    Roster.Emplace(ABruteEnemy::StaticClass(), 1.5f, 0.0f, 6);
+    Spawner->SetRoster(Roster);
+
+    // 40 seconds at 60 frames a second, the player running in a circle at 600 cm/s. The spawner and the
+    // enemies tick for real; the second half, with the crowd complete, is timed.
+    constexpr float Step = 1.0f / 60.0f;
+    constexpr double Radius = 1800.0;
+    double WorstMs = 0.0;
+    double TotalMs = 0.0;
+    int32 Measured = 0;
+    for (int32 Frame = 0; Frame < 2400; ++Frame)
+    {
+        const double Angle = Frame * Step * 600.0 / Radius;
+        Scene.Player->SetActorLocation(FVector(3000.0 + Radius * FMath::Sin(Angle), 3000.0 - Radius * FMath::Cos(Angle), 100.0));
+        for (AEnemyBase* Enemy : Scene.Enemies())
+        {
+            if (!Enemy->GetTarget())
+            {
+                Enemy->SetTargetOverride(Scene.Player);
+            }
+        }
+
+        const double Before = FPlatformTime::Seconds();
+        Scene.WorldWrapper.TickTestWorld(Step);
+        const double Ms = (FPlatformTime::Seconds() - Before) * 1000.0;
+        if (Frame >= 1200)
+        {
+            TotalMs += Ms;
+            WorstMs = FMath::Max(WorstMs, Ms);
+            ++Measured;
+        }
+    }
+
+    int32 Near = 0;
+    for (const AEnemyBase* Enemy : Scene.Enemies())
+    {
+        Near += SpawnerTest::GroundDistance(Enemy, Scene.Player) <= Spawner->GetLeftBehindDistance() ? 1 : 0;
+    }
+    const int32 Alive = Spawner->GetActiveEnemyCount();
+    TestEqual(TEXT("The crowd is at its cap"), Alive, Spawner->GetCurrentMaxActiveEnemies());
+    TestTrue(FString::Printf(TEXT("Most are around the player (%d of %d)"), Near, Alive), Near * 3 >= Alive * 2);
+    AddInfo(FString::Printf(TEXT("%d enemies, %d of them near: %.1f ms a frame on average, %.1f ms at worst (game code only, no drawing)."),
+        Alive, Near, TotalMs / Measured, WorstMs));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerBreatherTest,
+    "GrantMoney.Run.EnemySpawner.ManyQuickKillsEarnABreather",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerBreatherTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(39, 39), FVector(2000.0, 2000.0, 100.0)))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->MinSpawnDistance = 400.0f;
+    Spawner->MaxSpawnDistance = 1500.0f;
+    Spawner->SpawnIntervalAtStart = Spawner->SpawnIntervalAtEnd = 1.0f;
+    Spawner->BatchSizeAtStart = Spawner->BatchSizeAtEnd = 40;
+    Spawner->MaxActiveEnemiesAtStart = Spawner->MaxActiveEnemiesAtEnd = 40;
+    Spawner->SpawnBatch();
+    Spawner->BatchSizeAtStart = Spawner->BatchSizeAtEnd = 5;
+
+    auto Kill = [&Scene](int32 Count)
+    {
+        TArray<AEnemyBase*> Enemies = Scene.Enemies();
+        for (int32 Index = 0; Index < FMath::Min(Count, Enemies.Num()); ++Index)
+        {
+            Enemies[Index]->Destroy();
+        }
+    };
+
+    // One kill now and then is replaced as usual.
+    for (int32 Second = 0; Second < 10; ++Second)
+    {
+        Kill(1);
+        Spawner->AdvanceSpawning(1.0f);
+    }
+    TestFalse(TEXT("A few kills: no breather"), Spawner->IsBreather());
+    const int32 Before = Spawner->GetActiveEnemyCount();
+    TestTrue(FString::Printf(TEXT("and the crowd is refilled (%d)"), Before), Before >= 35);
+
+    // Half of them at once.
+    Kill(20);
+    Spawner->AdvanceSpawning(0.1f);
+    TestTrue(TEXT("Many at once: a breather"), Spawner->IsBreather());
+    const int32 After = Spawner->GetActiveEnemyCount();
+    for (int32 Tick = 0; Tick < 48; ++Tick)
+    {
+        Spawner->AdvanceSpawning(0.1f);
+    }
+    TestEqual(TEXT("Nothing comes for nearly five seconds"), Spawner->GetActiveEnemyCount(), After);
+    for (int32 Tick = 0; Tick < 25; ++Tick)
+    {
+        Spawner->AdvanceSpawning(0.1f);
+    }
+    TestTrue(TEXT("Then they start coming again"), !Spawner->IsBreather() && Spawner->GetActiveEnemyCount() > After);
+
+    // The portal's swarm does not stop for anything.
+    Spawner->SetSwarmMode(true);
+    Kill(25);
+    Spawner->AdvanceSpawning(0.1f);
+    TestFalse(TEXT("No breather in swarm mode"), Spawner->IsBreather());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FEnemySpawnerReturnDelayTest,
+    "GrantMoney.Run.EnemySpawner.LeftBehindStaysAwayForAWhileAndLongClimbsCount",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemySpawnerReturnDelayTest::RunTest(const FString& Parameters)
+{
+    SpawnerTest::FScene Scene;
+    if (!Scene.Create(*this, SpawnerTest::MapMin, FIntPoint(59, 59), FVector(4000.0, 3000.0, 100.0)))
+    {
+        return false;
+    }
+
+    AEnemySpawner* Spawner = Scene.Spawner;
+    Spawner->SetActorTickEnabled(false);
+    Spawner->ReturnSecondsMin = Spawner->ReturnSecondsMax = 4.0f;
+    AEnemyBase* Enemy = Spawner->TrySpawnEnemy();
+    if (!TestNotNull(TEXT("A slime"), Enemy))
+    {
+        return false;
+    }
+    Enemy->SetTargetOverride(Scene.Player);
+    Enemy->GetEmergence()->AdvanceEmergence(5.0f);
+
+    // Ticks the world and asks the spawner to look every 0.2 s. Returns the seconds until Done.
+    auto SecondsUntil = [&](TFunctionRef<bool()> Done, float Limit)
+    {
+        float Elapsed = 0.0f;
+        while (Elapsed < Limit && !Done())
+        {
+            Scene.WorldWrapper.TickTestWorld(0.05f);
+            Spawner->AdvanceLeftBehind(0.05f);
+            Elapsed += 0.05f;
+        }
+        return Elapsed;
+    };
+
+    // Another enemy stands on its back.
+    AEnemyBase* Rider = Spawner->SpawnEnemyOfClass(ASlimeEnemy::StaticClass(), 500.0f, 1500.0f);
+    if (!TestNotNull(TEXT("A second slime"), Rider))
+    {
+        return false;
+    }
+    Rider->SetTargetOverride(Scene.Player);
+    Rider->GetEmergence()->AdvanceEmergence(5.0f);
+    Rider->MoveSpeed = 0.0f;
+    Rider->ClimbSpeed = 0.0f;
+
+    Enemy->MoveSpeed = 0.0f;
+    Enemy->SetActorLocation(FVector(300.0, 300.0, 40.0));
+    Rider->SetActorLocation(Enemy->GetActorLocation() + FVector(0.0, 0.0, 2.0 * Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0));
+    SecondsUntil([Enemy]() { return Enemy->IsSunk(); }, 3.0f);
+    SecondsUntil([Enemy]() { return Enemy->IsHidden(); }, 1.0f);
+    TestTrue(TEXT("Nobody bumps into it while it is away"), Enemy->IsHidden() && !Enemy->GetActorEnableCollision());
+    TestTrue(TEXT("Left behind: underground, and out of sight"), Enemy->IsSunk());
+    const float Away = SecondsUntil([Enemy]() { return !Enemy->IsSunk(); }, 10.0f);
+    TestTrue(FString::Printf(TEXT("until about four seconds after it began to sink (%.1f s more)"), Away), Away > 2.8f && Away < 4.2f);
+    TestTrue(TEXT("Solid again"), Enemy->GetActorEnableCollision() && !Enemy->IsHidden());
+    TestTrue(FString::Printf(TEXT("The one that stood on it was not carried along (%s)"), *Rider->GetActorLocation().ToCompactString()), FVector::Dist2D(Rider->GetActorLocation(), FVector(300.0, 300.0, 0.0)) < 200.0);
+    Rider->Destroy();
+    Enemy->MoveSpeed = 250.0f;
+    TestTrue(TEXT("It can walk again afterwards"), SecondsUntil([Enemy]() { return Enemy->GetCharacterMovement()->IsMovingOnGround() && !Enemy->IsEmerging(); }, 3.0f) < 3.0f);
+
+    // A wall across the whole map, 12 m high, with the player on top: the slime starts to climb and gives up.
+    Scene.AddBox(FVector(3500.0, -50.0, 0.0), FVector(5950.0, 5950.0, 0.0), 0.0, 1200.0, true);
+    Scene.Player->SetActorLocation(FVector(4000.0, 3000.0, 1300.0));
+    Enemy->SetActorLocation(FVector(3440.0, 3000.0, 40.0));
+    TestTrue(TEXT("It climbs"), SecondsUntil([Enemy]() { return Enemy->IsClimbing(); }, 3.0f) < 3.0f);
+    const float Climbed = SecondsUntil([Enemy]() { return Enemy->IsEmerging(); }, 8.0f);
+    TestTrue(FString::Printf(TEXT("for about three seconds, then sinks (%.1f s)"), Climbed), Climbed > 2.5f && Climbed < 4.0f);
     return true;
 }
 

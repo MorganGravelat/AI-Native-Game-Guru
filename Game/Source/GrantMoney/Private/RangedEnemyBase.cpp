@@ -91,7 +91,7 @@ void ARangedEnemyBase::AdvanceRanged(float DeltaSeconds)
 
 	const FRangedShotSettings Settings = GetShotSettings();
 	// Not from half-way up a wall: aiming stops it moving, and a climber that stops moving falls off.
-	const bool bCanAttack = Distance <= AttackRange && !IsClimbing();
+	const bool bCanAttack = Distance <= AttackRange && !IsClimbing() && CanStartAim();
 
 	switch (ShotState.Advance(Settings, DeltaSeconds, bCanAttack))
 	{
@@ -119,7 +119,10 @@ void ARangedEnemyBase::AdvanceRanged(float DeltaSeconds)
 	// Standing or aiming: keep facing the target (walking already turns the body the way it moves).
 	if ((ShotState.bAiming || GetMoveDirection().IsNearlyZero()) && Distance > UE_KINDA_SMALL_NUMBER && !IsClimbing())
 	{
-		SetActorRotation(FRotator(0.0, ToTarget.Rotation().Yaw, 0.0));
+		const float TurnRate = GetFacingTurnRate();
+		const float WantedYaw = static_cast<float>(ToTarget.Rotation().Yaw);
+		const float Yaw = TurnRate > 0.0f ? FMath::FixedTurn(static_cast<float>(GetActorRotation().Yaw), WantedYaw, TurnRate * DeltaSeconds) : WantedYaw;
+		SetActorRotation(FRotator(0.0, Yaw, 0.0));
 	}
 }
 

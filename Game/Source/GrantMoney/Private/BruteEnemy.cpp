@@ -2,7 +2,9 @@
 
 #include "BruteEnemy.h"
 
+#include "Animation/AnimSequenceBase.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "ContactDamageComponent.h"
 #include "EnemyEmergenceComponent.h"
 #include "EnemyPlaceholderShapes.h"
@@ -11,7 +13,13 @@
 #include "GrantMoneyAudio.h"
 #include "GroundTelegraphAttack.h"
 #include "HealthComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "StatsComponent.h"
+#include "SteppedAnimInstance.h"
 
 namespace
 {
@@ -21,8 +29,12 @@ namespace
 	constexpr float BruteContactDamage = 15.0f;
 	constexpr float BruteAttackInterval = 1.2f;
 
-	// Padding kept between the landing footprint and the edge of the playable map (cm).
-	constexpr float LandingBoundsPadding = 10.0f;
+	template <typename AssetType>
+	AssetType* FindOgreAsset(const TCHAR* Path)
+	{
+		ConstructorHelpers::FObjectFinder<AssetType> Finder(Path);
+		return Finder.Succeeded() ? Finder.Object : nullptr;
+	}
 }
 
 ABruteEnemy::ABruteEnemy()
@@ -48,8 +60,23 @@ ABruteEnemy::ABruteEnemy()
 	Emergence->Duration = 1.0f;
 
 	VisualRoot = EnemyPlaceholder::AddVisualRoot(this, RootComponent, BruteCapsuleHalfHeight);
-	BodyMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("BodyMesh"), EnemyPlaceholder::CylinderPath, FVector(1.3, 1.3, 1.0), FVector(0.0, 0.0, 50.0));
-	HeadMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("HeadMesh"), EnemyPlaceholder::CubePath, FVector(0.6, 0.7, 0.4), FVector(15.0, 0.0, 120.0));
+
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetupAttachment(VisualRoot);
+	// The model faces +Y, like the Mannequin. It is 200 cm tall; the capsule is the Brute's as before.
+	Body->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0.0, -90.0, 0.0));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetGenerateOverlapEvents(false);
+	Body->SetCanEverAffectNavigation(false);
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Body->bEnableUpdateRateOptimizations = true;
+	Body->SetSkeletalMesh(FindOgreAsset<USkeletalMesh>(TEXT("/Game/Characters/Ogre/SK_Ogre.SK_Ogre")));
+
+	IdleAnimation = FindOgreAsset<UAnimSequenceBase>(TEXT("/Game/Characters/Ogre/Animations/A_Ogre_Idle.A_Ogre_Idle"));
+	WalkAnimation = FindOgreAsset<UAnimSequenceBase>(TEXT("/Game/Characters/Ogre/Animations/A_Ogre_Walk.A_Ogre_Walk"));
+	RunAnimation = FindOgreAsset<UAnimSequenceBase>(TEXT("/Game/Characters/Ogre/Animations/A_Ogre_Run.A_Ogre_Run"));
+	SlamAnimation = FindOgreAsset<UAnimSequenceBase>(TEXT("/Game/Characters/Ogre/Animations/A_Ogre_BodySlam.A_Ogre_BodySlam"));
+	SlamEffect = FindOgreAsset<UNiagaraSystem>(TEXT("/Game/Effects/NS_OgreSlam.NS_OgreSlam"));
 
 	TelegraphClass = AGroundTelegraphAttack::StaticClass();
 }
@@ -58,10 +85,14 @@ void ABruteEnemy::BeginPlay()
 {
 	Super::BeginPlay();
 
-	EnemyPlaceholder::Tint(BodyMesh, BodyColor);
-	EnemyPlaceholder::Tint(HeadMesh, BodyColor * 0.5f);
-	RestVisualScale = VisualRoot->GetRelativeScale3D();
+	BodyMaterial = GetMesh()->GetSkeletalMeshAsset() ? GetMesh()->CreateAndSetMaterialInstanceDynamic(0) : nullptr;
+	if (BodyMaterial)
+	{
+		BodyMaterial->SetVectorParameterValue(TEXT("GlowColor"), WindupGlowColor);
+	}
+
 	LeapState.Reset(FirstLeapDelaySeconds);
+	Play(IdleAnimation, true, 1.0f, false);
 }
 
 FBruteLeapSettings ABruteEnemy::GetLeapSettings() const
@@ -91,6 +122,70 @@ void ABruteEnemy::Tick(float DeltaTime)
 	}
 
 	Super::Tick(DeltaTime);
+
+	if (!GetHealth()->IsDead() && !IsActorBeingDestroyed() && LeapState.IsIdle())
+	{
+		UpdateWalkAnimation();
+	}
+}
+
+void ABruteEnemy::Play(UAnimSequenceBase* Animation, bool bLoop, float PlayRate, bool bAttack)
+{
+	if (Animation != PlayingAnimation || bAttack)
+	{
+		PlayingAnimation = Animation;
+		USteppedAnimInstance::Play(GetMesh(), Animation, bLoop, PlayRate, bAttack);
+	}
+	else
+	{
+		GetMesh()->SetPlayRate(PlayRate);
+	}
+}
+
+void ABruteEnemy::UpdateWalkAnimation()
+{
+	const float Speed = static_cast<float>(GetVelocity().Size2D());
+	if (Speed <= 15.0f)
+	{
+		Play(IdleAnimation, true, 1.0f, false);
+	}
+	else if (Speed > RunAboveSpeed)
+	{
+		Play(RunAnimation, true, FMath::Clamp(Speed / RunAnimationSpeed, 0.5f, 2.0f), false);
+	}
+	else
+	{
+		Play(WalkAnimation, true, FMath::Clamp(Speed / WalkAnimationSpeed, 0.5f, 2.0f), false);
+	}
+}
+
+void ABruteEnemy::PlaySlamPart(float StartSeconds, float PartSeconds, float PhaseSeconds)
+{
+	if (!SlamAnimation)
+	{
+		return;
+	}
+
+	// The part of the animation is stretched or squeezed to last exactly as long as the phase does.
+	const float Rate = PhaseSeconds > UE_KINDA_SMALL_NUMBER ? FMath::Clamp(PartSeconds / PhaseSeconds, 0.1f, 10.0f) : 10.0f;
+	if (PlayingAnimation != SlamAnimation)
+	{
+		Play(SlamAnimation, false, Rate, true);
+	}
+	else
+	{
+		GetMesh()->SetPlayRate(Rate);
+	}
+
+	if (USteppedAnimInstance* Instance = Cast<USteppedAnimInstance>(GetMesh()->GetAnimInstance()))
+	{
+		Instance->ShowPoseAt(StartSeconds);
+	}
+}
+
+bool ABruteEnemy::CanSink() const
+{
+	return LeapState.IsIdle() && Super::CanSink();
 }
 
 bool ABruteEnemy::ApplyKnockback(FVector LaunchVelocity)
@@ -98,49 +193,11 @@ bool ABruteEnemy::ApplyKnockback(FVector LaunchVelocity)
 	return LeapState.IsIdle() && Super::ApplyKnockback(LaunchVelocity);
 }
 
-bool ABruteEnemy::PlanLeap(FVector& OutLandingGroundPoint)
-{
-	const AActor* TargetActor = GetTarget();
-	if (!IsValid(TargetActor))
-	{
-		return false;
-	}
-
-	const float Distance = static_cast<float>(GetFlatOffsetToTarget().Size());
-	if (Distance < LeapMinRange || Distance > LeapMaxRange)
-	{
-		return false;
-	}
-
-	float TargetRadius = 0.0f;
-	float TargetHalfHeight = 0.0f;
-	TargetActor->GetSimpleCollisionCylinder(TargetRadius, TargetHalfHeight);
-	const float OwnRadius = GetCapsuleComponent()->GetScaledCapsuleRadius();
-	const float OwnHalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-
-	// Both points at ground level: the brute's feet, and the ground under the target.
-	const FVector OwnFeet = GetActorLocation() - FVector(0.0, 0.0, OwnHalfHeight);
-	const FVector TargetFeet = TargetActor->GetActorLocation() - FVector(0.0, 0.0, TargetHalfHeight);
-	FVector Landing = FLeapMath::ComputeLandingPoint(OwnFeet, TargetFeet, OwnRadius + TargetRadius + LeapStandOff, LeapMaxRange);
-
-	if (ResolveArena())
-	{
-		// Pulled back toward where it stands until the whole body fits on the map; Z becomes the ground there.
-		Landing = FLeadAimMath::ClampToArena(GetArena(), OwnFeet, Landing, OwnRadius + LandingBoundsPadding);
-	}
-	else
-	{
-		Landing.Z = FindGroundZ(Landing, TargetFeet.Z);
-	}
-
-	OutLandingGroundPoint = Landing;
-	return true;
-}
-
 void ABruteEnemy::BeginWindup(const FVector& LandingGroundPoint)
 {
 	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	LeapStart = GetActorLocation();
+	LandingPoint = LandingGroundPoint;
 	LeapEnd = LandingGroundPoint + FVector(0.0, 0.0, HalfHeight);
 	LeapState.AirSeconds = FLeapMath::ComputeAirSeconds(static_cast<float>(FVector::Dist2D(LeapStart, LeapEnd)), LeapHorizontalSpeed, LeapMinAirSeconds, LeapMaxAirSeconds);
 
@@ -177,12 +234,32 @@ void ABruteEnemy::BeginWindup(const FVector& LandingGroundPoint)
 		}
 	}
 
+	PlayingAnimation = nullptr;
+	PlaySlamPart(0.0f, SlamTakeoffSeconds, LeapWindupSeconds);
+
 	GrantMoneyAudio::PlayAtLocation(this, LeapWindupSound, GetActorLocation());
 	UE_LOG(LogTemp, Log, TEXT("BruteEnemy: %s winds up a leap of %.0f cm (%.2f s in the air)."), *GetName(), FVector::Dist2D(LeapStart, LeapEnd), LeapState.AirSeconds);
 }
 
+void ABruteEnemy::ChaseTarget(float DeltaSeconds)
+{
+	LandingPoint = ChaseLanding(LandingPoint, SlamChaseSpeed, GetBodyGap(LeapStandOff), GetCapsuleComponent()->GetScaledCapsuleRadius(), DeltaSeconds);
+	LeapEnd = FollowLanding(LeapEnd, LandingPoint, GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), DeltaSeconds);
+	if (AGroundTelegraphAttack* Telegraph = ActiveTelegraph.Get())
+	{
+		Telegraph->MoveTo(LandingPoint);
+	}
+
+	const FVector Facing = LeapEnd - GetActorLocation();
+	if (LeapState.Phase == EBruteLeapPhase::Windup && !Facing.IsNearlyZero(1.0))
+	{
+		SetActorRotation(FRotator(0.0, Facing.Rotation().Yaw, 0.0));
+	}
+}
+
 void ABruteEnemy::Land()
 {
+	LeapEnd = LandingPoint + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 	SetActorLocation(LeapEnd, false, nullptr, ETeleportType::TeleportPhysics);
 
 	// Back to ordinary movement; falling first so it settles onto whatever is really under it.
@@ -197,6 +274,14 @@ void ABruteEnemy::Land()
 	}
 
 	ActiveTelegraph = nullptr;
+
+	// Dust and stones where he hit, on the ground.
+	if (SlamEffect)
+	{
+		++SlamEffectsPlayed;
+		LastSlamEffectLocation = LandingPoint;
+		LastSlamEffect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SlamEffect, LandingPoint, FRotator::ZeroRotator, FVector(SlamEffectScale));
+	}
 }
 
 void ABruteEnemy::AdvanceLeap(float DeltaSeconds)
@@ -207,13 +292,17 @@ void ABruteEnemy::AdvanceLeap(float DeltaSeconds)
 	}
 
 	const FBruteLeapSettings Settings = GetLeapSettings();
+	if (LeapState.Phase == EBruteLeapPhase::Windup || LeapState.IsAirborne())
+	{
+		ChaseTarget(DeltaSeconds);
+	}
 
 	// Only look for a landing spot when a leap could actually start this frame.
 	bool bWantsLeap = false;
 	FVector LandingGroundPoint = FVector::ZeroVector;
 	if (LeapState.IsIdle() && LeapState.CooldownRemaining <= DeltaSeconds && !IsClimbing())
 	{
-		bWantsLeap = PlanLeap(LandingGroundPoint);
+		bWantsLeap = PlanLeapLanding(LeapMinRange, LeapMaxRange, LeapStandOff, LandingGroundPoint);
 	}
 
 	switch (LeapState.Advance(Settings, DeltaSeconds, bWantsLeap))
@@ -227,24 +316,19 @@ void ABruteEnemy::AdvanceLeap(float DeltaSeconds)
 		GetCharacterMovement()->Velocity = FVector::ZeroVector;
 		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 		GrantMoneyAudio::PlayAtLocation(this, LeapSound, GetActorLocation());
+		PlaySlamPart(SlamTakeoffSeconds, SlamImpactSeconds - SlamTakeoffSeconds, LeapState.AirSeconds);
 		break;
 
 	case EBruteLeapEvent::Landed:
 		Land();
+		PlaySlamPart(SlamImpactSeconds, SlamAnimation ? SlamAnimation->GetPlayLength() - SlamImpactSeconds : 0.0f, LeapRecoverSeconds);
 		break;
 
 	default:
 		break;
 	}
 
-	if (LeapState.Phase == EBruteLeapPhase::Windup)
-	{
-		ApplySquash(LeapState.GetWindupAlpha(Settings));
-	}
-	else
-	{
-		ApplySquash(0.0f);
-	}
+	ApplyGlow(LeapState.Phase == EBruteLeapPhase::Windup ? LeapState.GetWindupAlpha(Settings) : 0.0f);
 
 	if (LeapState.IsAirborne())
 	{
@@ -272,7 +356,7 @@ bool ABruteEnemy::CanDealContactDamage() const
 void ABruteEnemy::HandleDeath(AActor* Killer)
 {
 	LeapState.Reset();
-	ApplySquash(0.0f);
+	ApplyGlow(0.0f);
 
 	// A brute killed in the windup or in the air never lands, so its circle goes with it.
 	if (AGroundTelegraphAttack* Telegraph = ActiveTelegraph.Get())
@@ -284,14 +368,10 @@ void ABruteEnemy::HandleDeath(AActor* Killer)
 	Super::HandleDeath(Killer);
 }
 
-void ABruteEnemy::ApplySquash(float Alpha)
+void ABruteEnemy::ApplyGlow(float Alpha)
 {
-	// VisualRoot sits on the ground, so scaling its height keeps the feet where they are.
-	const double Squash = 1.0 - WindupSquash * FMath::Clamp(Alpha, 0.0f, 1.0f);
-	const double Widen = 1.0 + (1.0 - Squash) * 0.5;
-	const FVector Scale(RestVisualScale.X * Widen, RestVisualScale.Y * Widen, RestVisualScale.Z * Squash);
-	if (!VisualRoot->GetRelativeScale3D().Equals(Scale, 0.001))
+	if (BodyMaterial)
 	{
-		VisualRoot->SetRelativeScale3D(Scale);
+		BodyMaterial->SetScalarParameterValue(TEXT("Glow"), WindupGlow * FMath::Clamp(Alpha, 0.0f, 1.0f));
 	}
 }

@@ -3,8 +3,13 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "BruteEnemy.h"
+#include "NiagaraComponent.h"
 #include "ContactDamageComponent.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "GrantMoneyPlayerCharacter.h"
+#include "SteppedAnimInstance.h"
 #include "GroundTelegraphAttack.h"
 #include "StarterWeaponComponent.h"
 #include "Tests/EnemyRosterTestScene.h"
@@ -65,7 +70,7 @@ bool FBruteEnemyLeapTest::RunTest(const FString& Parameters)
 
     const ABruteEnemy* Defaults = GetDefault<ABruteEnemy>();
     TestEqual(TEXT("The slam does no damage by default"), Defaults->SlamDamage, 0.0f);
-    TestFalse(TEXT("It does not shove other enemies by default"), Defaults->bSlamKnocksBackEnemies);
+    TestTrue(TEXT("It throws other enemies by default, as the boss does"), Defaults->bSlamKnocksBackEnemies);
     TestTrue(TEXT("A dash can dodge it by default"), Defaults->bSlamDodgeableByDash);
     TestTrue(TEXT("Tougher than a slime"), Brute->GetHealth()->GetMaxHealth() > 100.0f);
 
@@ -96,7 +101,7 @@ bool FBruteEnemyLeapTest::RunTest(const FString& Parameters)
     // (The movement component settles a spawned character a couple of cm above the floor, hence the tolerance.)
     TestTrue(FString::Printf(TEXT("It has not left the ground (%s)"), *Brute->GetActorLocation().ToString()), FMath::IsNearlyEqual(Brute->GetActorLocation().Z, BruteSpot.Z, 5.0));
 
-    // The target moves after the windup started: the landing spot does not follow.
+    // The target moves after the windup started: the circle goes after it, but slower than a player runs.
     Victim->SetActorLocation(VictimSpot + FVector(0.0, 600.0, 0.0));
 
     TestTrue(TEXT("Takes off"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Airborne));
@@ -107,15 +112,27 @@ bool FBruteEnemyLeapTest::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("Still in the air at half time"), Brute->GetLeapState().IsAirborne());
     TestTrue(FString::Printf(TEXT("High above the ground mid-leap (Z %.0f)"), Brute->GetActorLocation().Z), Brute->GetActorLocation().Z > BruteSpot.Z + Brute->LeapApexHeight * 0.9);
-    TestTrue(TEXT("About halfway across"), FMath::IsNearlyEqual(Brute->GetActorLocation().X, (BruteSpot.X + ExpectedLanding.X) * 0.5, 30.0));
+    TestTrue(TEXT("About halfway across"), FMath::IsNearlyEqual(Brute->GetActorLocation().X, (BruteSpot.X + ExpectedLanding.X) * 0.5, 80.0));
+    const FVector MidLeap = Circle->GetGroundPoint();
+    TestTrue(FString::Printf(TEXT("The circle follows (Y %.0f)"), MidLeap.Y), MidLeap.Y > 1600.0);
+    TestTrue(TEXT("at no more than 60% of running speed"), FVector::Dist2D(MidLeap, ExpectedLanding) <= 360.0 * (Brute->LeapWindupSeconds + AirSeconds) + 1.0);
     TestEqual(TEXT("Nobody is hurt or thrown before it lands"), RosterTest::FScene::HealthOf(Victim)->GetHealth(), 100.0f);
     TestFalse(TEXT("The circle has not gone off"), Circle->HasDetonated());
 
     TestTrue(TEXT("Lands"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Recover));
-    TestTrue(TEXT("Exactly on the spot chosen at the windup"), Brute->GetActorLocation().Equals(ExpectedLanding + FVector(0.0, 0.0, 70.0), 1.0));
+    TestTrue(TEXT("Exactly where the circle is by then"), Brute->GetActorLocation().Equals(Circle->GetGroundPoint() + FVector(0.0, 0.0, 70.0), 1.0));
+    TestTrue(TEXT("which is further than it was in mid-leap"), Circle->GetGroundPoint().Y > MidLeap.Y);
     TestTrue(TEXT("The circle went off on landing"), Circle->HasDetonated());
+    TestNotNull(TEXT("Has its landing effect"), Brute->SlamEffect.Get());
+    TestEqual(TEXT("One puff of dust and stones on landing"), Brute->GetSlamEffectsPlayed(), 1);
+    TestTrue(FString::Printf(TEXT("On the ground where it hit (%s)"), *Brute->GetLastSlamEffectLocation().ToCompactString()), Brute->GetLastSlamEffectLocation().Equals(Circle->GetGroundPoint(), 1.0));
+    // Headless runs have no graphics, so Unreal spawns no particles there; with graphics it is at that spot.
+    if (const UNiagaraComponent* Effect = Brute->GetLastSlamEffect())
+    {
+        TestTrue(TEXT("The effect is at that spot"), Effect->GetComponentLocation().Equals(Circle->GetGroundPoint(), 1.0));
+    }
     TestNull(TEXT("The brute has let go of the circle"), Brute->GetActiveTelegraph());
-    TestEqual(TEXT("The target that moved away is untouched"), RosterTest::FScene::HealthOf(Victim)->GetHealth(), 100.0f);
+    TestEqual(TEXT("The slam still does no damage"), RosterTest::FScene::HealthOf(Victim)->GetHealth(), 100.0f);
 
     // Recovery, then the cooldown: no immediate second leap even with the target in range.
     Victim->SetActorLocation(Brute->GetActorLocation() + FVector(0.0, 700.0, 18.0));
@@ -178,7 +195,7 @@ bool FBruteEnemySlamTest::RunTest(const FString& Parameters)
     // While it is winding up or in the air its touch does not hurt.
     TestTrue(TEXT("Lands"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Recover));
     TestTrue(TEXT("The slam went off"), Circle->HasDetonated());
-    TestEqual(TEXT("It threw exactly the player"), Circle->GetKnockedBackCount(), 1);
+    TestEqual(TEXT("It threw the player and the enemy next to them"), Circle->GetKnockedBackCount(), 2);
     TestEqual(TEXT("It damaged nobody"), Circle->GetDamagedCount(), 0);
 
     Scene.WorldWrapper.TickTestWorld(RosterTest::Step);
@@ -215,7 +232,7 @@ bool FBruteEnemySlamTest::RunTest(const FString& Parameters)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FBruteEnemyShoveEnemiesTest,
-    "GrantMoney.Enemies.BruteEnemy.OptionalShoveForOtherEnemies",
+    "GrantMoney.Enemies.BruteEnemy.ShovesOtherEnemies",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FBruteEnemyShoveEnemiesTest::RunTest(const FString& Parameters)
@@ -289,6 +306,87 @@ bool FBruteEnemyPlayerKnockbackTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Takes off"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Airborne));
     TestFalse(TEXT("In the air: the shove is refused"), Brute->ApplyKnockback(FVector(1000.0, 0.0, 500.0)));
     TestTrue(TEXT("Nothing was queued"), Brute->GetCharacterMovement()->PendingLaunchVelocity.IsNearlyZero());
+    return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBruteEnemyOgreSlamTest,
+    "GrantMoney.Enemies.BruteEnemy.IsAnOgreWhoseBellyFlopFitsTheLeap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBruteEnemyOgreSlamTest::RunTest(const FString& Parameters)
+{
+    const ABruteEnemy* Defaults = GetDefault<ABruteEnemy>();
+    const USkeletalMesh* Model = Defaults->GetMesh()->GetSkeletalMeshAsset();
+    if (!TestNotNull(TEXT("The ogre model is there"), Model))
+    {
+        return false;
+    }
+    for (const UAnimSequenceBase* Animation : { Defaults->IdleAnimation.Get(), Defaults->WalkAnimation.Get(), Defaults->RunAnimation.Get(), Defaults->SlamAnimation.Get() })
+    {
+        if (TestNotNull(TEXT("Every animation is there"), Animation))
+        {
+            TestTrue(FString::Printf(TEXT("%s fits the model"), *Animation->GetName()), Animation->GetSkeleton() == Model->GetSkeleton());
+        }
+    }
+    if (!Defaults->SlamAnimation)
+    {
+        return false;
+    }
+    TestTrue(TEXT("Take-off, then impact, then the end"), Defaults->SlamTakeoffSeconds < Defaults->SlamImpactSeconds && Defaults->SlamImpactSeconds < Defaults->SlamAnimation->GetPlayLength());
+    TestTrue(TEXT("Further and higher than before"), Defaults->LeapMaxRange >= 1500.0f && Defaults->LeapApexHeight >= 600.0f);
+
+    RosterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+    AActor* Victim = Scene.AddVictim(FVector(2000.0, 1500.0, 88.0));
+    ABruteEnemy* Brute = BruteTest::SpawnBrute(Scene, FVector(800.0, 1500.0, 70.0), Victim);
+    if (!TestNotNull(TEXT("Brute spawned"), Brute))
+    {
+        return false;
+    }
+
+    auto AnimTime = [Brute]()
+    {
+        const USteppedAnimInstance* Instance = Cast<USteppedAnimInstance>(Brute->GetMesh()->GetAnimInstance());
+        return Instance ? Instance->GetCurrentTime() : -1.0f;
+    };
+    // As a frame does it: the leap, the animation's time, and the pose (which is when the engine applies the time).
+    auto Step = [Brute](float Seconds)
+    {
+        Brute->AdvanceLeap(Seconds);
+        Brute->GetMesh()->TickAnimation(Seconds, false);
+        Brute->GetMesh()->RefreshBoneTransforms();
+    };
+    // Steps until the phase changes and returns the animation time of the last frame before the change.
+    auto StepThrough = [Brute, &Step, &AnimTime](EBruteLeapPhase Phase)
+    {
+        float Last = AnimTime();
+        for (int32 Frame = 0; Frame < 500 && Brute->GetLeapState().Phase == Phase; ++Frame)
+        {
+            Last = AnimTime();
+            Step(0.02f);
+        }
+        return Last;
+    };
+
+    TestTrue(TEXT("Winds up"), BruteTest::AdvanceUntil(Brute, EBruteLeapPhase::Windup));
+    if (AGroundTelegraphAttack* Circle = Brute->GetActiveTelegraph())
+    {
+        Circle->SetActorTickEnabled(false);
+    }
+    TestTrue(TEXT("Playing the body slam"), Brute->GetPlayingAnimation() == Brute->SlamAnimation);
+    TestTrue(TEXT("with the stepped retro look"), Brute->GetMesh()->GetAnimInstance() && Brute->GetMesh()->GetAnimInstance()->IsA<USteppedAnimInstance>());
+
+    const float BeforeTakeoff = StepThrough(EBruteLeapPhase::Windup);
+    TestEqual(TEXT("The crouch ends as it leaves the ground"), BeforeTakeoff, Brute->SlamTakeoffSeconds, 0.06f);
+    const float BeforeImpact = StepThrough(EBruteLeapPhase::Airborne);
+    TestEqual(TEXT("The flight ends as it hits the ground, whatever the length of the leap"), BeforeImpact, Brute->SlamImpactSeconds, 0.06f);
+    const float BeforeWalking = StepThrough(EBruteLeapPhase::Recover);
+    TestTrue(FString::Printf(TEXT("Up on its feet when it walks again (%.2f of %.2f s)"), BeforeWalking, Brute->SlamAnimation->GetPlayLength()), BeforeWalking >= Brute->SlamAnimation->GetPlayLength() - 0.06f);
     return true;
 }
 

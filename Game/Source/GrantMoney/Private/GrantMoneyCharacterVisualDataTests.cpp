@@ -17,6 +17,7 @@
 #include "Materials/MaterialInterface.h"
 #include "RunController.h"
 #include "StarterWeaponComponent.h"
+#include "SteppedAnimInstance.h"
 #include "Tests/AutomationCommon.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
@@ -53,6 +54,10 @@ namespace PlayerVisualTest
             {
                 return false;
             }
+
+            // These tests are about applying an asset to the built-in look, whatever the project's own
+            // DA_PlayerVisual has already put on the player.
+            Player->SetVisualData(nullptr);
 
             // Frozen and disarmed: with no ground the capsule would fall, and nothing here is about combat.
             Player->GetCharacterMovement()->DisableMovement();
@@ -416,6 +421,71 @@ bool FPlayerDeathDelayTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("After the delay: Lost"), Run->GetState() == EGrantMoneyRunState::Lost);
         TestFalse(TEXT("No longer dying"), Scene.Player->IsDying());
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FPlayerVisualProjectAssetTest,
+    "GrantMoney.Visual.PlayerVisualData.TheProjectsOwnLookIsComplete",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPlayerVisualProjectAssetTest::RunTest(const FString& Parameters)
+{
+    // DA_PlayerVisual (SCRUM-X13): the main character with its own idle, run and slide.
+    const UGrantMoneyCharacterVisualData* Data = LoadObject<UGrantMoneyCharacterVisualData>(nullptr, TEXT("/Game/Characters/Player/DA_PlayerVisual.DA_PlayerVisual"));
+    if (!TestNotNull(TEXT("DA_PlayerVisual is there"), Data))
+    {
+        return false;
+    }
+
+    const USkeletalMesh* Model = Data->SkeletalMesh.LoadSynchronous();
+    if (!TestNotNull(TEXT("with a rigged model"), Model))
+    {
+        return false;
+    }
+
+    PlayerVisualTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+    Scene.Player->SetVisualData(Data);
+    TestTrue(TEXT("On the player it has the stepped retro look"), Scene.Player->GetMesh()->GetAnimInstance() && Scene.Player->GetMesh()->GetAnimInstance()->IsA<USteppedAnimInstance>());
+
+    for (const TSoftObjectPtr<UAnimationAsset>& Slot : { Data->IdleAnimation, Data->JogAnimation, Data->SlideAnimation, Data->JumpAnimation, Data->FallAnimation, Data->LandAnimation })
+    {
+        const UAnimationAsset* Animation = Slot.LoadSynchronous();
+        if (TestNotNull(TEXT("Idle, run, slide, jump, fall and landing are filled"), Animation))
+        {
+            TestTrue(FString::Printf(TEXT("%s fits the model"), *Animation->GetName()), Animation->GetSkeleton() == Model->GetSkeleton());
+        }
+    }
+
+    const UAnimationAsset* Land = Data->LandAnimation.LoadSynchronous();
+    TestTrue(TEXT("The landing is shown to its end"), Land && FMath::Abs(Data->LandSeconds - Land->GetPlayLength()) < 0.05f);
+    TestTrue(TEXT("A normal jump never becomes a long fall"), Data->FallMinSpeed > Scene.Player->GetCharacterMovement()->JumpZVelocity);
+
+    // In the air: a push-off jump, then the long fall once it is fast enough, and the landing on touching down.
+    AGrantMoneyPlayerCharacter* Player = Scene.Player;
+    UCharacterMovementComponent* Movement = Player->GetCharacterMovement();
+    Player->SetActorTickEnabled(false);
+    Movement->SetComponentTickEnabled(false);
+    Movement->SetMovementMode(MOVE_Falling);
+    Movement->Velocity = FVector(0.0, 0.0, -200.0);
+    Player->Tick(0.05f);
+    TestTrue(TEXT("Just off an edge: no change yet"), Player->GetCurrentPose() == EPlayerLocomotionPose::Idle);
+    Player->Tick(0.1f);
+    TestTrue(TEXT("Then the air pose"), Player->GetCurrentPose() == EPlayerLocomotionPose::Jump);
+    Movement->Velocity = FVector(0.0, 0.0, -1200.0);
+    Player->Tick(0.05f);
+    TestTrue(TEXT("Fast: the long fall"), Player->GetCurrentPose() == EPlayerLocomotionPose::Fall);
+    Player->Landed(FHitResult());
+    Movement->SetMovementMode(MOVE_Walking);
+    Movement->Velocity = FVector::ZeroVector;
+    Player->Tick(0.05f);
+    TestTrue(TEXT("Down: the landing"), Player->GetCurrentPose() == EPlayerLocomotionPose::Land);
+    Player->Tick(0.6f);
+    TestTrue(TEXT("and then he stands"), Player->GetCurrentPose() == EPlayerLocomotionPose::Idle);
     return true;
 }
 

@@ -301,4 +301,39 @@ bool FPlayerLocomotionFallbackTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FPlayerFallAndLandRulesTest,
+    "GrantMoney.Movement.PlayerLocomotion.LongFallsAndLandingsShowOnlyWhenTheyFit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPlayerFallAndLandRulesTest::RunTest(const FString& Parameters)
+{
+    FPlayerAnimationSlots Slots;
+    Slots.bJump = Slots.bFall = Slots.bLand = true;
+    FPlayerLocomotionInput Air;
+    Air.bOnGround = false;
+    Air.FallPoseMinSpeed = 1000.0f;
+
+    Air.VerticalSpeed = 500.0f;
+    TestTrue(TEXT("Going up: jump"), FPlayerLocomotion::SelectPose(Air, Slots) == EPlayerLocomotionPose::Jump);
+    Air.VerticalSpeed = -880.0f;
+    TestTrue(TEXT("Coming down from a normal jump: still jump"), FPlayerLocomotion::SelectPose(Air, Slots) == EPlayerLocomotionPose::Jump);
+    Air.VerticalSpeed = -1100.0f;
+    TestTrue(TEXT("A long drop: fall"), FPlayerLocomotion::SelectPose(Air, Slots) == EPlayerLocomotionPose::Fall);
+    Slots.bJump = false;
+    Air.VerticalSpeed = -500.0f;
+    TestTrue(TEXT("Without a jump animation fall stands in"), FPlayerLocomotion::SelectPose(Air, Slots) == EPlayerLocomotionPose::Fall);
+
+    FPlayerLandingSettings Landing;
+    Landing.LandSeconds = 0.55f;
+    TestTrue(TEXT("Untouched settings: every landing, all of it"), Landing.IsShown(0.5f, 10.0f, true));
+    Landing.MovingLandSeconds = 0.18f;
+    Landing.MinFallSpeed = 500.0f;
+    TestTrue(TEXT("Standing: the whole landing"), Landing.IsShown(0.5f, 885.0f, false));
+    TestTrue(TEXT("Moving: a short dip"), Landing.IsShown(0.1f, 885.0f, true) && !Landing.IsShown(0.2f, 885.0f, true));
+    TestFalse(TEXT("A small step: nothing"), Landing.IsShown(0.0f, 300.0f, false));
+    TestFalse(TEXT("Over when it is over"), Landing.IsShown(0.55f, 2000.0f, false));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

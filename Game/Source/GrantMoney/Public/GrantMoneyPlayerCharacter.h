@@ -28,9 +28,11 @@ class USceneComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UShockwaveComponent;
+class USlideComponent;
 class USoundBase;
 class UStarterWeaponComponent;
 class UStatsComponent;
+class UTotemOfferComponent;
 class UUpgradeComponent;
 struct FInputActionValue;
 
@@ -90,6 +92,7 @@ public:
 	UPickupComponent* GetPickups() const { return Pickups; }
 	ULevelComponent* GetLevelComponent() const { return LevelComponent; }
 	UUpgradeComponent* GetUpgradeComponent() const { return UpgradeComponent; }
+	UTotemOfferComponent* GetTotemOffers() const { return TotemOffers; }
 	UDashComponent* GetDash() const { return Dash; }
 	UOrbitBladesComponent* GetOrbitBlades() const { return OrbitBlades; }
 	UShockwaveComponent* GetShockwave() const { return Shockwave; }
@@ -111,6 +114,10 @@ public:
 	// What the dash key does: dashes along the current movement input, or the facing direction with no input.
 	UFUNCTION(BlueprintCallable, Category = "Movement|Dash")
 	bool RequestDash();
+
+	// Holds (or lets go of) the slide from code, as if its key were down. The key works whatever this is set to.
+	UFUNCTION(BlueprintCallable, Category = "Movement")
+	void SetSlideRequested(bool bRequested) { bSlideRequested = bRequested; }
 
 	// Throws the player with LaunchVelocity (cm/s, world space; replaces the current velocity). The safe way
 	// for an enemy attack or a level hazard to push the player: it ends a dash in progress first, and is
@@ -184,10 +191,14 @@ public:
 	const UInputAction* GetMoveAction() const { return MoveAction; }
 	const TArray<FKey>& GetJumpKeys() const { return JumpKeys; }
 	const TArray<FKey>& GetDashKeys() const { return DashKeys; }
+	const TArray<FKey>& GetSlideKeys() const { return SlideKeys; }
 
-	// Builds the runtime mapping context for the two actions: every key in JumpKeys to JumpAction, every key
-	// in DashKeys to DashAction. Invalid keys are skipped. Static and world-free so it can be tested.
-	static UInputMappingContext* BuildAbilityMappingContext(UObject* Outer, UInputAction* InJumpAction, const TArray<FKey>& InJumpKeys, UInputAction* InDashAction, const TArray<FKey>& InDashKeys);
+	USlideComponent* GetSlide() const { return Slide; }
+
+	// Builds the runtime mapping context for the actions: every key in JumpKeys to JumpAction, every key
+	// in DashKeys to DashAction, every key in SlideKeys to SlideAction. Invalid keys are skipped. Static and world-free so it can be tested.
+	static UInputMappingContext* BuildAbilityMappingContext(UObject* Outer, UInputAction* InJumpAction, const TArray<FKey>& InJumpKeys, UInputAction* InDashAction, const TArray<FKey>& InDashKeys,
+		UInputAction* InSlideAction = nullptr, const TArray<FKey>& InSlideKeys = TArray<FKey>());
 
 	virtual bool CanJumpWhileFalling() const override;
 	virtual void OnJumped_Implementation() override;
@@ -240,9 +251,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Progression")
 	TObjectPtr<UUpgradeComponent> UpgradeComponent;
 
+	// The powerup menu a charged totem opens (SCRUM-X10). Tuned in Project Settings > Game > Totem Powerups.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Progression")
+	TObjectPtr<UTotemOfferComponent> TotemOffers;
+
 	// Dash rules and movement (SCRUM-X1). Tune distance, duration, cooldown, charges and immunity on it.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement")
 	TObjectPtr<UDashComponent> Dash;
+
+	// The momentum slide. Tune how long it lasts, how much slopes matter and how it steers on it.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement")
+	TObjectPtr<USlideComponent> Slide;
 
 	// The extra automatic attacks (SCRUM-X4). Each is locked (level 0) until its upgrade is picked; tune
 	// what each level is worth on the component.
@@ -290,6 +309,17 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Animation")
 	TObjectPtr<UAnimationAsset> DashAnimation;
 
+	// Played while sliding. Empty leans the idle pose back by SlideLeanDegrees instead.
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimationAsset> SlideAnimation;
+
+	// How far the model leans back in a slide when there is no slide animation, and how far its feet go ahead.
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0.0", ClampMax = "85.0", Units = "deg"))
+	float SlideLeanDegrees = 55.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0.0", Units = "cm"))
+	float SlideFeetForward = 45.0f;
+
 	// Played while falling (SCRUM-X7). Empty uses the jump animation for the whole time in the air.
 	UPROPERTY(EditAnywhere, Category = "Animation")
 	TObjectPtr<UAnimationAsset> FallAnimation;
@@ -331,7 +361,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Input")
 	TArray<FKey> DashKeys;
 
-	// Priority of the runtime jump/dash mapping context. Above the map camera context (0) so these keys win.
+	// Keys that slide, for as long as they are held.
+	UPROPERTY(EditAnywhere, Category = "Input")
+	TArray<FKey> SlideKeys;
+
+	// Priority of the runtime jump/dash/slide mapping context. Above the map camera context (0) so these keys win.
 	UPROPERTY(EditAnywhere, Category = "Input")
 	int32 AbilityMappingPriority = 1;
 
@@ -376,6 +410,12 @@ private:
 	// Moves the static mesh's pivot for this frame.
 	void UpdateStaticVisual(float DeltaSeconds);
 
+	// Tells the slide component whether the key is down and whether sliding is allowed now.
+	void UpdateSlideInput();
+
+	// Leans a skeletal model back for a slide that has no animation of its own.
+	void UpdateSlidePose(float DeltaSeconds);
+
 	// Resizes the capsule and keeps the feet where they were.
 	void SetPlayerCapsuleSize(float Radius, float HalfHeight);
 
@@ -412,6 +452,10 @@ private:
 	UFUNCTION()
 	void HandleUpgradeChoicesResolved();
 
+	// The same two steps for TotemOffers.
+	void HandleTotemOfferOpened();
+	void HandleTotemOfferClosed();
+
 	// Bound to Stats->OnStatChanged. Keeps GetCharacterMovement()->MaxWalkSpeed in sync with the
 	// MoveSpeed stat, so a Move Speed upgrade (or any other MoveSpeed modifier) takes effect immediately.
 	UFUNCTION()
@@ -428,7 +472,20 @@ private:
 
 	// Count down from LandPoseSeconds / HurtPoseSeconds; above 0 means the pose is wanted.
 	float LandPoseRemaining = 0.0f;
+
+	// How the visual data asset wants landings and falls shown, and how fast the last landing was.
+	FPlayerLandingSettings Landing;
+	float FallPoseMinSpeed = 0.0f;
+	float LastLandingSpeed = 0.0f;
+
+	// Time in the air, and whether a jump started it.
+	float AirSeconds = 0.0f;
+	bool bJumpedIntoAir = false;
 	float HurtPoseRemaining = 0.0f;
+
+	// 0 = upright, 1 = fully leaned back in a slide.
+	float SlidePoseAlpha = 0.0f;
+	bool bSlideRequested = false;
 
 	bool bDying = false;
 	FTimerHandle DeathTimer;
@@ -460,6 +517,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DashAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SlideAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> AbilityMappingContext;

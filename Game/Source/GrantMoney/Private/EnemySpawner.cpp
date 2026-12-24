@@ -14,8 +14,10 @@
 #include "HealthComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "RunController.h"
+#include "RunUiPolicy.h"
 #include "SlimeEnemy.h"
 #include "SpitterEnemy.h"
+#include "EnemyTuningSettings.h"
 #include "TileMapRenderer.h"
 
 namespace
@@ -25,6 +27,20 @@ namespace
 
 	// How often to look for a run controller while none is known.
 	constexpr double RunLookupIntervalSeconds = 0.5;
+
+	// Left-behind enemies are looked for this often, and at most this many come up again each time, so a whole
+	// crowd left behind together does not need all its placement checks in one frame.
+	constexpr float LeftBehindCheckSeconds = 0.2f;
+	constexpr int32 MaxReappearPerCheck = 4;
+
+	// LeftBehindDistance is at least this far beyond the spawn ring.
+	constexpr float LeftBehindMargin = 300.0f;
+
+	// The player's speed is averaged over about this long.
+	constexpr double SpeedAverageSeconds = 1.5;
+
+	// A climber this far below the player (cm) has no hope of getting there soon.
+	constexpr double ClimbBelowHeight = 400.0;
 }
 
 AEnemySpawner::AEnemySpawner()
@@ -60,9 +76,28 @@ void AEnemySpawner::SetRoster(const TArray<FEnemyRosterEntry>& InRoster)
 	Roster = InRoster;
 }
 
+void AEnemySpawner::RandomizeEnemyOrder()
+{
+	if (!bRandomEnemyOrder)
+	{
+		return;
+	}
+
+	// Its own seed: this can run before BeginPlay has seeded RandomStream.
+	FRandomStream Order;
+	Order.GenerateNewSeed();
+	FEnemyRoster::ShuffleOrder(Roster, Order);
+
+	for (const FEnemyRosterEntry& Entry : Roster)
+	{
+		UE_LOG(LogTemp, Log, TEXT("EnemySpawner: %s from %.0f s."), *GetNameSafe(ResolveEntryClass(Entry)), Entry.StartSeconds);
+	}
+}
+
 TSubclassOf<AEnemyBase> AEnemySpawner::ResolveEntryClass(const FEnemyRosterEntry& Entry) const
 {
-	return Entry.EnemyClass ? Entry.EnemyClass : EnemyClass;
+	// The Blueprint set in Project Settings > Enemy Tuning, if there is one, so its tweaks are what spawns.
+	return UEnemyTuningSettings::Resolve(Entry.EnemyClass ? Entry.EnemyClass : EnemyClass);
 }
 
 void AEnemySpawner::SetSwarmMode(bool bEnabled)
@@ -89,11 +124,11 @@ TSubclassOf<AEnemyBase> AEnemySpawner::FindEnemyClassByName(const FString& Name,
 	{
 		return AFlyerEnemy::StaticClass();
 	}
-	if (Wanted.Equals(TEXT("Spitter"), ESearchCase::IgnoreCase))
+	if (Wanted.Equals(TEXT("Spitter"), ESearchCase::IgnoreCase) || Wanted.Equals(TEXT("Mole"), ESearchCase::IgnoreCase))
 	{
 		return ASpitterEnemy::StaticClass();
 	}
-	if (Wanted.Equals(TEXT("Archer"), ESearchCase::IgnoreCase))
+	if (Wanted.Equals(TEXT("Archer"), ESearchCase::IgnoreCase) || Wanted.Equals(TEXT("Wizard"), ESearchCase::IgnoreCase))
 	{
 		return AArcherEnemy::StaticClass();
 	}
@@ -103,6 +138,8 @@ TSubclassOf<AEnemyBase> AEnemySpawner::FindEnemyClassByName(const FString& Name,
 
 int32 AEnemySpawner::GetActiveEnemyCountOfClass(TSubclassOf<AEnemyBase> InEnemyClass) const
 {
+	// Asking for a C++ enemy counts the Blueprint that is spawned for it.
+	InEnemyClass = UEnemyTuningSettings::Resolve(InEnemyClass);
 	int32 Count = 0;
 	for (const TWeakObjectPtr<AEnemyBase>& Enemy : SpawnedEnemies)
 	{
@@ -137,6 +174,68 @@ void AEnemySpawner::Tick(float DeltaSeconds)
 	}
 
 	AdvanceSpawning(DeltaSeconds);
+	AdvanceLeftBehind(DeltaSeconds);
+}
+
+float AEnemySpawner::GetLeftBehindDistance() const
+{
+	return LeftBehindDistance <= 0.0f ? 0.0f : FMath::Max(LeftBehindDistance, FMath::Max(MinSpawnDistance, MaxSpawnDistance) + AheadExtraDistance + LeftBehindMargin);
+}
+
+void AEnemySpawner::AdvanceLeftBehind(float DeltaSeconds)
+{
+	LeftBehindTimer += FMath::Max(0.0f, DeltaSeconds);
+	if (LeftBehindTimer < LeftBehindCheckSeconds)
+	{
+		return;
+	}
+	const float Elapsed = LeftBehindTimer;
+	LeftBehindTimer = 0.0f;
+
+	const AActor* Centre = FindCentreActor();
+	AheadGapRemaining = FMath::Max(0.0f, AheadGapRemaining - Elapsed);
+	AverageSpeed = FMath::Lerp(AverageSpeed, Centre ? Centre->GetVelocity().Size2D() : 0.0, 1.0 - FMath::Exp(-Elapsed / SpeedAverageSeconds));
+	if (!bSpawningEnabled || LeftBehindDistance <= 0.0f || !Centre)
+	{
+		return;
+	}
+
+	if (bRequireActiveRun)
+	{
+		ResolveRunController();
+		if (!RunController.IsValid() || FRunUiPolicy::IsTerminal(RunController->GetState()))
+		{
+			return;
+		}
+	}
+
+	const FVector CentreLocation = Centre->GetActorLocation();
+	const double MaxDistanceSquared = FMath::Square(static_cast<double>(GetLeftBehindDistance()));
+	int32 Reappeared = 0;
+	for (const TWeakObjectPtr<AEnemyBase>& Tracked : SpawnedEnemies)
+	{
+		AEnemyBase* Enemy = Tracked.Get();
+		if (!IsActiveEnemy(Enemy))
+		{
+			continue;
+		}
+
+		if (Enemy->IsSunk())
+		{
+			// No free spot this time: it stays underground and is tried again at the next check.
+			FVector Spot;
+			if (Enemy->IsReadyToRise() && !IsBreather() && Reappeared < MaxReappearPerCheck && FindReappearLocation(Enemy->GetClass(), Spot))
+			{
+				++Reappeared;
+				Enemy->RiseAt(Spot, FRotator(0.0, (CentreLocation - Spot).Rotation().Yaw, 0.0));
+			}
+		}
+		else if (FVector::DistSquared2D(Enemy->GetActorLocation(), CentreLocation) > MaxDistanceSquared
+			|| (MaxClimbSeconds > 0.0f && Enemy->GetClimbSeconds() > MaxClimbSeconds && CentreLocation.Z - Enemy->GetActorLocation().Z > ClimbBelowHeight))
+		{
+			Enemy->BeginSinking(RandomStream.FRandRange(ReturnSecondsMin, FMath::Max(ReturnSecondsMin, ReturnSecondsMax)));
+		}
+	}
 }
 
 void AEnemySpawner::AdvanceSpawning(float DeltaSeconds)
@@ -144,11 +243,32 @@ void AEnemySpawner::AdvanceSpawning(float DeltaSeconds)
 	if (!IsSpawningAllowed())
 	{
 		// A fresh interval starts when spawning is allowed again (for example when the run becomes Active).
+		BreatherRemaining = 0.0f;
 		SpawnTimer = 0.0f;
 		return;
 	}
 
-	SpawnTimer += FMath::Max(0.0f, DeltaSeconds);
+	// A lot of kills in a short time earns the player a breather. Not in swarm mode: that is meant to be relentless.
+	PurgeInactiveEnemies();
+	const float Delta = FMath::Max(0.0f, DeltaSeconds);
+	if (BreatherRemaining > 0.0f && !bSwarmMode)
+	{
+		BreatherRemaining -= Delta;
+		RecentKills = 0.0f;
+		SpawnTimer = 0.0f;
+		return;
+	}
+
+	const float KillsNeeded = FMath::Max(static_cast<float>(BreatherMinKills), GetCurrentMaxActiveEnemies() * BreatherKillFraction);
+	if (RecentKills >= KillsNeeded && BreatherSeconds > 0.0f && !bSwarmMode)
+	{
+		BreatherRemaining = BreatherSeconds;
+		UE_LOG(LogTemp, Log, TEXT("EnemySpawner: %s gives the player %.0f s to breathe after %.0f quick kills."), *GetName(), BreatherSeconds, RecentKills);
+		return;
+	}
+	RecentKills = FMath::Max(0.0f, RecentKills - KillsNeeded * Delta / FMath::Max(0.1f, BreatherWindowSeconds));
+
+	SpawnTimer += Delta;
 	const float Interval = GetCurrentSpawnInterval();
 	if (SpawnTimer < Interval)
 	{
@@ -234,6 +354,25 @@ double AEnemySpawner::GetEffectiveElapsedSeconds() const
 	return RunController.IsValid() ? RunController->GetElapsedSeconds() : 0.0;
 }
 
+float AEnemySpawner::GetCurrentHealthMultiplier() const
+{
+	return EnemyHealthMultiplier * FMath::Lerp(1.0f, EnemyHealthGrowth, GetDifficultyAlpha());
+}
+
+float AEnemySpawner::GetRampSeconds() const
+{
+	if (bMatchRoundTimer)
+	{
+		ResolveRunController();
+		if (RunController.IsValid() && RunController->RunDurationSeconds > 0.0f)
+		{
+			return RunController->RunDurationSeconds;
+		}
+	}
+
+	return FMath::Max(0.01f, DifficultyRampSeconds);
+}
+
 float AEnemySpawner::GetDifficultyAlpha() const
 {
 	if (bSwarmMode)
@@ -241,8 +380,7 @@ float AEnemySpawner::GetDifficultyAlpha() const
 		return 1.0f;
 	}
 
-	const float RampSeconds = FMath::Max(0.01f, DifficultyRampSeconds);
-	const float Linear = FMath::Clamp(static_cast<float>(GetEffectiveElapsedSeconds()) / RampSeconds, 0.0f, 1.0f);
+	const float Linear = FMath::Clamp(static_cast<float>(GetEffectiveElapsedSeconds()) / GetRampSeconds(), 0.0f, 1.0f);
 
 	if (DifficultyCurve)
 	{
@@ -316,7 +454,7 @@ int32 AEnemySpawner::GetActiveEnemyCount() const
 
 void AEnemySpawner::PurgeInactiveEnemies()
 {
-	SpawnedEnemies.RemoveAllSwap([](const TWeakObjectPtr<AEnemyBase>& Enemy)
+	RecentKills += SpawnedEnemies.RemoveAllSwap([](const TWeakObjectPtr<AEnemyBase>& Enemy)
 	{
 		return !IsActiveEnemy(Enemy.Get());
 	});
@@ -451,6 +589,39 @@ bool AEnemySpawner::FindSpawnLocationAround(TSubclassOf<AEnemyBase> InEnemyClass
 	return false;
 }
 
+bool AEnemySpawner::FindReappearLocation(TSubclassOf<AEnemyBase> InEnemyClass, FVector& OutCapsuleCentre)
+{
+	const AActor* Centre = FindCentreActor();
+	const double Fast = FMath::Clamp((AverageSpeed - AheadMinSpeed) / FMath::Max(1.0, static_cast<double>(AheadFullSpeed) - AheadMinSpeed), 0.0, 1.0);
+	if (Centre && InEnemyClass && AheadGapRemaining <= 0.0f && RandomStream.FRand() < ReappearAheadChance * Fast && ResolveArena())
+	{
+		float CapsuleRadius = 0.0f;
+		float CapsuleHalfHeight = 0.0f;
+		InEnemyClass->GetDefaultObject<AEnemyBase>()->GetCapsuleComponent()->GetScaledCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
+
+		const FVector Velocity = Centre->GetVelocity();
+		const FVector Forward = Velocity.IsNearlyZero(1.0) ? Centre->GetActorForwardVector() : Velocity;
+		const float Heading = static_cast<float>(FMath::Atan2(Forward.Y, Forward.X));
+		const float HalfAngle = FMath::DegreesToRadians(ReappearAheadAngle);
+
+		for (int32 Attempt = 0; Attempt < FMath::Max(1, MaxPlacementAttempts); ++Attempt)
+		{
+			++PlacementAttemptCount;
+			const float Angle = Heading + RandomStream.FRandRange(-HalfAngle, HalfAngle);
+			const FVector2D Offset = FEnemySpawnPlacement::SampleRingOffset(MaxSpawnDistance, MaxSpawnDistance + AheadExtraDistance, FMath::Frac(Angle / UE_TWO_PI), RandomStream.FRand());
+			const FVector2D Position(Centre->GetActorLocation().X + Offset.X, Centre->GetActorLocation().Y + Offset.Y);
+			if (TryPlaceAt(Position, CapsuleRadius, CapsuleHalfHeight, Centre, OutCapsuleCentre))
+			{
+				AheadGapRemaining = AheadGapSeconds;
+				return true;
+			}
+		}
+	}
+
+	// Anywhere around the player, also when there is no room ahead (the edge of the map).
+	return FindSpawnLocationForClass(InEnemyClass, MinSpawnDistance, MaxSpawnDistance, OutCapsuleCentre);
+}
+
 TSubclassOf<AEnemyBase> AEnemySpawner::PickSpawn(int32 FreeSlots, int32& OutPackCount)
 {
 	OutPackCount = FreeSlots > 0 ? 1 : 0;
@@ -483,6 +654,7 @@ TSubclassOf<AEnemyBase> AEnemySpawner::PickSpawn(int32 FreeSlots, int32& OutPack
 
 AEnemyBase* AEnemySpawner::SpawnEnemyInternal(TSubclassOf<AEnemyBase> InEnemyClass, float MinDistance, float MaxDistance, const FVector* PackCentre, bool bTrack)
 {
+	InEnemyClass = UEnemyTuningSettings::Resolve(InEnemyClass);
 	UWorld* World = GetWorld();
 	if (!World || !InEnemyClass)
 	{
@@ -517,7 +689,7 @@ AEnemyBase* AEnemySpawner::SpawnEnemyInternal(TSubclassOf<AEnemyBase> InEnemyCla
 	}
 
 	// The level's difficulty (SCRUM-X5). Every enemy this spawner makes passes through here.
-	Enemy->ApplyDifficultyScaling(EnemyHealthMultiplier, EnemyDamageMultiplier);
+	Enemy->ApplyDifficultyScaling(GetCurrentHealthMultiplier(), EnemyDamageMultiplier);
 
 	Enemy->BeginEmergence();
 	return Enemy;

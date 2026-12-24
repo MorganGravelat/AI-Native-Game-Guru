@@ -2,11 +2,17 @@
 
 #include "ArcherEnemy.h"
 
+#include "Animation/AnimSequenceBase.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "EnemyPlaceholderShapes.h"
-#include "EnemyProjectile.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "FireballProjectile.h"
+#include "HealthComponent.h"
 #include "StatsComponent.h"
+#include "SteppedAnimInstance.h"
 
 namespace
 {
@@ -15,8 +21,25 @@ namespace
 	constexpr float ArcherMaxHealth = 20.0f;
 	constexpr float ArcherContactDamage = 5.0f;
 
-	// Arrows leave from just in front of the body so they do not start inside it.
+	// Fireballs leave from just in front of the body so they do not start inside it.
 	constexpr double ArrowSpawnForward = 40.0;
+
+	// The death animation lasts 1.5 s; the body lies there a moment longer.
+	constexpr float WizardDeathSeconds = 2.0f;
+
+	// The flame in the hand at the end of the wind-up, against the flying one's 0.9.
+	constexpr double HandFlameScale = 0.45;
+
+	const FName ThrowingHandBone(TEXT("RightHand"));
+	const FName GlowParameter(TEXT("Glow"));
+	const FName GlowColorParameter(TEXT("GlowColor"));
+
+	template <typename AssetType>
+	AssetType* FindWizardAsset(const TCHAR* Path)
+	{
+		ConstructorHelpers::FObjectFinder<AssetType> Finder(Path);
+		return Finder.Succeeded() ? Finder.Object : nullptr;
+	}
 }
 
 AArcherEnemy::AArcherEnemy()
@@ -28,8 +51,9 @@ AArcherEnemy::AArcherEnemy()
 	AimSeconds = 0.6f;
 	ShotCooldownSeconds = 2.2f;
 	FirstShotDelaySeconds = 0.8f;
-	BodyColor = FLinearColor(0.1f, 0.3f, 1.0f);
+	AimColor = FLinearColor(1.0f, 0.25f, 0.03f);
 	XpOrbValue = 8.0f;
+	DeathCleanupDelay = WizardDeathSeconds;
 
 	Stats->SetBaseStat(EGrantMoneyStat::MaxHealth, ArcherMaxHealth);
 	Stats->SetBaseStat(EGrantMoneyStat::ContactDamage, ArcherContactDamage);
@@ -37,18 +61,171 @@ AArcherEnemy::AArcherEnemy()
 	GetCapsuleComponent()->InitCapsuleSize(ArcherCapsuleRadius, ArcherCapsuleHalfHeight);
 
 	VisualRoot = EnemyPlaceholder::AddVisualRoot(this, RootComponent, ArcherCapsuleHalfHeight);
-	BodyMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("BodyMesh"), EnemyPlaceholder::CylinderPath, FVector(0.45, 0.45, 1.15), FVector(0.0, 0.0, 57.5));
-	HeadMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("HeadMesh"), EnemyPlaceholder::SpherePath, FVector(0.38), FVector(0.0, 0.0, 132.0));
 
-	// An upright bar held out in front: reads as a bow from the top-down camera.
-	BowMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("BowMesh"), EnemyPlaceholder::CubePath, FVector(0.06, 0.9, 0.06), FVector(34.0, 0.0, 85.0));
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetupAttachment(VisualRoot);
+	// The model faces +Y, like the Mannequin.
+	Body->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0.0, -90.0, 0.0));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetGenerateOverlapEvents(false);
+	Body->SetCanEverAffectNavigation(false);
+	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	// There can be many of these: no animation work off screen, and less of it far away.
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Body->bEnableUpdateRateOptimizations = true;
+	Body->SetSkeletalMesh(FindWizardAsset<USkeletalMesh>(TEXT("/Game/Characters/DarkWizard/SK_DarkWizard.SK_DarkWizard")));
 
-	ProjectileClass = AEnemyProjectile::StaticClass();
+	IdleAnimation = FindWizardAsset<UAnimSequenceBase>(TEXT("/Game/Characters/DarkWizard/Animations/A_Wizard_Idle.A_Wizard_Idle"));
+	WalkAnimation = FindWizardAsset<UAnimSequenceBase>(TEXT("/Game/Characters/DarkWizard/Animations/A_Wizard_Walk.A_Wizard_Walk"));
+	RunAnimation = FindWizardAsset<UAnimSequenceBase>(TEXT("/Game/Characters/DarkWizard/Animations/A_Wizard_Run.A_Wizard_Run"));
+	CastAnimation = FindWizardAsset<UAnimSequenceBase>(TEXT("/Game/Characters/DarkWizard/Animations/A_Wizard_Cast.A_Wizard_Cast"));
+	DeathAnimation = FindWizardAsset<UAnimSequenceBase>(TEXT("/Game/Characters/DarkWizard/Animations/A_Wizard_Death.A_Wizard_Death"));
+
+	HandFlame = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HandFlame"));
+	HandFlame->SetupAttachment(Body, ThrowingHandBone);
+	HandFlame->SetStaticMesh(FindWizardAsset<UStaticMesh>(TEXT("/Game/Characters/DarkWizard/Fireball/SM_Fireball.SM_Fireball")));
+	HandFlame->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HandFlame->SetGenerateOverlapEvents(false);
+	HandFlame->SetCanEverAffectNavigation(false);
+	HandFlame->SetCastShadow(false);
+	HandFlame->SetVisibility(false);
+
+	ProjectileClass = AFireballProjectile::StaticClass();
 }
 
-TArray<UStaticMeshComponent*> AArcherEnemy::GetTintedMeshes() const
+void AArcherEnemy::BeginPlay()
 {
-	return { BodyMesh.Get(), HeadMesh.Get(), BowMesh.Get() };
+	Super::BeginPlay();
+
+	BodyMaterial = GetMesh()->GetSkeletalMeshAsset() ? GetMesh()->CreateAndSetMaterialInstanceDynamic(0) : nullptr;
+	if (BodyMaterial)
+	{
+		BodyMaterial->SetVectorParameterValue(GlowColorParameter, AimColor);
+	}
+
+	PlayPose(EWizardPose::Idle, 1.0f);
+}
+
+void AArcherEnemy::Tick(float DeltaTime)
+{
+	// The shot may leave inside Super::Tick, so the pose is chosen afterwards.
+	Super::Tick(DeltaTime);
+
+	if (!IsActorBeingDestroyed() && !GetHealth()->IsDead())
+	{
+		UpdatePose(DeltaTime);
+	}
+}
+
+EWizardPose AArcherEnemy::SelectPose(bool bAiming, float InSecondsSinceShot, float GroundSpeed) const
+{
+	constexpr float StandingSpeed = 15.0f;
+	const float ClipSeconds = CastAnimation ? CastAnimation->GetPlayLength() : 0.0f;
+	const bool bMoving = GroundSpeed > StandingSpeed;
+
+	// A standing wizard finishes the whole gesture; one that has to move only the follow-through.
+	const float CastTailSeconds = bMoving ? CastFollowThroughSeconds : FMath::Max(0.0f, ClipSeconds - CastReleaseSeconds);
+	if (bAiming || (InSecondsSinceShot >= 0.0f && InSecondsSinceShot < CastTailSeconds))
+	{
+		return EWizardPose::Cast;
+	}
+
+	if (!bMoving)
+	{
+		return EWizardPose::Idle;
+	}
+
+	return GroundSpeed > RunAboveSpeed ? EWizardPose::Run : EWizardPose::Walk;
+}
+
+void AArcherEnemy::UpdatePose(float DeltaSeconds)
+{
+	const bool bAiming = GetShotState().bAiming;
+	if (bAiming)
+	{
+		SecondsSinceShot = -1.0f;
+	}
+	else if (SecondsSinceShot >= 0.0f)
+	{
+		SecondsSinceShot += DeltaSeconds;
+	}
+
+	const float GroundSpeed = static_cast<float>(GetVelocity().Size2D());
+	const EWizardPose NewPose = SelectPose(bAiming, SecondsSinceShot, GroundSpeed);
+
+	float PlayRate = 1.0f;
+	switch (NewPose)
+	{
+	case EWizardPose::Walk:
+		PlayRate = FMath::Clamp(GroundSpeed / FMath::Max(1.0f, WalkAnimationSpeed), 0.5f, 2.0f);
+		break;
+	case EWizardPose::Run:
+		PlayRate = FMath::Clamp(GroundSpeed / FMath::Max(1.0f, RunAnimationSpeed), 0.5f, 2.0f);
+		break;
+	case EWizardPose::Cast:
+		PlayRate = bAiming ? CastReleaseSeconds / FMath::Max(0.05f, AimSeconds) : 1.0f;
+		break;
+	default:
+		break;
+	}
+
+	// A new wind-up always starts the cast from its beginning, even straight after the last one.
+	if (bAiming && !bWasAiming)
+	{
+		bPosePlaying = false;
+	}
+	bWasAiming = bAiming;
+
+	PlayPose(NewPose, PlayRate);
+	ApplyWindUp(bAiming ? GetShotState().GetAimAlpha(GetShotSettings()) : 0.0f);
+}
+
+void AArcherEnemy::PlayPose(EWizardPose NewPose, float PlayRate)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	if (bPosePlaying && NewPose == Pose)
+	{
+		Body->SetPlayRate(PlayRate);
+		return;
+	}
+
+	Pose = NewPose;
+	bPosePlaying = true;
+
+	UAnimSequenceBase* Animation = nullptr;
+	switch (NewPose)
+	{
+	case EWizardPose::Idle:  Animation = IdleAnimation; break;
+	case EWizardPose::Walk:  Animation = WalkAnimation; break;
+	case EWizardPose::Run:   Animation = RunAnimation; break;
+	case EWizardPose::Cast:  Animation = CastAnimation; break;
+	case EWizardPose::Death: Animation = DeathAnimation; break;
+	}
+
+	USteppedAnimInstance::Play(Body, Animation, NewPose != EWizardPose::Cast && NewPose != EWizardPose::Death, PlayRate, NewPose == EWizardPose::Cast);
+}
+
+void AArcherEnemy::ApplyWindUp(float Alpha)
+{
+	if (BodyMaterial)
+	{
+		BodyMaterial->SetScalarParameterValue(GlowParameter, AimGlow * Alpha);
+	}
+
+	const bool bShowFlame = Alpha > UE_KINDA_SMALL_NUMBER;
+	HandFlame->SetVisibility(bShowFlame);
+	if (bShowFlame)
+	{
+		HandFlame->SetRelativeScale3D(FVector(HandFlameScale * Alpha));
+	}
+}
+
+void AArcherEnemy::HandleDeath(AActor* Killer)
+{
+	Super::HandleDeath(Killer);
+
+	ApplyWindUp(0.0f);
+	PlayPose(EWizardPose::Death, 1.0f);
 }
 
 FVector AArcherEnemy::ComputeAimPoint(const AActor* TargetActor) const
@@ -64,7 +241,7 @@ FVector AArcherEnemy::ComputeAimPoint(const AActor* TargetActor) const
 		return TargetLocation;
 	}
 
-	// Time for the arrow to cover the current distance: good enough for a lead that is meant to be dodged.
+	// Time for the fireball to cover the current distance: good enough for a lead that is meant to be dodged.
 	const float FlightSeconds = static_cast<float>(FVector::Dist(GetActorLocation(), TargetLocation)) / ArrowSpeed;
 	return FLeadAimMath::PredictPosition(TargetLocation, GetTargetVelocity(), FlightSeconds, ArrowLeadStrength, 0.0f);
 }
@@ -88,14 +265,21 @@ void AArcherEnemy::FireShot(AActor* TargetActor)
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AEnemyProjectile* Arrow = World->SpawnActor<AEnemyProjectile>(ProjectileClass, FTransform(Direction.Rotation(), Start), SpawnParams);
-	if (!Arrow)
+	AEnemyProjectile* Fireball = World->SpawnActor<AEnemyProjectile>(ProjectileClass, FTransform(Direction.Rotation(), Start), SpawnParams);
+	if (!Fireball)
 	{
 		return;
 	}
 
-	Arrow->Launch(Direction, ArrowSpeed, ArrowDamage * GetAttackDamageScale(), ArrowLifetimeSeconds);
-	LastProjectile = Arrow;
+	Fireball->Launch(Direction, ArrowSpeed, ArrowDamage * GetAttackDamageScale(), ArrowLifetimeSeconds);
+	LastProjectile = Fireball;
+	SecondsSinceShot = 0.0f;
 
-	UE_LOG(LogTemp, Log, TEXT("ArcherEnemy: %s fires an arrow."), *GetName());
+	// The throw is on screen in the same frame, wherever the held poses were.
+	if (USteppedAnimInstance* Animation = Pose == EWizardPose::Cast ? Cast<USteppedAnimInstance>(GetMesh()->GetAnimInstance()) : nullptr)
+	{
+		Animation->ShowPoseAt(CastReleaseSeconds);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("ArcherEnemy: %s throws a fireball."), *GetName());
 }

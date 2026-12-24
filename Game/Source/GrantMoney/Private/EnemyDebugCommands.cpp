@@ -32,7 +32,7 @@ namespace
 	// "GrantMoney.SpawnEnemy Brute 2 800": two brutes about 8 m from the player.
 	FAutoConsoleCommandWithWorldAndArgs GSpawnEnemyCommand(
 		TEXT("GrantMoney.SpawnEnemy"),
-		TEXT("Dev only. Spawns enemies near the player with the spawner's placement rules. Usage: GrantMoney.SpawnEnemy <Slime|Brute|Flyer|Spitter|Archer> [Count=1] [Distance=700]"),
+		TEXT("Dev only. Spawns enemies near the player with the spawner's placement rules. Usage: GrantMoney.SpawnEnemy <Slime|Brute|Flyer|Mole|Wizard> [Count=1] [Distance=700]"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>& Args, UWorld* World)
 		{
 			AEnemySpawner* Spawner = World ? FindSpawner(World) : nullptr;
@@ -45,7 +45,7 @@ namespace
 			const TSubclassOf<AEnemyBase> EnemyClass = Args.Num() > 0 ? AEnemySpawner::FindEnemyClassByName(Args[0], Spawner->EnemyClass) : nullptr;
 			if (!EnemyClass)
 			{
-				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.SpawnEnemy: unknown enemy. Use Slime, Brute, Flyer, Spitter or Archer."));
+				UE_LOG(LogTemp, Warning, TEXT("GrantMoney.SpawnEnemy: unknown enemy. Use Slime, Brute, Flyer, Mole or Wizard (Spitter and Archer also work)."));
 				return;
 			}
 

@@ -8,23 +8,32 @@
 #include "BruteEnemy.generated.h"
 
 class AGroundTelegraphAttack;
+class UAnimSequenceBase;
 class UMaterialInstanceDynamic;
+class UNiagaraComponent;
+class UNiagaraSystem;
 class USoundBase;
 class UStaticMeshComponent;
 
 /**
- * The Brute (SCRUM-X3): slow, tough, and it jumps on you. Health, targeting, walking, climbing, contact
+ * The Brute (SCRUM-X3), shown as an ogre (SCRUM-X13): slow, tough, and it belly-flops on you. Health, targeting, walking, climbing, contact
  * damage, death, drops and emergence all come from AEnemyBase; this class adds the leap.
  *
  * Leap (FBruteLeapState): when the target is between LeapMinRange and LeapMaxRange and the cooldown is
  * over, the brute stops and crouches for LeapWindupSeconds while a red circle (AGroundTelegraphAttack)
- * appears where it will land and starts filling. It then flies a fixed arc to that spot. The landing spot is
- * chosen when the windup starts and never changes, so a player who moves out of the circle is safe; it is
- * just short of where the player stood (so the bodies do not overlap) and always on the playable map.
+ * appears where it will land and starts filling. It then flies an arc to that spot. The circle starts just short
+ * of the player (so the bodies do not overlap) and follows them at SlamChaseSpeed of their normal running speed
+ * until the brute lands, always on the playable map. Standing still or turning back gets the player caught;
+ * running straight out of it does not.
  * When it lands the circle goes off: everything in it is thrown away from the centre (SlamKnockbackSpeed /
  * SlamKnockbackUpSpeed). The slam does no damage by default (SlamDamage = 0): it only moves the player,
  * usually into the rest of the crowd. A dash that grants immunity dodges it unless bSlamDodgeableByDash is
- * turned off. After landing it stands still for LeapRecoverSeconds, then walks again.
+ * turned off. After landing it stands still for LeapRecoverSeconds, then walks again. The landing also throws the
+ * other enemies in the circle outward (bSlamKnocksBackEnemies), never hurting them, as the slime boss's slam does.
+ *
+ * Its look is one body-slam animation in three parts, each played at the speed that makes it fit its phase:
+ * crouch to take-off (the windup), the flight (however long this leap is), and the belly flop and getting up (the
+ * recovery). SlamTakeoffSeconds and SlamImpactSeconds say where the parts meet in the animation.
  *
  * While winding up or in the air its touch does no contact damage. It can be shot at any time.
  */
@@ -47,7 +56,7 @@ public:
 
 	// The target must be within this distance for a leap. Also the furthest a leap travels.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.0", Units = "cm"))
-	float LeapMaxRange = 1100.0f;
+	float LeapMaxRange = 1600.0f;
 
 	// Seconds crouched, with the landing circle showing, before take-off.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.0", Units = "s"))
@@ -61,15 +70,15 @@ public:
 	float LeapMinAirSeconds = 0.6f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.05", Units = "s"))
-	float LeapMaxAirSeconds = 1.2f;
+	float LeapMaxAirSeconds = 1.6f;
 
 	// How high above the straight line the arc peaks.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.0", Units = "cm"))
-	float LeapApexHeight = 350.0f;
+	float LeapApexHeight = 650.0f;
 
-	// Seconds standing still after landing.
+	// Seconds after landing before it walks again: the belly flop and getting up.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.0", Units = "s"))
-	float LeapRecoverSeconds = 0.8f;
+	float LeapRecoverSeconds = 1.3f;
 
 	// Seconds after recovering before the next leap.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Leap", meta = (ClampMin = "0.0", Units = "s"))
@@ -87,6 +96,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam", meta = (ClampMin = "1.0", Units = "cm"))
 	float SlamRadius = 320.0f;
 
+	// How fast the circle follows the player until the brute lands, as a part of the player's normal running speed
+	// (the one they start a level with; upgrades do not count). 0 = it stays where it appeared.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float SlamChaseSpeed = 0.6f;
+
 	// Damage the slam does. 0 (the default) = knockback only.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam", meta = (ClampMin = "0.0"))
 	float SlamDamage = 0.0f;
@@ -103,20 +117,65 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam")
 	bool bSlamDodgeableByDash = true;
 
-	// When true the slam also shoves other enemies in the circle outward (never damaging them). Off by default.
+	// When true (the default) the slam also throws other enemies in the circle outward, never damaging them.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam")
-	bool bSlamKnocksBackEnemies = false;
+	bool bSlamKnocksBackEnemies = true;
 
 	// The landing circle. Make a Blueprint child of AGroundTelegraphAttack to change its look and sounds.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam")
 	TSubclassOf<AGroundTelegraphAttack> TelegraphClass;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Visual")
-	FLinearColor BodyColor = FLinearColor(0.35f, 0.02f, 0.02f);
+	// Played on the ground under him the moment he lands: a low-poly puff of dust and a few flying stones
+	// (NS_OgreSlam, stepped at 12 frames a second like the animations). Empty = none.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam")
+	TObjectPtr<UNiagaraSystem> SlamEffect;
 
-	// How far the body flattens by the end of the windup (0.4 = 40% shorter).
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Visual", meta = (ClampMin = "0.0", ClampMax = "0.8"))
-	float WindupSquash = 0.4f;
+	// Size of SlamEffect. 1 = made for the default slam circle.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Slam", meta = (ClampMin = "0.1", ClampMax = "5.0"))
+	float SlamEffectScale = 1.0f;
+
+	// How many landing effects he has asked for and where the last one went (tests). Without graphics (the
+	// headless test runs) Unreal spawns no particles, so the effect itself (GetLastSlamEffect) may be null.
+	int32 GetSlamEffectsPlayed() const { return SlamEffectsPlayed; }
+	const FVector& GetLastSlamEffectLocation() const { return LastSlamEffectLocation; }
+	UNiagaraComponent* GetLastSlamEffect() const { return LastSlamEffect.Get(); }
+
+	// The colour the body glows in while winding up, and how strongly at the end of it. 0 = no glow.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Visual")
+	FLinearColor WindupGlowColor = FLinearColor(1.0f, 0.1f, 0.02f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Visual", meta = (ClampMin = "0.0"))
+	float WindupGlow = 0.3f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation")
+	TObjectPtr<UAnimSequenceBase> IdleAnimation;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation")
+	TObjectPtr<UAnimSequenceBase> WalkAnimation;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation")
+	TObjectPtr<UAnimSequenceBase> RunAnimation;
+
+	// Crouch, take-off, flight, belly flop and getting up, in one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation")
+	TObjectPtr<UAnimSequenceBase> SlamAnimation;
+
+	// Where in the slam animation it leaves the ground, and where it hits it.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation", meta = (ClampMin = "0.0", Units = "s"))
+	float SlamTakeoffSeconds = 0.7f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation", meta = (ClampMin = "0.0", Units = "s"))
+	float SlamImpactSeconds = 1.7f;
+
+	// Faster than this it runs instead of walking; and the ground speeds the two animations were made for.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float RunAboveSpeed = 260.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float WalkAnimationSpeed = 110.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Animation", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float RunAnimationSpeed = 330.0f;
 
 	// Played where the brute stands when the windup starts. Empty for silence.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brute|Audio")
@@ -140,6 +199,9 @@ public:
 	// The landing circle of the leap in progress (null otherwise).
 	AGroundTelegraphAttack* GetActiveTelegraph() const { return ActiveTelegraph.Get(); }
 
+	// The animation playing now (null before the first), and the part of the slam it has reached.
+	UAnimSequenceBase* GetPlayingAnimation() const { return PlayingAnimation; }
+
 	// Runs the leap for this much game time. Tick calls it before the base class moves the brute; tests call it directly.
 	void AdvanceLeap(float DeltaSeconds);
 
@@ -151,30 +213,45 @@ protected:
 	virtual void HandleDeath(AActor* Killer) override;
 	virtual USceneComponent* GetEmergenceVisual() const override { return VisualRoot; }
 
-	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
+public:
+	// Never in the middle of a leap.
+	virtual bool CanSink() const override;
+
+protected:
+
+	// Sits at the feet; the body hangs from it, so rising out of the ground scales the whole ogre.
+	UPROPERTY(VisibleAnywhere, Category = "Brute")
 	TObjectPtr<USceneComponent> VisualRoot;
 
-	// Temporary look: a wide, squat dark-red cylinder with a block for a head. Visual only.
-	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> BodyMesh;
-
-	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> HeadMesh;
-
 private:
-	// Picks the landing spot for a leap at the current target. False if the target is out of leap range.
-	bool PlanLeap(FVector& OutLandingGroundPoint);
-
 	void BeginWindup(const FVector& LandingGroundPoint);
 	void Land();
-	void ApplySquash(float Alpha);
+	void ApplyGlow(float Alpha);
+	void UpdateWalkAnimation();
+	void PlaySlamPart(float StartSeconds, float PartSeconds, float PhaseSeconds);
+	void Play(UAnimSequenceBase* Animation, bool bLoop, float PlayRate, bool bAttack);
+	void ChaseTarget(float DeltaSeconds);
 
 	FBruteLeapState LeapState;
 	FVector LeapStart = FVector::ZeroVector;
 	FVector LeapEnd = FVector::ZeroVector;
-	FVector RestVisualScale = FVector::OneVector;
+
+	// The centre of the landing circle, on the ground.
+	FVector LandingPoint = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> PlayingAnimation;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	bool bWasEmerging = false;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AGroundTelegraphAttack> ActiveTelegraph;
+private:
+	int32 SlamEffectsPlayed = 0;
+	FVector LastSlamEffectLocation = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<UNiagaraComponent> LastSlamEffect;
 };

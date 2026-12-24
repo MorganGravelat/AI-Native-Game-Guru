@@ -5,6 +5,7 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimationAsset.h"
+#include "AnimationStyleSettings.h"
 #include "AutoAttackComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "ChainLightningComponent.h"
@@ -18,6 +19,7 @@
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "EnhancedPlayerInput.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -41,9 +43,12 @@
 #include "RunController.h"
 #include "RunUiPolicy.h"
 #include "ShockwaveComponent.h"
+#include "SlideComponent.h"
 #include "StarterWeaponComponent.h"
 #include "StatsComponent.h"
+#include "SteppedAnimInstance.h"
 #include "TimerManager.h"
+#include "TotemOfferComponent.h"
 #include "UpgradeComponent.h"
 
 namespace
@@ -172,6 +177,7 @@ AGrantMoneyPlayerCharacter::AGrantMoneyPlayerCharacter()
 
 	JumpKeys = { EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom };
 	DashKeys = { EKeys::LeftShift, EKeys::Gamepad_FaceButton_Right };
+	SlideKeys = { EKeys::LeftControl, EKeys::Gamepad_LeftShoulder };
 
 	HurtSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/PlayerHit.PlayerHit"));
 	LevelUpSound = GrantMoneyAudio::DefaultSound(TEXT("/Game/Sound/Player/LevelUp.LevelUp"));
@@ -183,6 +189,9 @@ AGrantMoneyPlayerCharacter::AGrantMoneyPlayerCharacter()
 
 	// Face the direction of travel.
 	GetCharacterMovement()->bOrientRotationToMovement = true;
+
+	// APhysicsProp decides how it is pushed; the engine's own push would come on top.
+	GetCharacterMovement()->bEnablePhysicsInteraction = false;
 
 	// Combat. Health reads MaxHealth from Stats, so health buffs are stat modifiers.
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
@@ -207,9 +216,11 @@ AGrantMoneyPlayerCharacter::AGrantMoneyPlayerCharacter()
 	// Turns Experience into a level, and that level into upgrade choices (SCRUM-36).
 	LevelComponent = CreateDefaultSubobject<ULevelComponent>(TEXT("LevelComponent"));
 	UpgradeComponent = CreateDefaultSubobject<UUpgradeComponent>(TEXT("UpgradeComponent"));
+	TotemOffers = CreateDefaultSubobject<UTotemOfferComponent>(TEXT("TotemOffers"));
 
 	// Dash (SCRUM-X1). Its cooldown picks up DashCooldown stat modifiers from Stats.
 	Dash = CreateDefaultSubobject<UDashComponent>(TEXT("Dash"));
+	Slide = CreateDefaultSubobject<USlideComponent>(TEXT("Slide"));
 
 	// Critical hits (SCRUM-X4). No crit chance until the Keen Edge upgrade adds some; a critical hit
 	// doubles the damage. Both are ordinary base stats, so they can be retuned per Blueprint or instance.
@@ -290,6 +301,8 @@ void AGrantMoneyPlayerCharacter::BeginPlay()
 	LevelComponent->OnLevelUp.AddUniqueDynamic(this, &AGrantMoneyPlayerCharacter::HandleLevelGained);
 	UpgradeComponent->OnChoiceReady.AddUniqueDynamic(this, &AGrantMoneyPlayerCharacter::HandleUpgradeChoiceReady);
 	UpgradeComponent->OnChoicesResolved.AddUniqueDynamic(this, &AGrantMoneyPlayerCharacter::HandleUpgradeChoicesResolved);
+	TotemOffers->OnOfferOpened.AddUObject(this, &AGrantMoneyPlayerCharacter::HandleTotemOfferOpened);
+	TotemOffers->OnOfferClosed.AddUObject(this, &AGrantMoneyPlayerCharacter::HandleTotemOfferClosed);
 	Stats->OnStatChanged.AddUniqueDynamic(this, &AGrantMoneyPlayerCharacter::HandleStatChanged);
 
 	// In case a Blueprint default or save data set MoveSpeed to something other than what the
@@ -398,9 +411,13 @@ void AGrantMoneyPlayerCharacter::ResetVisualToClassDefaults()
 	FallAnimation = Defaults->FallAnimation;
 	LandAnimation = Defaults->LandAnimation;
 	DashAnimation = Defaults->DashAnimation;
+	SlideAnimation = Defaults->SlideAnimation;
+	SlidePoseAlpha = 0.0f;
 	HurtAnimation = Defaults->HurtAnimation;
 	DeathAnimation = Defaults->DeathAnimation;
 	LandPoseSeconds = Defaults->LandPoseSeconds;
+	Landing = Defaults->Landing;
+	FallPoseMinSpeed = Defaults->FallPoseMinSpeed;
 	HurtPoseSeconds = Defaults->HurtPoseSeconds;
 	DeathScreenDelaySeconds = Defaults->DeathScreenDelaySeconds;
 
@@ -482,7 +499,8 @@ void AGrantMoneyPlayerCharacter::UpdateStaticVisual(float DeltaSeconds)
 
 	FStaticCharacterMotionInput Input;
 	Input.bOnGround = Locomotion.bOnGround;
-	Input.GroundSpeed = Locomotion.GroundSpeed;
+	// No footsteps in a slide.
+	Input.GroundSpeed = Locomotion.bSliding ? 0.0f : Locomotion.GroundSpeed;
 	Input.VerticalSpeed = Locomotion.VerticalSpeed;
 	Input.bDashing = Locomotion.bDashing;
 	Input.bDead = Locomotion.bDead;
@@ -491,10 +509,10 @@ void AGrantMoneyPlayerCharacter::UpdateStaticVisual(float DeltaSeconds)
 	FStaticCharacterMotion::Advance(StaticMotionState, StaticMotionSettings, Input, DeltaSeconds);
 
 	const FStaticCharacterPose& Pose = StaticMotionState.Pose;
-	StaticVisualPivot->SetRelativeLocation(FVector(0.0, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Pose.ZOffset));
+	StaticVisualPivot->SetRelativeLocation(FVector(SlideFeetForward * SlidePoseAlpha, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Pose.ZOffset));
 
-	// Leaning forward is a negative pitch.
-	StaticVisualPivot->SetRelativeRotation(FRotator(-Pose.LeanDegrees, 0.0, 0.0));
+	// Leaning forward is a negative pitch; a slide leans back.
+	StaticVisualPivot->SetRelativeRotation(FRotator(-Pose.LeanDegrees + SlideLeanDegrees * SlidePoseAlpha, 0.0, 0.0));
 	StaticVisualPivot->SetRelativeScale3D(Pose.Scale);
 }
 
@@ -507,8 +525,12 @@ FPlayerLocomotionInput AGrantMoneyPlayerCharacter::MakeLocomotionInput() const
 	Input.VerticalSpeed = static_cast<float>(GetVelocity().Z);
 	Input.GroundSpeed = static_cast<float>(GetVelocity().Size2D());
 	Input.bDashing = Dash->IsDashing();
+	Input.bSliding = Slide->IsSliding();
 	Input.bDead = Health->IsDead();
-	Input.bLanding = LandPoseRemaining > 0.0f;
+	FPlayerLandingSettings LandingNow = Landing;
+	LandingNow.LandSeconds = LandPoseSeconds;
+	Input.bLanding = LandPoseRemaining > 0.0f && LandingNow.IsShown(LandPoseSeconds - LandPoseRemaining, LastLandingSpeed, Input.GroundSpeed > JogSpeedThreshold);
+	Input.FallPoseMinSpeed = FallPoseMinSpeed;
 	Input.bHurt = HurtPoseRemaining > 0.0f;
 	Input.JogSpeedThreshold = JogSpeedThreshold;
 	return Input;
@@ -522,6 +544,7 @@ FPlayerAnimationSlots AGrantMoneyPlayerCharacter::GetAnimationSlots() const
 	Slots.bFall = FallAnimation != nullptr;
 	Slots.bLand = LandAnimation != nullptr;
 	Slots.bDash = DashAnimation != nullptr;
+	Slots.bSlide = SlideAnimation != nullptr;
 	Slots.bHurt = HurtAnimation != nullptr;
 	Slots.bDeath = DeathAnimation != nullptr;
 	return Slots;
@@ -535,6 +558,7 @@ UAnimationAsset* AGrantMoneyPlayerCharacter::GetAnimationForPose(EPlayerLocomoti
 	case EPlayerLocomotionPose::Jog:   return JogAnimation;
 	case EPlayerLocomotionPose::Jump:  return JumpAnimation;
 	case EPlayerLocomotionPose::Dash:  return DashAnimation;
+	case EPlayerLocomotionPose::Slide: return SlideAnimation;
 	case EPlayerLocomotionPose::Fall:  return FallAnimation;
 	case EPlayerLocomotionPose::Land:  return LandAnimation;
 	case EPlayerLocomotionPose::Hurt:  return HurtAnimation;
@@ -666,6 +690,7 @@ bool AGrantMoneyPlayerCharacter::ApplyKnockback(FVector LaunchVelocity, bool bIg
 
 	// A dash overrides velocity for its whole length, so it has to end before a launch can take effect.
 	Dash->CancelDash();
+	Slide->CancelSlide();
 	JumpAssist.ClearBuffer();
 	LaunchCharacter(LaunchVelocity, true, true);
 	return true;
@@ -683,6 +708,13 @@ void AGrantMoneyPlayerCharacter::OnJumped_Implementation()
 	bCoyoteJumpPending = false;
 	JumpAssist.NotifyJumped();
 	GrantMoneyAudio::Play2D(this, JumpSound);
+
+	bJumpedIntoAir = true;
+	if (CurrentAnimation && CurrentAnimation == JumpAnimation)
+	{
+		// Already hanging in the air (a coyote jump, or a hop straight off a landing): push off again.
+		CurrentAnimation = nullptr;
+	}
 }
 
 void AGrantMoneyPlayerCharacter::Landed(const FHitResult& Hit)
@@ -696,6 +728,8 @@ void AGrantMoneyPlayerCharacter::Landed(const FHitResult& Hit)
 
 	// The landing pose (an animation, or a squash for a static mesh) starts now.
 	LandPoseRemaining = LandPoseSeconds;
+	LastLandingSpeed = FallSpeed;
+	bJumpedIntoAir = false;
 
 	if (FallSpeed >= LandSoundMinFallSpeed)
 	{
@@ -703,7 +737,8 @@ void AGrantMoneyPlayerCharacter::Landed(const FHitResult& Hit)
 	}
 }
 
-UInputMappingContext* AGrantMoneyPlayerCharacter::BuildAbilityMappingContext(UObject* Outer, UInputAction* InJumpAction, const TArray<FKey>& InJumpKeys, UInputAction* InDashAction, const TArray<FKey>& InDashKeys)
+UInputMappingContext* AGrantMoneyPlayerCharacter::BuildAbilityMappingContext(UObject* Outer, UInputAction* InJumpAction, const TArray<FKey>& InJumpKeys, UInputAction* InDashAction, const TArray<FKey>& InDashKeys,
+	UInputAction* InSlideAction, const TArray<FKey>& InSlideKeys)
 {
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Outer ? Outer : GetTransientPackage(), NAME_None, RF_Transient);
 
@@ -725,6 +760,7 @@ UInputMappingContext* AGrantMoneyPlayerCharacter::BuildAbilityMappingContext(UOb
 
 	MapKeys(InJumpAction, InJumpKeys);
 	MapKeys(InDashAction, InDashKeys);
+	MapKeys(InSlideAction, InSlideKeys);
 	return Context;
 }
 
@@ -742,9 +778,15 @@ void AGrantMoneyPlayerCharacter::AddAbilityMappingContext()
 		DashAction = NewObject<UInputAction>(this, TEXT("IA_Dash_Runtime"), RF_Transient);
 	}
 
+	// Held rather than pressed: UpdateSlideInput reads its value every frame.
+	if (!SlideAction)
+	{
+		SlideAction = NewObject<UInputAction>(this, TEXT("IA_Slide_Runtime"), RF_Transient);
+	}
+
 	if (!AbilityMappingContext)
 	{
-		AbilityMappingContext = BuildAbilityMappingContext(this, JumpAction, JumpKeys, DashAction, DashKeys);
+		AbilityMappingContext = BuildAbilityMappingContext(this, JumpAction, JumpKeys, DashAction, DashKeys, SlideAction, SlideKeys);
 	}
 
 	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
@@ -857,6 +899,22 @@ void AGrantMoneyPlayerCharacter::HandleUpgradeChoicesResolved()
 	}
 }
 
+void AGrantMoneyPlayerCharacter::HandleTotemOfferOpened()
+{
+	if (AMapCameraPlayerController* PC = Cast<AMapCameraPlayerController>(GetController()))
+	{
+		PC->ShowTotemOffer(TotemOffers);
+	}
+}
+
+void AGrantMoneyPlayerCharacter::HandleTotemOfferClosed()
+{
+	if (AMapCameraPlayerController* PC = Cast<AMapCameraPlayerController>(GetController()))
+	{
+		PC->HideTotemOffer();
+	}
+}
+
 void AGrantMoneyPlayerCharacter::HandleStatChanged(EGrantMoneyStat Stat, float OldValue, float NewValue)
 {
 	if (Stat == EGrantMoneyStat::MoveSpeed)
@@ -885,8 +943,12 @@ void AGrantMoneyPlayerCharacter::Tick(float DeltaSeconds)
 		Jump();
 	}
 
+	UpdateSlideInput();
+
 	LandPoseRemaining = FMath::Max(0.0f, LandPoseRemaining - DeltaSeconds);
 	HurtPoseRemaining = FMath::Max(0.0f, HurtPoseRemaining - DeltaSeconds);
+
+	UpdateSlidePose(DeltaSeconds);
 
 	// An unrigged model has no animations to choose from: it is moved in code instead.
 	if (StaticVisualMesh)
@@ -900,8 +962,55 @@ void AGrantMoneyPlayerCharacter::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Running over a ramp's edge leaves the ground for a moment. Whatever was showing stays, instead of
+	// flickering to the air pose and back.
+	constexpr float BriefAirSeconds = 0.1f;
+	AirSeconds = Movement->IsFalling() ? AirSeconds + DeltaSeconds : 0.0f;
+	const bool bBriefHop = AirSeconds > 0.0f && AirSeconds < BriefAirSeconds && !bJumpedIntoAir;
+	if (bBriefHop && CurrentAnimation && JumpAnimation && !bDashing && !Health->IsDead() && HurtPoseRemaining <= 0.0f)
+	{
+		return;
+	}
+
 	CurrentPose = FPlayerLocomotion::SelectPose(MakeLocomotionInput(), GetAnimationSlots());
 	PlayLocomotionAnimation(GetAnimationForPose(CurrentPose), FPlayerLocomotion::IsLoopingPose(CurrentPose));
+}
+
+void AGrantMoneyPlayerCharacter::UpdateSlideInput()
+{
+	// Read as a value, not as press and release events: a key let go while the level-up choice has the game
+	// paused would otherwise leave the player sliding.
+	bool bHeld = false;
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	const UEnhancedPlayerInput* PlayerInput = PlayerController ? Cast<UEnhancedPlayerInput>(PlayerController->PlayerInput) : nullptr;
+	if (PlayerInput && SlideAction)
+	{
+		bHeld = PlayerInput->GetActionValue(SlideAction).Get<bool>();
+	}
+
+	Slide->SetInput(bHeld || bSlideRequested, !Dash->IsDashing() && !IsMovementAbilityBlocked());
+}
+
+void AGrantMoneyPlayerCharacter::UpdateSlidePose(float DeltaSeconds)
+{
+	constexpr float SlidePoseBlendSpeed = 14.0f;
+	const float Target = Slide->IsSliding() ? 1.0f : 0.0f;
+	if (SlidePoseAlpha == Target && Target == 0.0f)
+	{
+		return;
+	}
+
+	SlidePoseAlpha = FMath::FInterpTo(SlidePoseAlpha, Target, DeltaSeconds, SlidePoseBlendSpeed);
+
+	// A static model is posed by UpdateStaticVisual; a slide animation or an Animation Blueprint does its own.
+	if (StaticVisualMesh || SlideAnimation || !bUseBuiltInLocomotion)
+	{
+		return;
+	}
+
+	// The mesh's origin is at the feet, so tipping it back lowers the body and leaves the feet on the ground.
+	const FQuat Lean = FRotator(SlideLeanDegrees * SlidePoseAlpha, 0.0, 0.0).Quaternion();
+	GetMesh()->SetRelativeLocationAndRotation(GetBaseTranslationOffset() + FVector(SlideFeetForward * SlidePoseAlpha, 0.0, 0.0), Lean * GetBaseRotationOffset());
 }
 
 void AGrantMoneyPlayerCharacter::PlayLocomotionAnimation(UAnimationAsset* Animation, bool bLooping)
@@ -912,9 +1021,26 @@ void AGrantMoneyPlayerCharacter::PlayLocomotionAnimation(UAnimationAsset* Animat
 		return;
 	}
 
+	// Getting up from a slide is the biggest change of shape there is, so it gets longer.
+	const UAnimationStyleSettings* Style = GetDefault<UAnimationStyleSettings>();
+	float BlendSeconds = Style->BlendSeconds;
+	if (CurrentAnimation && CurrentAnimation == SlideAnimation)
+	{
+		BlendSeconds = Style->SlideExitBlendSeconds;
+	}
+	else if (Animation == FallAnimation || (CurrentAnimation && CurrentAnimation == LandAnimation))
+	{
+		BlendSeconds = Style->FallBlendSeconds;
+	}
+
 	CurrentAnimation = Animation;
-	GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-	GetMesh()->PlayAnimation(Animation, bLooping);
+	USteppedAnimInstance* Instance = USteppedAnimInstance::Play(GetMesh(), Animation, bLooping, 1.0f, false, BlendSeconds);
+
+	// Off an edge without jumping: straight to the hanging pose at the end, with no push-off.
+	if (Instance && Animation == JumpAnimation && !bJumpedIntoAir)
+	{
+		Instance->ShowPoseAt(Instance->GetLength());
+	}
 }
 
 void AGrantMoneyPlayerCharacter::ApplyVisualData()
@@ -951,6 +1077,9 @@ void AGrantMoneyPlayerCharacter::ApplyVisualDataAsset(const UGrantMoneyCharacter
 	}
 
 	LandPoseSeconds = Data->LandSeconds;
+	Landing.MovingLandSeconds = Data->MovingLandSeconds;
+	Landing.MinFallSpeed = Data->LandMinFallSpeed;
+	FallPoseMinSpeed = Data->FallMinSpeed;
 	HurtPoseSeconds = Data->HurtSeconds;
 	DeathScreenDelaySeconds = Data->DeathScreenDelaySeconds;
 
@@ -1020,6 +1149,7 @@ void AGrantMoneyPlayerCharacter::ApplyVisualDataAsset(const UGrantMoneyCharacter
 	Resolve(FallAnimation, Data->FallAnimation, TEXT("Fall"));
 	Resolve(LandAnimation, Data->LandAnimation, TEXT("Land"));
 	Resolve(DashAnimation, Data->DashAnimation, TEXT("Dash"));
+	Resolve(SlideAnimation, Data->SlideAnimation, TEXT("Slide"));
 	Resolve(HurtAnimation, Data->HurtAnimation, TEXT("Hurt"));
 	Resolve(DeathAnimation, Data->DeathAnimation, TEXT("Death"));
 	CurrentAnimation = nullptr;
@@ -1034,8 +1164,7 @@ void AGrantMoneyPlayerCharacter::ApplyVisualDataAsset(const UGrantMoneyCharacter
 	else if (UAnimationAsset* LoadedAnim = Data->PreviewAnimation.LoadSynchronous())
 	{
 		bUseBuiltInLocomotion = false;
-		CharacterMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-		CharacterMesh->PlayAnimation(LoadedAnim, true);
+		USteppedAnimInstance::Play(CharacterMesh, LoadedAnim, true);
 	}
 }
 

@@ -4,6 +4,8 @@
 
 #include "ContactDamageComponent.h"
 #include "FlyerEnemy.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "SteppedAnimInstance.h"
 #include "StarterWeaponComponent.h"
 #include "Tests/EnemyRosterTestScene.h"
 #include "XpOrbPickup.h"
@@ -138,6 +140,44 @@ bool FFlyerEnemyDropsOnGroundTest::RunTest(const FString& Parameters)
         bFoundPlainOrb |= Orb->GetActorLocation().Equals(GroundDeath, 0.1);
     }
     TestTrue(TEXT("Other enemies still drop exactly where they died"), bFoundPlainOrb);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FFlyerEnemyBatTest,
+    "GrantMoney.Enemies.FlyerEnemy.IsABatThatFlapsInSteps",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FFlyerEnemyBatTest::RunTest(const FString& Parameters)
+{
+    RosterTest::FScene Scene;
+    if (!Scene.Create(*this))
+    {
+        return false;
+    }
+
+    AFlyerEnemy* Flyer = Scene.SpawnEnemy<AFlyerEnemy>(FVector(1000.0, 1000.0, 200.0));
+    if (!TestNotNull(TEXT("Flyer spawned"), Flyer))
+    {
+        return false;
+    }
+
+    USkeletalMeshComponent* Body = Flyer->GetMesh();
+    TestNotNull(TEXT("Has the bat model"), Body->GetSkeletalMeshAsset());
+    if (!TestNotNull(TEXT("Has the wing beat"), Flyer->FlyAnimation.Get()))
+    {
+        return false;
+    }
+    TestEqual(TEXT("One beat lasts about half a second"), Flyer->FlyAnimation->GetPlayLength(), 16.0f / 30.0f, 0.02f);
+
+    USteppedAnimInstance* Animation = Cast<USteppedAnimInstance>(Body->GetAnimInstance());
+    if (!TestNotNull(TEXT("Through the stepped player"), Animation))
+    {
+        return false;
+    }
+    TestTrue(TEXT("Playing the wing beat"), Animation->GetCurrentAsset() == Flyer->FlyAnimation);
+    TestTrue(TEXT("On a loop"), Animation->IsLooping());
+    TestTrue(TEXT("The model does not collide"), Body->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
     return true;
 }
 

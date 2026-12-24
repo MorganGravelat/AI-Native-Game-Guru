@@ -15,6 +15,8 @@ class UMainMenuWidget;
 class UMainMenuHintWidget;
 struct FMainMenuLevelEntry;
 class ULevelUpWidget;
+class UTotemOfferComponent;
+class UTotemOfferWidget;
 class UUpgradeComponent;
 class AMapCameraPawn;
 struct FInputActionValue;
@@ -71,6 +73,10 @@ protected:
 	// Defaults to /Game/UI/WBP_LevelUp.
 	UPROPERTY(EditAnywhere, Category = "LevelUp")
 	TSubclassOf<ULevelUpWidget> LevelUpWidgetClass;
+
+	// The menu a charged totem opens. Empty uses UTotemOfferWidget itself, which is built in C++.
+	UPROPERTY(EditAnywhere, Category = "Totem")
+	TSubclassOf<UTotemOfferWidget> TotemOfferWidgetClass;
 
 	// Camera actions forwarded to the view-target camera pawn.
 	// Default to /Game/Input/IA_CameraTurn, IA_CameraLookUp and IA_CameraZoom.
@@ -163,7 +169,19 @@ public:
 	// pending choices has been answered (UUpgradeComponent::OnChoicesResolved).
 	void HideLevelUpChoice();
 
+	// Pauses and shows the totem menu for InOffers (SCRUM-X10). If a level-up choice is on screen the menu
+	// waits and HideLevelUpChoice shows it.
+	void ShowTotemOffer(UTotemOfferComponent* InOffers);
+
+	// Hides the totem menu and resumes, unless the run has finished or a level-up choice needs the pause.
+	void HideTotemOffer();
+
 private:
+	bool IsLevelUpShowing() const;
+
+	// A level-up choice or a totem menu is on screen: a forced decision the pause menu may not cover.
+	bool IsChoiceShowing() const;
+
 	void OpenPauseMenu();
 	void ClosePauseMenu();
 
@@ -187,6 +205,7 @@ private:
 
 	// Viewport layers: the gameplay HUD sits at 0 (ARunHUD), and each screen that takes over input sits above it.
 	static constexpr int32 PauseMenuZOrder = 50;
+	static constexpr int32 TotemOfferZOrder = 55;
 	static constexpr int32 LevelUpZOrder = 60;
 	static constexpr int32 ResultZOrder = 70;
 	static constexpr int32 MainMenuHintZOrder = 75;
@@ -230,4 +249,11 @@ private:
 	// Created once and reused. Shown only while UUpgradeComponent has an active choice.
 	UPROPERTY(Transient)
 	TObjectPtr<ULevelUpWidget> LevelUpWidget;
+
+	// Created once and reused.
+	UPROPERTY(Transient)
+	TObjectPtr<UTotemOfferWidget> TotemOfferWidget;
+
+	// Whose menu to show; it counts as waiting while its offer is active.
+	TWeakObjectPtr<UTotemOfferComponent> TotemOfferSource;
 };

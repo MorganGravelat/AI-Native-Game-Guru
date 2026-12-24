@@ -79,6 +79,12 @@ void FJumpAssistState::NotifyJumped()
 	BufferRemaining = 0.0f;
 }
 
+bool FPlayerLandingSettings::IsShown(float SecondsSinceLanding, float FallSpeed, bool bMoving) const
+{
+	const float Seconds = bMoving && MovingLandSeconds > 0.0f ? FMath::Min(MovingLandSeconds, LandSeconds) : LandSeconds;
+	return FallSpeed >= MinFallSpeed && SecondsSinceLanding < Seconds;
+}
+
 EPlayerLocomotionPose FPlayerLocomotion::SelectPose(const FPlayerLocomotionInput& Input, const FPlayerAnimationSlots& Slots)
 {
 	if (Input.bDead && Slots.bDeath)
@@ -94,7 +100,7 @@ EPlayerLocomotionPose FPlayerLocomotion::SelectPose(const FPlayerLocomotionInput
 	if (!Input.bOnGround)
 	{
 		// Each air pose stands in for the other: one "in the air" animation covers the whole jump.
-		const bool bFalling = Input.VerticalSpeed < 0.0f;
+		const bool bFalling = Input.VerticalSpeed < 0.0f && -Input.VerticalSpeed >= Input.FallPoseMinSpeed;
 		if (bFalling ? Slots.bFall : Slots.bJump)
 		{
 			return bFalling ? EPlayerLocomotionPose::Fall : EPlayerLocomotionPose::Jump;
@@ -109,6 +115,11 @@ EPlayerLocomotionPose FPlayerLocomotion::SelectPose(const FPlayerLocomotionInput
 	if (Input.bHurt && Slots.bHurt && !Input.bDead)
 	{
 		return EPlayerLocomotionPose::Hurt;
+	}
+
+	if (Input.bOnGround && Input.bSliding)
+	{
+		return Slots.bSlide ? EPlayerLocomotionPose::Slide : EPlayerLocomotionPose::Idle;
 	}
 
 	if (Input.bOnGround && Input.bLanding && Slots.bLand)

@@ -123,11 +123,13 @@ void AMapCameraPawn::ApplyMapBounds()
 	// LevelToRender is public on the renderer, so the camera can read which map
 	// is shown without the renderer knowing about the camera.
 	int32 Level = 0;
+	float CellWidth = MapTileSize;
 	bool bFoundRenderer = false;
 
 	for (TActorIterator<ATileMapRenderer> It(GetWorld()); It; ++It)
 	{
 		Level = It->LevelToRender;
+		CellWidth = MapTileSize * It->CellScale;
 		bFoundRenderer = true;
 
 		// Also remember the map's terrain (if any) for bAvoidTerrain.
@@ -170,8 +172,8 @@ void AMapCameraPawn::ApplyMapBounds()
 	}
 
 	// Tile cells are centered on (X * TileSize, Y * TileSize).
-	MovementBoundsMin = FVector2D(MinX * MapTileSize - MapBoundsPadding, MinY * MapTileSize - MapBoundsPadding);
-	MovementBoundsMax = FVector2D(MaxX * MapTileSize + MapBoundsPadding, MaxY * MapTileSize + MapBoundsPadding);
+	MovementBoundsMin = FVector2D(MinX * CellWidth - MapBoundsPadding, MinY * CellWidth - MapBoundsPadding);
+	MovementBoundsMax = FVector2D(MaxX * CellWidth + MapBoundsPadding, MaxY * CellWidth + MapBoundsPadding);
 
 	UE_LOG(LogTemp, Log, TEXT("MapCameraPawn: Level %d bounds X %.0f..%.0f Y %.0f..%.0f"),
 		Level, MovementBoundsMin.X, MovementBoundsMax.X, MovementBoundsMin.Y, MovementBoundsMax.Y);
@@ -346,6 +348,11 @@ void AMapCameraPawn::AddCameraPitch(float Value)
 
 	CurrentPitch = FMath::Clamp(CurrentPitch + Value * PitchSensitivity * Direction, PitchMin, PitchMax);
 	SpringArm->SetRelativeRotation(FRotator(CurrentPitch, 0.0f, 0.0f));
+}
+
+void AMapCameraPawn::SetSkyLook(float Alpha)
+{
+	Camera->SetRelativeRotation(FRotator((SkyLookPitch - CurrentPitch) * FMath::Clamp(Alpha, 0.0f, 1.0f), 0.0f, 0.0f));
 }
 
 void AMapCameraPawn::AddCameraZoom(float Value)

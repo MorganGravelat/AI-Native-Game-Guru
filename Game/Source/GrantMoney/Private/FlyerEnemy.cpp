@@ -2,13 +2,17 @@
 
 #include "FlyerEnemy.h"
 
+#include "Animation/AnimSequenceBase.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "EnemyAttackMath.h"
 #include "EnemyEmergenceComponent.h"
 #include "EnemyPlaceholderShapes.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HealthComponent.h"
 #include "StatsComponent.h"
+#include "SteppedAnimInstance.h"
 
 namespace
 {
@@ -17,6 +21,13 @@ namespace
 	// Below the starter weapon's 10 damage, so one orb is always enough.
 	constexpr float FlyerMaxHealth = 8.0f;
 	constexpr float FlyerContactDamage = 6.0f;
+
+	template <typename AssetType>
+	AssetType* FindBatAsset(const TCHAR* Path)
+	{
+		ConstructorHelpers::FObjectFinder<AssetType> Finder(Path);
+		return Finder.Succeeded() ? Finder.Object : nullptr;
+	}
 }
 
 AFlyerEnemy::AFlyerEnemy()
@@ -51,18 +62,27 @@ AFlyerEnemy::AFlyerEnemy()
 
 	VisualRoot = EnemyPlaceholder::AddVisualRoot(this, RootComponent, FlyerCapsuleRadius);
 
-	// -90 pitch turns the cone's point (its +Z end) to face forward.
-	BodyMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("BodyMesh"), EnemyPlaceholder::ConePath, FVector(0.45, 0.45, 0.7), FVector(0.0, 0.0, FlyerCapsuleRadius), FRotator(-90.0, 0.0, 0.0));
-	WingMesh = EnemyPlaceholder::AddShape(this, VisualRoot, TEXT("WingMesh"), EnemyPlaceholder::CubePath, FVector(0.25, 1.1, 0.05), FVector(-5.0, 0.0, FlyerCapsuleRadius + 5.0));
+	// The bat: 60 cm tall, 138 cm across the wings, feet at its origin, so its body is round the capsule.
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetupAttachment(VisualRoot);
+	// The model faces +Y, like the Mannequin.
+	Body->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0.0, -90.0, 0.0));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetGenerateOverlapEvents(false);
+	Body->SetCanEverAffectNavigation(false);
+	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Body->bEnableUpdateRateOptimizations = true;
+	Body->SetSkeletalMesh(FindBatAsset<USkeletalMesh>(TEXT("/Game/Characters/Bat/SK_Bat.SK_Bat")));
+	FlyAnimation = FindBatAsset<UAnimSequenceBase>(TEXT("/Game/Characters/Bat/Animations/A_Bat_Fly.A_Bat_Fly"));
 }
 
 void AFlyerEnemy::BeginPlay()
 {
 	Super::BeginPlay();
 
-	EnemyPlaceholder::Tint(BodyMesh, BodyColor);
-	EnemyPlaceholder::Tint(WingMesh, BodyColor * 0.6f);
-	RestBodyLocation = BodyMesh->GetRelativeLocation();
+	RestBodyLocation = GetMesh()->GetRelativeLocation();
+	USteppedAnimInstance::Play(GetMesh(), FlyAnimation, true, FlapRate);
 
 	// A random start so a pack does not bob in step.
 	BobPhase = FMath::FRand() * UE_TWO_PI;
@@ -124,7 +144,7 @@ void AFlyerEnemy::Tick(float DeltaTime)
 	if (BobAmplitude > 0.0f)
 	{
 		BobPhase = FMath::Fmod(BobPhase + UE_TWO_PI * BobFrequency * DeltaTime, static_cast<float>(UE_TWO_PI));
-		BodyMesh->SetRelativeLocation(RestBodyLocation + FVector(0.0, 0.0, FMath::Sin(BobPhase) * BobAmplitude));
+		GetMesh()->SetRelativeLocation(RestBodyLocation + FVector(0.0, 0.0, FMath::Sin(BobPhase) * BobAmplitude));
 	}
 }
 

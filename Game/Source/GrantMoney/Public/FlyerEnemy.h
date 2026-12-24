@@ -6,7 +6,7 @@
 #include "EnemyBase.h"
 #include "FlyerEnemy.generated.h"
 
-class UStaticMeshComponent;
+class UAnimSequenceBase;
 
 /**
  * The Flyer (SCRUM-X3): fast, fragile, and in the air. It dies to a single starter-weapon orb.
@@ -20,6 +20,9 @@ class UStaticMeshComponent;
  * The player's orbs aim at the middle of the target in 3D, so a hovering flyer is hit normally. When
  * spawned by an AEnemySpawner it hatches out of the ground like every other enemy, then lifts off. Its
  * drops always land on the ground (bDropPickupsOnGround). Everything else is AEnemyBase.
+ *
+ * It looks like a bat (SCRUM-X13): SK_Bat with one looping wing beat, A_Bat_Fly, made in Blender because the
+ * model came without clips. It plays through the stepped player like every other character.
  */
 UCLASS()
 class GRANTMONEY_API AFlyerEnemy : public AEnemyBase
@@ -59,8 +62,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flyer|Combat", meta = (ClampMin = "0.0", Units = "cm"))
 	float ContactVerticalReach = 90.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flyer|Visual")
-	FLinearColor BodyColor = FLinearColor(0.55f, 0.1f, 0.9f);
+	// The wing beat, looping.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flyer|Animation")
+	TObjectPtr<UAnimSequenceBase> FlyAnimation;
+
+	// Speed of the wing beat. 1 = one beat in 0.53 s.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flyer|Animation", meta = (ClampMin = "0.1", ClampMax = "4.0"))
+	float FlapRate = 1.0f;
 
 	// The body bobs up and down by this much. Visual only.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flyer|Visual", meta = (ClampMin = "0.0", Units = "cm"))
@@ -77,15 +85,8 @@ protected:
 	virtual bool CanDealContactDamage() const override;
 	virtual USceneComponent* GetEmergenceVisual() const override { return VisualRoot; }
 
-	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
+	UPROPERTY(VisibleAnywhere, Category = "Flyer")
 	TObjectPtr<USceneComponent> VisualRoot;
-
-	// Temporary look: a small purple cone pointing the way it flies, with a flat bar for wings. Visual only.
-	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> BodyMesh;
-
-	UPROPERTY(VisibleAnywhere, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> WingMesh;
 
 private:
 	FVector RestBodyLocation = FVector::ZeroVector;

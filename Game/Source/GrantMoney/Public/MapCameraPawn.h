@@ -56,6 +56,11 @@ public:
 	void AddCameraPitch(float Value);
 	void AddCameraZoom(float Value);
 
+	// Turns the view up from its normal pitch toward SkyLookPitch, for something happening in the sky: 0 = normal,
+	// 1 = fully up. Only the lens turns, so the camera stays where it is above the ground; the player's own camera
+	// controls keep working underneath.
+	void SetSkyLook(float Alpha);
+
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
@@ -125,6 +130,10 @@ protected:
 	// Shallowest pitch toward the horizon.
 	UPROPERTY(EditAnywhere, Category = "Camera|Pitch", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
 	float MaxPitch = -5.0f;
+
+	// Where SetSkyLook(1) points the view: above the horizon, unlike the pitch limits above.
+	UPROPERTY(EditAnywhere, Category = "Camera|Pitch", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
+	float SkyLookPitch = 62.0f;
 
 	// Degrees of yaw per unit of mouse X movement.
 	UPROPERTY(EditAnywhere, Category = "Camera|Look", meta = (ClampMin = "0.0"))

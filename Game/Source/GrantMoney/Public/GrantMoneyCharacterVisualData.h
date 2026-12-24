@@ -82,6 +82,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States")
 	TSoftObjectPtr<UAnimationAsset> DashAnimation;
 
+	// While sliding. Plays once and holds its last frame. Empty leans the idle pose back instead.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States")
+	TSoftObjectPtr<UAnimationAsset> SlideAnimation;
+
 	// Just after being hit (and surviving), for Hurt Seconds. Plays once.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States")
 	TSoftObjectPtr<UAnimationAsset> HurtAnimation;
@@ -93,6 +97,20 @@ public:
 	// How long the Land animation (or, for a static mesh, the landing squash) lasts.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States", meta = (ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
 	float LandSeconds = 0.2f;
+
+	// The Land animation is cut to this while the player is moving, so that running on does not drag a crouch
+	// along. 0 = always Land Seconds.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States", meta = (ClampMin = "0.0", ClampMax = "2.0", Units = "s"))
+	float MovingLandSeconds = 0.0f;
+
+	// Landings slower than this show no Land animation. A 50 cm drop lands at about 500, a normal jump at 885.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float LandMinFallSpeed = 0.0f;
+
+	// The Fall animation starts once the player falls this fast; until then the Jump animation is held. Above
+	// 885 it never shows in a normal jump on flat ground. 0 = as soon as the player goes down.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float FallMinSpeed = 0.0f;
 
 	// How long the Hurt animation is shown after a hit.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation|States", meta = (ClampMin = "0.0", ClampMax = "2.0", Units = "s"))

@@ -1,5 +1,7 @@
 # SCRUM-X7 – Player Character Model Slot
 
+> **Update:** `DA_PlayerVisual` now exists and shows the main character. See `SCRUM-X13-Characters-ScriptDocumentation.md`.
+
 ## Module 4 Sprint 3 – Development and Recording Guide
 
 `SCRUM-X7` is a placeholder key; it will be renamed once the Jira issue exists. All Module 4 work is on the single `Module4` branch.

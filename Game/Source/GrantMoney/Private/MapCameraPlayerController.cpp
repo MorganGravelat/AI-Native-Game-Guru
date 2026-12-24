@@ -26,6 +26,8 @@
 #include "RunHUD.h"
 #include "RunHudFormat.h"
 #include "RunUiPolicy.h"
+#include "TotemOfferComponent.h"
+#include "TotemOfferWidget.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UpgradeComponent.h"
 
@@ -277,17 +279,26 @@ void AMapCameraPlayerController::HandleCameraZoom(const FInputActionValue& Value
 
 void AMapCameraPlayerController::TogglePauseMenu()
 {
-	const bool bLevelUpShowing = IsValid(LevelUpWidget) && LevelUpWidget->IsInViewport();
 	const bool bPauseMenuOpen = IsValid(PauseMenuWidget) && PauseMenuWidget->IsInViewport();
 
 	if (bPauseMenuOpen)
 	{
 		ResumeFromPauseMenu();
 	}
-	else if (FRunUiPolicy::CanOpenPauseMenu(IsRunFinished(), bLevelUpShowing, bMainMenuShowing))
+	else if (FRunUiPolicy::CanOpenPauseMenu(IsRunFinished(), IsChoiceShowing(), bMainMenuShowing))
 	{
 		OpenPauseMenu();
 	}
+}
+
+bool AMapCameraPlayerController::IsLevelUpShowing() const
+{
+	return IsValid(LevelUpWidget) && LevelUpWidget->IsInViewport();
+}
+
+bool AMapCameraPlayerController::IsChoiceShowing() const
+{
+	return IsLevelUpShowing() || (IsValid(TotemOfferWidget) && TotemOfferWidget->IsInViewport());
 }
 
 bool AMapCameraPlayerController::IsRunFinished() const
@@ -303,8 +314,7 @@ bool AMapCameraPlayerController::IsRunFinished() const
 
 void AMapCameraPlayerController::ResumeFromPauseMenu()
 {
-	const bool bLevelUpShowing = IsValid(LevelUpWidget) && LevelUpWidget->IsInViewport();
-	if (FRunUiPolicy::CanResumeFromPauseMenu(IsRunFinished(), bLevelUpShowing))
+	if (FRunUiPolicy::CanResumeFromPauseMenu(IsRunFinished(), IsChoiceShowing()))
 	{
 		ClosePauseMenu();
 	}
@@ -350,6 +360,10 @@ void AMapCameraPlayerController::ShowRunResult(TSubclassOf<UGameOverWidget> Widg
 	if (IsValid(LevelUpWidget))
 	{
 		LevelUpWidget->RemoveFromParent();
+	}
+	if (IsValid(TotemOfferWidget))
+	{
+		TotemOfferWidget->RemoveFromParent();
 	}
 
 	// A run ends once, so this is created once; a repeated call just refreshes the text.
@@ -412,6 +426,12 @@ void AMapCameraPlayerController::ShowLevelUpChoice(UUpgradeComponent* InUpgrades
 		return;
 	}
 
+	// A totem menu opened in the same frame waits its turn (HideLevelUpChoice brings it back).
+	if (IsValid(TotemOfferWidget))
+	{
+		TotemOfferWidget->RemoveFromParent();
+	}
+
 	// Every call, not only the first: the player (and with it the upgrade component) can be replaced
 	// while this controller and its widget live on, and the widget must never answer a stale component.
 	LevelUpWidget->SetUpgradeComponent(InUpgrades);
@@ -445,7 +465,67 @@ void AMapCameraPlayerController::HideLevelUpChoice()
 
 	// If the run finished meanwhile the result screen owns the pause and the input mode; resuming here
 	// would restart combat behind it.
-	if (!FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(IsRunFinished()))
+	const bool bTotemOfferWaiting = TotemOfferSource.IsValid() && TotemOfferSource->IsOfferActive();
+	if (!FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(IsRunFinished(), bTotemOfferWaiting))
+	{
+		// Refused if the run is finished.
+		if (bTotemOfferWaiting)
+		{
+			ShowTotemOffer(TotemOfferSource.Get());
+		}
+		return;
+	}
+
+	UGameplayStatics::SetGamePaused(this, false);
+	bShowMouseCursor = false;
+	SetInputMode(FInputModeGameOnly());
+}
+
+void AMapCameraPlayerController::ShowTotemOffer(UTotemOfferComponent* InOffers)
+{
+	TotemOfferSource = InOffers;
+	if (!InOffers || !FRunUiPolicy::CanShowTotemOffer(IsRunFinished(), IsLevelUpShowing()))
+	{
+		return;
+	}
+
+	ClosePauseMenu();
+
+	if (!IsValid(TotemOfferWidget))
+	{
+		TotemOfferWidget = CreateWidget<UTotemOfferWidget>(this, TotemOfferWidgetClass ? TotemOfferWidgetClass.Get() : UTotemOfferWidget::StaticClass());
+	}
+
+	if (!TotemOfferWidget)
+	{
+		return;
+	}
+
+	TotemOfferWidget->SetOfferComponent(InOffers);
+	if (!TotemOfferWidget->IsInViewport())
+	{
+		TotemOfferWidget->AddToViewport(TotemOfferZOrder);
+	}
+
+	UGameplayStatics::SetGamePaused(this, true);
+	bShowMouseCursor = true;
+
+	// Focus goes to the menu, not to a card: see UTotemOfferWidget.
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(TotemOfferWidget->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	InputMode.SetHideCursorDuringCapture(false);
+	SetInputMode(InputMode);
+}
+
+void AMapCameraPlayerController::HideTotemOffer()
+{
+	if (IsValid(TotemOfferWidget))
+	{
+		TotemOfferWidget->RemoveFromParent();
+	}
+
+	if (IsRunFinished() || IsLevelUpShowing())
 	{
 		return;
 	}
@@ -640,6 +720,7 @@ FString AMapCameraPlayerController::BuildControlsHint() const
 	TArray<FKey> MoveKeys;
 	TArray<FKey> JumpKeys;
 	TArray<FKey> DashKeys;
+	TArray<FKey> SlideKeys;
 
 	// The live player if there is one, else the class defaults: the keys are the same.
 	const AGrantMoneyPlayerCharacter* PlayerCharacter = Cast<AGrantMoneyPlayerCharacter>(GetPawn());
@@ -653,9 +734,10 @@ FString AMapCameraPlayerController::BuildControlsHint() const
 		MoveKeys = KeysMappedIn(MapCameraMappingContext, PlayerCharacter->GetMoveAction());
 		JumpKeys = PlayerCharacter->GetJumpKeys();
 		DashKeys = PlayerCharacter->GetDashKeys();
+		SlideKeys = PlayerCharacter->GetSlideKeys();
 	}
 
-	return FMainMenuLogic::FormatControlsHint(MoveKeys, JumpKeys, DashKeys, KeysMappedIn(MapCameraMappingContext, PauseAction));
+	return FMainMenuLogic::FormatControlsHint(MoveKeys, JumpKeys, DashKeys, KeysMappedIn(MapCameraMappingContext, PauseAction), SlideKeys);
 }
 
 void AMapCameraPlayerController::HandleMainMenuLevelChosen(const FMainMenuLevelEntry& Entry)

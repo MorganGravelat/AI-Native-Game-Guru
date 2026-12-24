@@ -82,7 +82,8 @@ enum class EPlayerLocomotionPose : uint8
 	Fall,
 	Land,
 	Hurt,
-	Death
+	Death,
+	Slide
 };
 
 // What the player is doing this frame, as far as choosing an animation goes (SCRUM-X7).
@@ -95,6 +96,7 @@ struct GRANTMONEY_API FPlayerLocomotionInput
 
 	float GroundSpeed = 0.0f;
 	bool bDashing = false;
+	bool bSliding = false;
 	bool bDead = false;
 
 	// Inside the short window after touching down.
@@ -105,6 +107,23 @@ struct GRANTMONEY_API FPlayerLocomotionInput
 
 	// Ground speed (cm/s) above which the jog plays.
 	float JogSpeedThreshold = 5.0f;
+
+	// How fast (cm/s) a fall must be before the Fall pose takes over from Jump. 0 = as soon as it goes down.
+	float FallPoseMinSpeed = 0.0f;
+};
+
+// When the landing pose shows (SCRUM-X13). All zero but LandSeconds: after every landing, for all of LandSeconds.
+struct GRANTMONEY_API FPlayerLandingSettings
+{
+	float LandSeconds = 0.2f;
+
+	// While moving, the pose lasts only this long, so running on does not drag a crouch along. 0 = no difference.
+	float MovingLandSeconds = 0.0f;
+
+	// Slower landings than this (cm/s), such as a step or a ramp's edge, show nothing.
+	float MinFallSpeed = 0.0f;
+
+	bool IsShown(float SecondsSinceLanding, float FallSpeed, bool bMoving) const;
 };
 
 // Which animation slots actually have an animation. Idle needs no flag: it is the last resort.
@@ -115,6 +134,7 @@ struct GRANTMONEY_API FPlayerAnimationSlots
 	bool bFall = false;
 	bool bLand = false;
 	bool bDash = false;
+	bool bSlide = false;
 	bool bHurt = false;
 	bool bDeath = false;
 };
@@ -123,7 +143,8 @@ class GRANTMONEY_API FPlayerLocomotion
 {
 public:
 	// The pose to show, in priority order: Death, Dash, the air poses (Fall while falling, Jump while
-	// rising, each standing in for the other if only one exists), Hurt, Land, then Jog or Idle. A pose
+	// rising, each standing in for the other if only one exists), Hurt, Slide, Land, then Jog or Idle.
+	// Sliding without a slide animation shows Idle, never the jog. Any other pose
 	// whose slot is empty falls through to the next one, so with only Idle and Jog filled this is exactly
 	// the original idle/jog logic.
 	static EPlayerLocomotionPose SelectPose(const FPlayerLocomotionInput& Input, const FPlayerAnimationSlots& Slots);
@@ -132,5 +153,6 @@ public:
 	static EPlayerLocomotionPose SelectPose(bool bDashing, bool bAirborne, float GroundSpeed, float JogSpeedThreshold, bool bHasDashAnimation, bool bHasJumpAnimation);
 
 	// True for the poses that repeat (Idle, Jog, Fall); the others play once and hold their last frame.
+	// A slide holds too: its animation drops down once and must not get up and drop again while the key is held.
 	static bool IsLoopingPose(EPlayerLocomotionPose Pose);
 };

@@ -103,6 +103,12 @@ protected:
 	// The shot itself. Called once per attack when the aim finishes; TargetActor is valid.
 	virtual void FireShot(AActor* TargetActor) PURE_VIRTUAL(ARangedEnemyBase::FireShot, );
 
+	// False while this enemy may not start a new aim (the Mole above ground). An aim already started still fires.
+	virtual bool CanStartAim() const { return true; }
+
+	// Degrees per second it turns to face the target while standing or aiming. 0 = faces it at once.
+	virtual float GetFacingTurnRate() const { return 0.0f; }
+
 	// The meshes that take BodyColor and the aim tint.
 	virtual TArray<UStaticMeshComponent*> GetTintedMeshes() const { return {}; }
 
