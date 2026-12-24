@@ -196,13 +196,45 @@ Not carried: timed buffs, cooldowns, the dash (reset), base stats changed by con
 | Layout | TileGen map 1 | `Basin`: fill 0.97, pinch 0.55 | `Shards`: 5 arenas of radius 9 cells, necks 7 wide | `Island` |
 | Terrain | flat | seed 2101, 2 steps, features 22 cells wide, ramps 3 x 3 | seed 6660, 6 steps, features 8 cells wide, cliffs 3 steps | as SCRUM-X2 |
 | Colours | the tiles | sand tops, darker sand sides, sand wall, warm bright sun | dark rock tops, lava-red sides, near-black wall, dim red sun | as SCRUM-X2 |
-| Survival time | the run controller's (180 s) | 180 s | 210 s | the run controller's |
+| Survival time | 600 s (see the updates below) | 600 s | 600 s | 600 s |
 | Enemy health / damage / cap | x1 / x1 / x1 | x1.6 / x1.3 / x1.2 | x2.4 / x1.7 / x1.4 | x1 / x1 / x1 |
-| Roster (weight, from second, max alive) | the spawner's default | Slime 8 @0; Flyer 4 @10, 9 alive, packs of 3; Archer 3 @35, 5; Spitter 1 @90, 2; Brute 1 @120, 2 | Slime 7 @0; Brute 3 @20, 4; Spitter 3 @40, 4; Flyer 1.5 @60, 6, packs of 3; Archer 1.5 @80, 3 | the spawner's default |
+| Roster (weight, max alive; slimes from 0:00, one more type every 2 minutes in random order) | Slime 10; Flyer 2, 18 alive, packs of 3; Archer 2, 8; Spitter 1.5, 6; Brute 1.5, 6 | Slime 8; Flyer 4, 24 alive, packs of 3; Archer 3, 12; Spitter 1, 6; Brute 1, 6 | Slime 7; Brute 3, 12; Spitter 3, 10; Flyer 1.5, 18, packs of 3; Archer 1.5, 8 | as Grassy Plains |
 | Spawn rule | Module 3 | Module 3 | clear path to the player, 6 to 15 m away | Module 3 |
 | Boss | Slime Boss, x1 | "Dune Tyrant", health x1.8, yellow | "Infernal Slime", health x3, lava red | Slime Boss, x1 |
 | Twist | none | Flyer swarm: 6 Flyers, first at 30 s, then every 35 s | Fire eruptions: 3 circles, first at 20 s, then every 9 s | none |
 | In the campaign | level 1 | level 2 | level 3 (final) | no |
+
+### Update: Grassy Plains lasts ten minutes (December 2026)
+
+**Prompt:** "Set up the difficulty scaling to now work over 10 minutes on the first level."
+
+The old run was 3 minutes with a 2.5-minute ramp, so a longer timer alone would have stopped getting harder a quarter of the way in. Two new level definition fields fix that, and at first only Plains used them:
+
+| Field | Plains | Effect |
+|---|---|---|
+| `RunDurationSeconds` | 600 | The boss arrives after ten minutes. |
+| `DifficultyRampSeconds` (new) | 600 at first, now 0 | Spawn rate, batch size and the enemy cap keep rising until the boss. 0 = the length of the round (see the next update). |
+| `EnemyHealthGrowth` (new) | 2.5 | Enemies spawned at the end have 2.5 times the health of those at the start, so they keep up with the player's upgrades. 1 = no growth. |
+| `Roster` | five types | A new enemy type every two minutes (at first 1:30, 3:30, 5:30 and 7:30). |
+
+The ramp still eases in (`DifficultyCurveExponent`, now 1.25), so the first minutes are gentle. The values are in `UGrantMoneyLevelSelection::MakeDefaultDefinitions`. To check a moment without waiting, `GrantMoney.SpawnerTime 450` makes the spawner behave as at 7:30.
+
+**Difficulty follows the round timer (later prompt).** "Can you change it so the difficulty and the round timer match up? And also can you double the size of the level that is experimental and generated? I want it to feel more sprawling so wider ramps and areas and do this by overall doubling the size for now." Only Plains had a ramp as long as its round. Desert, Hell and Highlands used the spawner's fixed 2.5 minutes, so they stopped getting harder before the boss came: 30 seconds early on the 3-minute levels and a minute early in Hell. The spawner now takes the ramp from the round timer itself:
+
+| Setting (`AEnemySpawner`, Difficulty) | Default | Effect |
+|---|---|---|
+| `bMatchRoundTimer` (new) | on | The ramp is `ARunController::RunDurationSeconds`. Change a level's round length and the difficulty follows. |
+| `DifficultyRampSeconds` | 150 | Only used when the switch above is off, or when a level definition sets its own ramp. |
+
+The times at which new enemy types appear (`StartSeconds` in each roster) are still plain seconds. Change them by hand if you make a round much shorter or longer. Verified by `Run.EnemySpawner` (the ramp for rounds of 180, 210 and 600 seconds) and the campaign test for Plains and Hell.
+
+**Highlands lasts ten minutes too (later prompt).** "Also the game time is still only 3 minutes even if you made the difficulty scale for 10." Only Plains had been given ten minutes. Highlands had no length of its own, so it used the run controller's default of 180 seconds; the log of the developer's last play session showed it ("run starting (duration 180 s...)" on Highlands). It now has Plains' length, health growth and enemy times. Desert and Hell kept 180 and 210 seconds until the next prompt.
+
+**Desert and Hell too (later prompt: "Make both ten minutes").** Every level now lasts 600 seconds. Desert and Hell also got Plains' health growth (2.5), and their enemy types arrive spread over the round instead of all in the first two minutes. Their flyer swarms and fire eruptions keep their old intervals, so there are more of them in a round.
+
+**Two-minute chunks and bigger crowds (later prompt).** Every level now starts with two minutes of slimes and adds one type every two minutes, in a random order each run. The crowds are three to four times as big, and enemies left behind come up again near the player. See the SCRUM-X3 guide, "Bigger crowds that keep up".
+
+**XP costs (second prompt: "Raise the XP costs").** The last `LevelThresholds` entry (100 XP) used to repeat for ever. That hardly showed in 3 minutes, but in ten the level-up choice could have come up every few seconds. Past the table each level now costs 15% more than the one before (`CostGrowthPastTable` on `ULevelComponent`, rounded to 5 XP): 115, 130, 150, 175, and about 400 ten levels on. This applies on every level, since the player's level carries over. Levels up to 10 cost the same as before. The pacing is an estimate until it has been played.
 
 ## 5. Design decisions
 
@@ -465,6 +497,31 @@ Per the project workflow these are asked as a yes/no quiz; this guide will recor
 
 ---
 
+## Update: difficulty settings page
+
+All difficulty numbers are in **Edit > Project Settings > Game > Difficulty** (`UDifficultyProjectSettings`). They are saved to `DefaultGame.ini` and count from the next time a level starts. Untouched, the page holds the level definitions' own numbers and changes nothing.
+
+**All Levels** (dials on top of every level, 1 = unchanged): **Enemy Amount**, **Spawn Speed**, **Enemy Health**, **Enemy Damage**, **Boss Health**.
+
+**Each Level:**
+
+| Property | Plains | Desert | Hell | Highlands |
+|---|---|---|---|---|
+| Round Seconds | 600 | 600 | 600 | 600 |
+| Enemy Amount | 1 | 1.2 | 1.4 | 1 |
+| Enemy Health | 1 | 1.6 | 2.4 | 1 |
+| Health Growth | 2.5 | 2.5 | 2.5 | 2.5 |
+| Enemy Damage | 1 | 1.3 | 1.7 | 1 |
+| Boss Health | 1 | 1.8 | 3 | 1 |
+
+Changing **Round Seconds** also moves the arrival of the new enemy types, so all of them still come in a short round.
+
+The shape of the ramp is on `BP_EnemySpawner` → **Class Defaults** → **Difficulty** (alive at once, wave size and seconds between waves, each at the start and the end, and the curve) and **Spawning > Breather**. The page multiplies those.
+
+`FDifficultySettings::ApplyTo` puts the numbers into the level definition just before `AGrantMoneyGameMode::ApplyLevelDefinition`. Tests: `Levels.Difficulty.UntouchedSettingsChangeNothing`, `SettingsReachTheLevel`, `SpawnSpeedShortensTheInterval`. Not checked in the Editor: how the page looks, and how any changed number feels.
+
+---
+
 # Part C – AI Workflow Log
 
 | Step | What the AI did | Human decision / correction |
@@ -528,3 +585,5 @@ Save to `C:\Dev\Media\Module4\Sprint3\SCRUM-X5\` (outside the repository). Recor
 | `10a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` | Game Over on a later level: fresh Play, `GrantMoney.NextLevel`, don't raise your health, let the enemies kill you. The Game Over screen reading "Survived … - fell on level 2/3". |
 | `11-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.mp4` | The Module 3 flow. Fresh Play, `GrantMoney.SingleLevel Plains`, `GrantMoney.PlayerHealth 100000`, `GrantMoney.SkipToBoss`, `GrantMoney.KillBoss`: the Victory screen appears straight away, no portal, reading "Survived …" and "XP: …" as in Module 3. |
 | `12-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.mp4` | Live tuning. `GrantMoney.SpawnPortal`, `GrantMoney.SpawnerEnabled 0`, `GrantMoney.ClearEnemies`. Stand in the circle to about a third, step out and watch the slow drain. **F8**, select **Portal**, set **Drain Per Second** to 0.3 and **Charge Seconds** to 5, **F8** back: outside the bar now empties in a few seconds, inside it fills in five. Then **F8**, set **Vortex Radius** to 300 and **Spin Speed At Full** to 700, **F8** back and charge it to full. |
+| `13a-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.png` | `Private/GrantMoneyLevelSelection.cpp`: the Plains definition with its ten-minute run, ramp, health growth and roster. |
+| `13-SCRUM-X5-LevelsAndPortal-ScriptDocumentation.mp4` | The ten-minute curve, shortened: Plains, `GrantMoney.PlayerHealth 100000`, then hold for a few batches each at `GrantMoney.SpawnerTime 30`, `240`, `480` and `600`. `GrantMoney.SpawnerTime -1` afterwards. |

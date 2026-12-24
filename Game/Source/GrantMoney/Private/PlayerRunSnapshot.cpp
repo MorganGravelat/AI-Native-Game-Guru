@@ -9,6 +9,7 @@
 #include "StatsComponent.h"
 #include "TemporaryEffect.h"
 #include "TemporaryEffectComponent.h"
+#include "TotemOfferComponent.h"
 #include "UpgradeComponent.h"
 
 float FPlayerRunSnapshotter::ComputeArrivalHealthFraction(float SavedFraction, float ArrivalHealFraction)
@@ -73,6 +74,11 @@ bool FPlayerRunSnapshotter::Capture(const AActor* Player, UObject* EffectOuter, 
 		}
 	}
 
+	if (const UTotemOfferComponent* Totems = Player->FindComponentByClass<UTotemOfferComponent>())
+	{
+		OutSnapshot.TotemRefreshesUsed = Totems->GetRefreshesUsed();
+	}
+
 	if (const UHealthComponent* Health = Player->FindComponentByClass<UHealthComponent>())
 	{
 		OutSnapshot.HealthFraction = Health->GetHealthFraction();
@@ -128,6 +134,11 @@ bool FPlayerRunSnapshotter::Apply(const FPlayerRunSnapshot& Snapshot, AActor* Pl
 				Effects->ApplyEffect(Effect);
 			}
 		}
+	}
+
+	if (UTotemOfferComponent* Totems = Player->FindComponentByClass<UTotemOfferComponent>())
+	{
+		Totems->SetRefreshesUsed(Snapshot.TotemRefreshesUsed);
 	}
 
 	// 5. Health last, once max health has its final value.

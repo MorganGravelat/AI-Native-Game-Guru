@@ -105,4 +105,19 @@ bool FRunUiPolicyMainMenuTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FRunUiPolicyTotemOfferTest,
+    "GrantMoney.UI.RunUiPolicy.TotemMenuWaitsForTheLevelUpChoice",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FRunUiPolicyTotemOfferTest::RunTest(const FString& Parameters)
+{
+    TestTrue(TEXT("Shows during play"), FRunUiPolicy::CanShowTotemOffer(false, false));
+    TestFalse(TEXT("Not over a level-up choice"), FRunUiPolicy::CanShowTotemOffer(false, true));
+    TestFalse(TEXT("Not once the run is finished"), FRunUiPolicy::CanShowTotemOffer(true, false));
+    TestFalse(TEXT("Answering the level-up does not resume the game while a totem menu waits"), FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(false, true));
+    TestTrue(TEXT("It does when none waits"), FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(false, false));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

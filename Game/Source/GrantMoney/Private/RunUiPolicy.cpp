@@ -37,7 +37,12 @@ bool FRunUiPolicy::CanResumeFromPauseMenu(bool bRunFinished, bool bLevelUpShowin
 	return !bRunFinished && !bLevelUpShowing;
 }
 
-bool FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(bool bRunFinished)
+bool FRunUiPolicy::ShouldReturnToGameplayAfterLevelUp(bool bRunFinished, bool bTotemOfferWaiting)
 {
-	return !bRunFinished;
+	return !bRunFinished && !bTotemOfferWaiting;
+}
+
+bool FRunUiPolicy::CanShowTotemOffer(bool bRunFinished, bool bLevelUpShowing)
+{
+	return !bRunFinished && !bLevelUpShowing;
 }

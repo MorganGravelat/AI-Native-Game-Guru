@@ -18,7 +18,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGrantMoneyLevelUp, int32, NewLev
  * watches it change and derives level state from the deltas.
  *
  * Levels are 1-indexed, starting at 1. LevelThresholds[N - 1] is the XP needed to go from level N to
- * level N + 1; past the end of the array the last entry repeats, so leveling never silently stops.
+ * level N + 1; past the end of the array each level costs CostGrowthPastTable times the one before, so
+ * leveling never silently stops but upgrades stay spaced out in a long run.
  * Excess XP beyond a threshold is preserved (added to progress toward the next level, not discarded),
  * and a single stat change that crosses more than one threshold fires OnLevelUp once per level gained,
  * in order, so nothing is skipped.
@@ -34,9 +35,14 @@ public:
 	ULevelComponent();
 
 	// XP required to go from level N to N + 1, indexed by N - 1 (so index 0 is level 1 -> 2). Past the
-	// end of the array, the last entry is reused for every later level.
+	// end of the array, the last entry grows by CostGrowthPastTable per level.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Leveling")
 	TArray<float> LevelThresholds = { 10.0f, 15.0f, 20.0f, 25.0f, 30.0f, 40.0f, 50.0f, 65.0f, 80.0f, 100.0f };
+
+	// How much more each level past the end of LevelThresholds costs than the one before (1.15 = 15% more,
+	// rounded to 5 XP). 1 = the last entry repeats for ever.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Leveling", meta = (ClampMin = "1.0", ClampMax = "3.0"))
+	float CostGrowthPastTable = 1.15f;
 
 	UFUNCTION(BlueprintPure, Category = "Leveling")
 	int32 GetLevel() const { return Level; }

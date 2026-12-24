@@ -14,6 +14,7 @@
 #include "TemporaryEffect.h"
 #include "TemporaryEffectComponent.h"
 #include "Tests/AutomationCommon.h"
+#include "TotemOfferComponent.h"
 #include "UpgradeComponent.h"
 
 // Carrying the player from one level to the next (SCRUM-X5): everything they earned is copied off the
@@ -125,6 +126,8 @@ bool FPlayerRunSnapshotRoundTripTest::RunTest(const FString& Parameters)
     TestNotNull(TEXT("Permanent buff applied"), OldEffects->ApplyEffect(SnapshotTest::MakeTotemBuff(true, EGrantMoneyStat::MoveSpeed, 0.1f, TEXT("Totem.MoveSpeed"))));
     TestNotNull(TEXT("Timed buff applied"), OldEffects->ApplyEffect(SnapshotTest::MakeTotemBuff(false, EGrantMoneyStat::AttackInterval, -0.3f, TEXT("Timed.Frenzy"))));
 
+    Old->GetTotemOffers()->SetRefreshesUsed(2);
+
     // Hurt to half health.
     Old->GetHealth()->ApplyDamage(Old->GetHealth()->GetHealth() - Old->GetHealth()->GetMaxHealth() * 0.5f);
     TestEqual(TEXT("The old player is at half health"), Old->GetHealth()->GetHealthFraction(), 0.5f, 0.001f);
@@ -155,6 +158,8 @@ bool FPlayerRunSnapshotRoundTripTest::RunTest(const FString& Parameters)
 
     // --- Apply to the fresh player, with a quarter heal on arrival. ---
     TestTrue(TEXT("Applied"), FPlayerRunSnapshotter::Apply(Snapshot, Fresh, 0.25f));
+
+    TestEqual(TEXT("Used totem refreshes stay used"), Fresh->GetTotemOffers()->GetRefreshesUsed(), 2);
 
     // Level and XP, without a level-up being announced for levels already earned...
     TestEqual(TEXT("Level carried"), Fresh->GetLevelComponent()->GetLevel(), 3);

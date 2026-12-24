@@ -50,7 +50,8 @@ struct GRANTMONEY_API FSavedStatBoost
  *  - permanent stat boosts from pickups (UStatsComponent::GetPermanentModifiers);
  *  - permanent totem buffs (UTemporaryEffectComponent effects with bPermanent), as copies of the effects;
  *  - health as a fraction of max health;
- *  - upgrade choices that were still waiting to be made.
+ *  - upgrade choices that were still waiting to be made;
+ *  - how many totem refreshes were used (the powerups themselves are permanent totem buffs).
  * What is not: timed buffs (they end with the level), cooldowns and the dash (both start fresh).
  */
 USTRUCT()
@@ -89,6 +90,10 @@ struct GRANTMONEY_API FPlayerRunSnapshot
 	// Level-up choices earned but not yet answered.
 	UPROPERTY()
 	int32 PendingUpgradeChoices = 0;
+
+	// Totem menu refreshes used so far; the limit is per run (SCRUM-X10).
+	UPROPERTY()
+	int32 TotemRefreshesUsed = 0;
 
 	void Reset() { *this = FPlayerRunSnapshot(); }
 };

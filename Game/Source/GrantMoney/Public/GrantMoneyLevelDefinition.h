@@ -84,6 +84,15 @@ struct GRANTMONEY_API FLevelSkyTint
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sky", meta = (EditCondition = "bEnabled", ClampMin = "0.0"))
 	float SkyLightIntensity = 1.0f;
+
+	// On: the picture keeps one brightness instead of adapting to what is on screen. Automatic exposure
+	// brightens a view full of dark ground, so a dark level needs this to stay dark.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sky", meta = (EditCondition = "bEnabled"))
+	bool bFixedExposure = false;
+
+	// That brightness, in stops (EV100). Higher = darker: each 1 halves the light.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sky", meta = (EditCondition = "bEnabled && bFixedExposure", UIMin = "-4.0", UIMax = "4.0"))
+	float FixedExposure = 0.0f;
 };
 
 /**
@@ -113,6 +122,11 @@ struct GRANTMONEY_API FGrantMoneyLevelDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level", meta = (ClampMin = "1"))
 	int32 MapLevel = 1;
 
+	// How much wider each map cell is than the usual 1 m. 2 = the whole level is twice as wide and twice as
+	// long, with every area and slope twice as wide, for the same number of blocks. Heights stay the same.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level", meta = (ClampMin = "0.5", ClampMax = "4.0"))
+	float CellScale = 1.0f;
+
 	// Off = the flat map exactly as in Module 3.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level")
 	bool bGenerateTerrain = false;
@@ -134,6 +148,11 @@ struct GRANTMONEY_API FGrantMoneyLevelDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Run", meta = (ClampMin = "0.0", Units = "s"))
 	float RunDurationSeconds = 0.0f;
 
+	// Survival time until spawning is at its hardest. 0 = the length of the round, so the level gets harder
+	// until the boss arrives (AEnemySpawner::bMatchRoundTimer). Set it only to peak earlier or later than that.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Run", meta = (ClampMin = "0.0", Units = "s"))
+	float DifficultyRampSeconds = 0.0f;
+
 	// How many reward totems the level scatters. 0 = whatever the level's ARewardTotemSpawner has (3).
 	// A large map needs more, or they are too far apart to find.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Run", meta = (ClampMin = "0"))
@@ -147,6 +166,11 @@ struct GRANTMONEY_API FGrantMoneyLevelDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Enemies", meta = (ClampMin = "0.1"))
 	float EnemyHealthMultiplier = 1.0f;
 
+	// How much tougher enemies get over the run: their max health is also multiplied by 1 at the start, rising
+	// with the difficulty ramp to this at its end. 1 = the same all the way.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Enemies", meta = (ClampMin = "0.1"))
+	float EnemyHealthGrowth = 1.0f;
+
 	// Multiplies the damage of every enemy attack (touch, arrow, spit, slam) and of the level's twist. 1 = unchanged.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Enemies", meta = (ClampMin = "0.1"))
 	float EnemyDamageMultiplier = 1.0f;
@@ -154,6 +178,10 @@ struct GRANTMONEY_API FGrantMoneyLevelDefinition
 	// Multiplies how many enemies may be alive at once, at the start and the end of the ramp. 1 = unchanged.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Enemies", meta = (ClampMin = "0.1"))
 	float EnemyCapMultiplier = 1.0f;
+
+	// Multiplies how quickly new waves of enemies follow each other. 2 = twice as fast. 1 = unchanged.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Level|Enemies", meta = (ClampMin = "0.1"))
+	float SpawnSpeedMultiplier = 1.0f;
 
 	// On: enemies only spawn where a straight line to the player stays on the map, so they are not left
 	// pushing against a wall on a level with gaps in it.

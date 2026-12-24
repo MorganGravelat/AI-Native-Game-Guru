@@ -340,11 +340,32 @@ bool FLevelDefinitionsDifficultyTest::RunTest(const FString& Parameters)
         return false;
     }
 
-    // Plains changes nothing: it is Module 3's level.
+    // Plains is Module 3's map and boss, with a ten-minute run that gets harder the whole way.
     TestEqual(TEXT("Plains is the TileGen map"), Plains->MapLevel, 1);
     TestFalse(TEXT("Plains is flat"), Plains->bGenerateTerrain);
-    TestTrue(TEXT("Plains keeps the spawner's own roster"), Plains->Roster.IsEmpty());
-    TestEqual(TEXT("Plains keeps the run's own duration"), Plains->RunDurationSeconds, 0.0f);
+    TestEqual(TEXT("Plains lasts ten minutes"), Plains->RunDurationSeconds, 600.0f);
+    TestTrue(TEXT("Enemies get tougher along the way"), Plains->EnemyHealthGrowth > 1.0f);
+    TestEqual(TEXT("All five enemy types appear"), Plains->Roster.Num(), 5);
+    TestTrue(TEXT("The last one has time to matter"), Plains->Roster.Last().StartSeconds <= 480.0f);
+    TestTrue(TEXT("Every level's difficulty follows its round timer"), Plains->DifficultyRampSeconds == 0.0f && Desert->DifficultyRampSeconds == 0.0f
+        && Hell->DifficultyRampSeconds == 0.0f && Highlands->DifficultyRampSeconds == 0.0f);
+    for (const FGrantMoneyLevelDefinition* Level : { Plains, Desert, Hell, Highlands })
+    {
+        const FString Name = Level->Id.ToString();
+        TestEqual(*(Name + TEXT(" lasts ten minutes")), Level->RunDurationSeconds, 600.0f);
+        TestTrue(*(Name + TEXT(": enemies get tougher along the way")), Level->EnemyHealthGrowth > 1.0f);
+        if (TestEqual(*(Name + TEXT(" has five enemy types")), Level->Roster.Num(), 5))
+        {
+            for (int32 Index = 0; Index < Level->Roster.Num(); ++Index)
+            {
+                TestEqual(*(Name + TEXT(": slimes, then one more type every two minutes")), Level->Roster[Index].StartSeconds, 120.0f * Index);
+            }
+        }
+    }
+    TestTrue(TEXT("Highlands has Plains' pacing"), Highlands->EnemyHealthGrowth == Plains->EnemyHealthGrowth && Highlands->Roster.Num() == Plains->Roster.Num()
+        && Highlands->Roster.Last().StartSeconds == Plains->Roster.Last().StartSeconds);
+    TestEqual(TEXT("Highlands is twice as wide"), Highlands->CellScale, 2.0f);
+    TestTrue(TEXT("The campaign levels keep their size"), Plains->CellScale == 1.0f && Desert->CellScale == 1.0f && Hell->CellScale == 1.0f);
     TestTrue(TEXT("Plains leaves enemies as they are"), Plains->EnemyHealthMultiplier == 1.0f && Plains->EnemyDamageMultiplier == 1.0f
         && Plains->EnemyCapMultiplier == 1.0f && Plains->BossHealthMultiplier == 1.0f);
     TestTrue(TEXT("Plains has no twist"), Plains->Twist.Type == EGrantMoneyLevelTwist::None);
@@ -399,8 +420,8 @@ bool FLevelDefinitionsDifficultyTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("They are different bosses"), Desert->BossDisplayName.EqualTo(Hell->BossDisplayName));
     TestTrue(TEXT("Both recolour the boss"), Desert->bTintBoss && Hell->bTintBoss && !Desert->BossColor.Equals(Hell->BossColor));
 
-    // Highlands is outside the campaign and plays like Module 3 on a different map.
-    TestTrue(TEXT("Highlands has no difficulty changes"), Highlands->Roster.IsEmpty() && Highlands->EnemyHealthMultiplier == 1.0f && Highlands->Twist.Type == EGrantMoneyLevelTwist::None);
+    // Highlands is outside the campaign and paced like Plains on a different map.
+    TestTrue(TEXT("Highlands has no other difficulty changes"), Highlands->EnemyHealthMultiplier == 1.0f && Highlands->Twist.Type == EGrantMoneyLevelTwist::None);
     return true;
 }
 

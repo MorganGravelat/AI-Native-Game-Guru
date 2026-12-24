@@ -35,12 +35,22 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 {
 	TArray<FGrantMoneyLevelDefinition> Result;
 
-	// The Module 3 map, unchanged: flat, TileGen tiles.
+	// The Module 3 map: flat, TileGen tiles. The run is ten minutes long and gets harder the whole way: more
+	// enemies, tougher enemies, and a new enemy type roughly every two minutes.
 	FGrantMoneyLevelDefinition Plains;
 	Plains.Id = PlainsId;
 	Plains.DisplayName = FText::FromString(TEXT("Grassy Plains"));
 	Plains.MapLevel = 1;
 	Plains.bGenerateTerrain = false;
+	Plains.RunDurationSeconds = 600.0f;
+	Plains.EnemyHealthGrowth = 2.5f;
+	// Slimes alone for two minutes, then one more type every two minutes. Which type comes at which of the
+	// four times is mixed up at the start of each run (AEnemySpawner::RandomizeEnemyOrder).
+	Plains.Roster.Emplace(nullptr, 10.0f, 0.0f, 0, 1);
+	Plains.Roster.Emplace(AFlyerEnemy::StaticClass(), 2.0f, 120.0f, 18, 3);
+	Plains.Roster.Emplace(AArcherEnemy::StaticClass(), 2.0f, 240.0f, 8, 1);
+	Plains.Roster.Emplace(ASpitterEnemy::StaticClass(), 1.5f, 360.0f, 6, 1);
+	Plains.Roster.Emplace(ABruteEnemy::StaticClass(), 1.5f, 480.0f, 6, 1);
 	Result.Add(Plains);
 
 	// Level 2 (SCRUM-X5): a wide open basin of low dunes. Flyers and Archers make the open ground dangerous.
@@ -70,12 +80,13 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Desert.Sky.SunIntensity = 7.0f;
 	Desert.Sky.SkyLightColor = FLinearColor(1.0f, 0.95f, 0.85f);
 	Desert.Sky.SkyLightIntensity = 1.1f;
-	Desert.RunDurationSeconds = 180.0f;
+	Desert.RunDurationSeconds = 600.0f;
+	Desert.EnemyHealthGrowth = 2.5f;
 	Desert.Roster.Emplace(nullptr, 8.0f, 0.0f, 0, 1);
-	Desert.Roster.Emplace(AFlyerEnemy::StaticClass(), 4.0f, 10.0f, 9, 3);
-	Desert.Roster.Emplace(AArcherEnemy::StaticClass(), 3.0f, 35.0f, 5, 1);
-	Desert.Roster.Emplace(ASpitterEnemy::StaticClass(), 1.0f, 90.0f, 2, 1);
-	Desert.Roster.Emplace(ABruteEnemy::StaticClass(), 1.0f, 120.0f, 2, 1);
+	Desert.Roster.Emplace(AFlyerEnemy::StaticClass(), 4.0f, 120.0f, 24, 3);
+	Desert.Roster.Emplace(AArcherEnemy::StaticClass(), 3.0f, 240.0f, 12, 1);
+	Desert.Roster.Emplace(ASpitterEnemy::StaticClass(), 1.0f, 360.0f, 6, 1);
+	Desert.Roster.Emplace(ABruteEnemy::StaticClass(), 1.0f, 480.0f, 6, 1);
 	Desert.EnemyHealthMultiplier = 1.6f;
 	Desert.EnemyDamageMultiplier = 1.3f;
 	Desert.EnemyCapMultiplier = 1.2f;
@@ -116,12 +127,13 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Hell.Sky.SunIntensity = 3.5f;
 	Hell.Sky.SkyLightColor = FLinearColor(1.0f, 0.45f, 0.35f);
 	Hell.Sky.SkyLightIntensity = 0.6f;
-	Hell.RunDurationSeconds = 210.0f;
+	Hell.RunDurationSeconds = 600.0f;
+	Hell.EnemyHealthGrowth = 2.5f;
 	Hell.Roster.Emplace(nullptr, 7.0f, 0.0f, 0, 1);
-	Hell.Roster.Emplace(ABruteEnemy::StaticClass(), 3.0f, 20.0f, 4, 1);
-	Hell.Roster.Emplace(ASpitterEnemy::StaticClass(), 3.0f, 40.0f, 4, 1);
-	Hell.Roster.Emplace(AFlyerEnemy::StaticClass(), 1.5f, 60.0f, 6, 3);
-	Hell.Roster.Emplace(AArcherEnemy::StaticClass(), 1.5f, 80.0f, 3, 1);
+	Hell.Roster.Emplace(ABruteEnemy::StaticClass(), 3.0f, 120.0f, 12, 1);
+	Hell.Roster.Emplace(ASpitterEnemy::StaticClass(), 3.0f, 240.0f, 10, 1);
+	Hell.Roster.Emplace(AFlyerEnemy::StaticClass(), 1.5f, 360.0f, 18, 3);
+	Hell.Roster.Emplace(AArcherEnemy::StaticClass(), 1.5f, 480.0f, 8, 1);
 	Hell.EnemyHealthMultiplier = 2.4f;
 	Hell.EnemyDamageMultiplier = 1.7f;
 	Hell.EnemyCapMultiplier = 1.4f;
@@ -148,22 +160,40 @@ TArray<FGrantMoneyLevelDefinition> UGrantMoneyLevelSelection::MakeDefaultDefinit
 	Highlands.DisplayName = FText::FromString(TEXT("Highlands"));
 	Highlands.MapLevel = FMapArrays::HighlandsLevel;
 	Highlands.Footprint = FGeneratedFootprint::MakeDefaultSettings(EFootprintShape::Island);
-	// A big map: 192 x 192 cells (192 m across), nine times the area of a TileGen map.
+	// A big map: 192 x 192 cells of 2 m (384 m across), so every area, cliff line and slope is twice as wide
+	// as with 1 m cells, without needing more blocks.
 	Highlands.Footprint.GridSize = FMapArrays::HighlandsGridSize;
+	Highlands.CellScale = 2.0f;
 	Highlands.bGenerateTerrain = true;
 	Highlands.Terrain.Seed = FMapArrays::DefaultGeneratedSeed;
-	// Large flat areas, each a 3 m cliff above or below the next and joined by wide slopes: sprawling
-	// ground on four levels (0, 3, 6 and 9 m) instead of many small rises and dips.
+	// Large flat areas joined by wide slopes, on four levels 8 m apart (0, 8, 16 and 24 m): cliffs more than
+	// four times the player's height, and twice or three times that where two levels are skipped.
+	Highlands.Terrain.StepHeight = 200.0f;
 	Highlands.Terrain.Style = ETerrainStyle::Regions;
 	Highlands.Terrain.RegionSizeCells = 32.0f;
 	Highlands.Terrain.SlopeWidthCells = 8;
-	Highlands.Terrain.MaxHeightSteps = 9;
-	Highlands.Terrain.CliffHeightSteps = 3;
+	Highlands.Terrain.MaxHeightSteps = 12;
+	Highlands.Terrain.CliffHeightSteps = 4;
 	Highlands.Terrain.Roughness = 0.25f;
-	Highlands.Terrain.RampLengthCells = 3;
+	// 2 cells = 4 m along for each 2 m up: 27 degrees, steep enough for a fast slide and easy to walk.
+	Highlands.Terrain.RampLengthCells = 2;
 	Highlands.Terrain.SafeZoneRadiusCells = 5;
+	// Twelve steps of it would turn the highest ground white at the default tint.
+	Highlands.Theme.HeightTint = 0.05f;
+	// The pixelated forest ground. The colours above are only seen if this material is missing.
+	Highlands.Theme.SurfaceMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Environment/Terrain/MI_TerrainForest.MI_TerrainForest")));
+	// The dark, muted forest look. The exposure has to be held, or a screen full of dark ground is brightened
+	// again; the stronger ambient light keeps the shaded sides of cliffs readable.
+	Highlands.Sky.bEnabled = true;
+	Highlands.Sky.SkyLightIntensity = 3.0f;
+	Highlands.Sky.bFixedExposure = true;
+	Highlands.Sky.FixedExposure = 0.0f;
 	// Three totems would be lost on a map this size.
 	Highlands.RewardTotemCount = 12;
+	// The same ten minutes as Plains, with the same enemies arriving at the same times.
+	Highlands.RunDurationSeconds = Plains.RunDurationSeconds;
+	Highlands.EnemyHealthGrowth = Plains.EnemyHealthGrowth;
+	Highlands.Roster = Plains.Roster;
 	Result.Add(Highlands);
 
 	return Result;

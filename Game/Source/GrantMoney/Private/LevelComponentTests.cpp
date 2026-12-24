@@ -171,6 +171,8 @@ bool FLevelComponentThresholdArrayExhaustedTest::RunTest(const FString& Paramete
         return false;
     }
 
+    // Growth off: the last entry repeats.
+    Scene.Level->CostGrowthPastTable = 1.0f;
     Scene.GainXp(10.0f);
     TestEqual(TEXT("Level 2"), Scene.Level->GetLevel(), 2);
     TestEqual(TEXT("Still needs 10 for level 3 (the one entry repeats)"), Scene.Level->GetXpToNextLevel(), 10.0f);
@@ -178,6 +180,40 @@ bool FLevelComponentThresholdArrayExhaustedTest::RunTest(const FString& Paramete
     Scene.GainXp(25.0f); // 2 more levels (10, 10) plus 5 left over
     TestEqual(TEXT("Level 4"), Scene.Level->GetLevel(), 4);
     TestEqual(TEXT("5 XP carried over"), Scene.Level->GetXpIntoLevel(), 5.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FLevelComponentCostGrowsTest,
+    "GrantMoney.Progression.LevelComponent.LevelsPastTheTableKeepCostingMore",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FLevelComponentCostGrowsTest::RunTest(const FString& Parameters)
+{
+    // The default curve, read level by level.
+    ULevelComponent* Level = NewObject<ULevelComponent>();
+    const int32 TableLevels = Level->LevelThresholds.Num();
+    const float LastEntry = Level->LevelThresholds.Last();
+
+    Level->RestoreProgress(TableLevels, 0.0f, 0.0f);
+    TestEqual(TEXT("The table itself is unchanged"), Level->GetXpToNextLevel(), LastEntry);
+
+    float Previous = LastEntry;
+    for (int32 Past = 1; Past <= 30; ++Past)
+    {
+        Level->RestoreProgress(TableLevels + Past, 0.0f, 0.0f);
+        const float Cost = Level->GetXpToNextLevel();
+        TestTrue(FString::Printf(TEXT("Level %d costs more than the one before (%.0f > %.0f)"), TableLevels + Past, Cost, Previous), Cost > Previous);
+        TestEqual(TEXT("A tidy number"), FMath::Fmod(Cost, 5.0f), 0.0f);
+        Previous = Cost;
+    }
+
+    Level->RestoreProgress(TableLevels + 10, 0.0f, 0.0f);
+    TestTrue(TEXT("Ten levels on, about four times as much"), Level->GetXpToNextLevel() > LastEntry * 3.5f && Level->GetXpToNextLevel() < LastEntry * 4.5f);
+
+    // Absurdly high levels stay a usable number.
+    Level->RestoreProgress(100000, 0.0f, 0.0f);
+    TestTrue(TEXT("Still finite"), FMath::IsFinite(Level->GetXpToNextLevel()));
     return true;
 }
 
